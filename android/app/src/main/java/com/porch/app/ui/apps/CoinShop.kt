@@ -186,8 +186,8 @@ internal fun ShopBody(shop: Shop?, error: String?, me: Wearer, kind: String, onK
         }
         if (list.isEmpty()) item(key = "none") { Text("Nothing here yet.", Modifier.padding(horizontal = Space.lg), color = grey) }
         // one collection after the other; the names come from the database
-        list.groupBy { it.pack }.forEach { (pack, things) ->
-        if (pack.isNotEmpty()) item(key = "pack-$kind-$pack") { Text(pack, Modifier.padding(horizontal = Space.lg).padding(top = Space.md, bottom = Space.sm), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
+        shopGroups(list, together = kind != "mine").forEach { (pack, things) ->
+        if (pack != "") item(key = "pack-$kind-${things.first().id}") { Text(pack ?: "Matching sets", Modifier.padding(horizontal = Space.lg).padding(top = Space.md, bottom = Space.sm), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
         things.chunked(3).forEach { row ->
             item(key = "row-$kind-${row.first().id}") {
                 Row(Modifier.padding(horizontal = Space.lg).padding(bottom = Space.sm).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
@@ -441,4 +441,20 @@ private fun ShopPurchase(price: Long, busy: Boolean, enough: Boolean, buy: () ->
     if (review && !busy) DialogCancel({ review = false }, Modifier.fillMaxWidth()) { Text("Cancel") }
     else if (price > 0L && enough && !busy) Text("Hold and release to buy, or tap twice to confirm.",
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+/**
+ * The collections, one after the other. Neighbours with a single thing here (the matching sets, one of each kind)
+ * share a heading (null), or every row would hold one card and nothing else. The website does the same (shopGroups.js).
+ */
+internal fun shopGroups(list: List<ShopItem>, together: Boolean = true): List<Pair<String?, List<ShopItem>>> {
+    val packs = list.groupBy { it.pack }.toList()
+    val out = mutableListOf<Pair<String?, List<ShopItem>>>()
+    var n = 0
+    while (n < packs.size) {
+        val alone = if (together) packs.drop(n).takeWhile { (pack, things) -> pack.isNotEmpty() && things.size == 1 } else emptyList()
+        if (alone.size > 1) { out += null to alone.flatMap { it.second }; n += alone.size }
+        else { out += packs[n]; n++ }
+    }
+    return out
 }

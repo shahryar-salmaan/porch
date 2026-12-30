@@ -199,7 +199,7 @@ function SignedIn({ accountId }) {
   }, []);
 
   const refreshMe = useCallback(async () => {
-    const [{ owned, error, settings, pages }, { data: admin }] = await Promise.all([
+    const [{ owned, error, settings, pages }, { data: admin, error: staffError }] = await Promise.all([
       loadProfileBundle(supabase, accountId, viewAs),
       supabase.rpc('my_staff'),
     ]);
@@ -222,7 +222,8 @@ function SignedIn({ accountId }) {
     setProfiles(list);
     const active = list.find((p) => p.id === settings?.active_profile) || list.find((p) => p.is_main) || list[0];
     setActiveId(active.id);
-    setStaff(viewAs ? { role: null, permissions: [] } : { role: admin?.role || null, permissions: admin?.permissions || [] });
+    // When the server didn't answer about the role, keep the one known, or the staff tools vanish for a while.
+    if (viewAs || !staffError) setStaff(viewAs ? { role: null, permissions: [] } : { role: admin?.role || null, permissions: admin?.permissions || [] });
   }, [accountId, refreshBan]);
 
   // Switching profile: save it, then reload so every screen starts fresh.

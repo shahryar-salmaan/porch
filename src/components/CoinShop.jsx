@@ -9,6 +9,7 @@ import { useGiftFriends } from '../lib/useGiftFriends.js';
 import { matchFriends, resultOf } from '../lib/giftRequests.js';
 import { setLook } from '../lib/looks.js';
 import { loadShop } from '../lib/shop.js';
+import { shopGroups } from '../lib/shopGroups.js';
 import { Avatar, LoadFailed, PersonName, avatarColor, CoverPhoto } from './Bits.jsx';
 import ShopEffect from './ShopEffect.jsx';
 import { BubbleWords } from './WornBubble.jsx';
@@ -65,11 +66,11 @@ export default function CoinShop() {
         </div>
         <p className="muted small shop-kind-text">{t(`shop_${show}_text`)}</p>
         {list.length === 0 && <p className="muted">{t('shopNothing')}</p>}
-        {[...new Set(list.map((i) => i.pack || ''))].map((pack) => (
-        <section key={pack}>
-        {pack && <h3 className="shop-pack">{pack}</h3>}
+        {shopGroups(list, show !== 'mine').map(({ pack, items }) => (
+        <section key={pack ?? items[0].id}>
+        {pack !== '' && <h3 className="shop-pack">{pack ?? t('shopSets')}</h3>}
         <div className="shop-grid">
-          {list.filter((i) => (i.pack || '') === pack).map((i) => (
+          {items.map((i) => (
             <button key={i.id} type="button" className={`shop-item ${i.on_sale || i.owned ? '' : 'hidden-item'}`} onClick={() => setOpen(i)}>
               <ItemPicture item={i} me={me} size={64} />
               <span className="shop-item-name">{i.name}</span>
