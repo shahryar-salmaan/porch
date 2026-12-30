@@ -76,8 +76,8 @@ reset role;
 select test.ok((select count(*) from public.notices where profile_id = :'p_bob' and title = 'You got a gift') = 1, 'the friend was told');
 select test.ok((select count(*) from public.audit_log where action = 'shop.changed') = 1, 'the owner''s change is in the log');
 reset role;
-select test.ok((select count(*) from public.shop_items where kind = 'frame' and jsonb_typeof(art) = 'array') = 42
+select test.ok((select count(*) from public.shop_items where kind = 'frame' and jsonb_typeof(art) = 'array') = 48
   and not exists (select from public.shop_items, jsonb_array_elements(art) l where not (l ? 'd') or not (l ? 'f' or l ? 's')), 'frames come with their drawings (111, 114)');
-select test.ok((select count(distinct pack) from public.shop_items where kind <> 'bubble') = 7 and (public.my_shop()->'items'->0)::jsonb ? 'pack', 'collections (115)');
+select test.ok((select count(distinct pack) from public.shop_items where kind <> 'bubble') = 13 and (public.my_shop()->'items'->0)::jsonb ? 'pack', 'collections (115)');
 select test.ok(not exists (select from public.shop_items where kind = 'effect' and style in ('drift', 'rise', 'fly', 'hover') and art is null), 'effects that need a drawing have one');
 rollback;

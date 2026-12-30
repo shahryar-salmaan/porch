@@ -16,7 +16,7 @@ export default function ShopEffect({ item, tall }) {
       {Array.from({ length: n }, (_, i) => {
         const s = effectSpot(i);
         return (
-          <i key={i} style={{ left: `${s.x}%`, top: `${s.y}%`, '--c': item.colors[i % item.colors.length], '--s': s.size, animationDelay: `-${s.delay * (tall ? 5 : 1)}s` }}>
+          <i key={i} style={{ '--spot-x': `${s.x}%`, '--spot-y': `${s.y}%`, '--c': item.colors[i % item.colors.length], '--s': s.size, animationDelay: `-${s.delay * (tall ? 5 : 1)}s` }}>
             {things && <Drawing layers={things[i % things.length]} />}
             {item.style === 'stars' && <svg viewBox="0 0 20 20" width="14" height="14"><path d={starPath(10, 10, 9)} fill="currentColor" /></svg>}
           </i>

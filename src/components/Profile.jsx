@@ -246,7 +246,7 @@ export default function Profile({ username }) {
   if (isMe && previewing) return <Suspense fallback={<ProfileSkeleton />}><ProfilePreview profile={profile} counts={counts} onClose={() => { setPreviewing(false); window.scrollTo(0, 0); }} /></Suspense>;
 
   return (
-    <div className={`profile-top ${look.profile ? 'themed-profile' : ''}`} style={look.profile && { '--pa': look.profile.colors[0], '--pb': look.profile.colors[1] }}>
+    <div className={`profile-top ${look.profile ? 'themed-profile' : ''}`} data-wash={look.profile?.style} style={look.profile && { '--pa': look.profile.colors[0], '--pb': look.profile.colors[1] }}>
       {/* A cover photo, or a soft wash of the person's colour, like the app */}
       <div
         className={`profile-cover ${profile.cover_url && canSee ? '' : 'empty'}`}

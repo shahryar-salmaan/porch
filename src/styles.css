@@ -2260,7 +2260,7 @@ input.ma-check { width: 20px; height: 20px; flex: none; margin: 0; }
 .profile-top, .shop-preview { position: relative; }
 .cover-effect.tall { --far: 2.2; inset: -8px -16px auto; height: min(440px, 100% + 8px); -webkit-mask-image: linear-gradient(#000 35%, rgb(0 0 0 / .35) 45%, transparent); mask-image: linear-gradient(#000 35%, rgb(0 0 0 / .35) 45%, transparent); }
 .shop-preview .cover-effect.tall { --far: 1.2; inset: 0; height: 100%; }
-.cover-effect i { position: absolute; display: block; }
+.cover-effect i { position: absolute; display: block; left: var(--spot-x); top: var(--spot-y); }
 .fx-rain i { top: -30px !important; width: 1.5px; height: calc(26px * var(--s)); border-radius: 2px; background: var(--c); opacity: 0.55; transform: rotate(8deg); animation: fx-fall calc(1.5s * var(--far) / var(--s)) linear infinite; }
 .fx-petals i { top: -20px !important; width: calc(13px * var(--s)); height: calc(9px * var(--s)); border-radius: 80% 10% 80% 30%; background: var(--c); animation: fx-drift calc(6s * var(--far) / var(--s)) linear infinite; }
 .fx-bugs i { width: calc(7px * var(--s)); height: calc(7px * var(--s)); border-radius: 50%; background: var(--c); box-shadow: 0 0 10px 2px var(--c); animation: fx-bug calc(4.5s / var(--s)) ease-in-out infinite alternate; }
@@ -2296,7 +2296,22 @@ input.ma-check { width: 20px; height: 20px; flex: none; margin: 0; }
 @keyframes fx-drift { 50% { transform: translate(26px, calc(50cqh + 20px)) rotate(160deg); } to { transform: translate(-8px, calc(100cqh + 40px)) rotate(320deg); } }
 @keyframes fx-bug { 0% { opacity: 0.1; transform: translate(0, 0); } 50% { opacity: 1; } 100% { opacity: 0.2; transform: translate(26px, -18px); } }
 @keyframes fx-star { 0%, 100% { opacity: 0.95; } 50% { opacity: 0.1; } }
-@media (prefers-reduced-motion: reduce) { .shop-name.shine, .frame-art path, .cover-effect i { animation: none; } .cover-effect.drawn svg { animation: none; } .fx-rain i, .fx-petals i, .fx-drift i, .fx-rise i { top: 40% !important; } .fx-fly i, .fx-glide i { left: 45% !important; } .fx-drop i { top: 40% !important; } .fx-dash i, .fx-flash i { opacity: 1; margin-top: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .shop-name.shine, .frame-art path[class], .cover-effect i, .cover-effect.drawn svg { animation: none; }
+  .cover-effect i { top: var(--spot-y) !important; left: var(--spot-x) !important; margin: 0; }
+  .fx-dash i, .fx-flash i { opacity: .75; }
+  .fx-dash i:nth-child(n+5), .fx-flash i:nth-child(n+5) { display: none; }
+}
+/* Move a soft pool of light under the content. Keep the vertical fade fixed. */
+@media (prefers-reduced-motion: no-preference) {
+  .themed-profile[data-wash="aura"]::before, .shop-pic-profile[data-wash="aura"] {
+    background: radial-gradient(ellipse 26% 58% at 50% 42%, color-mix(in srgb, var(--pb) 30%, transparent), transparent) 0 0 / 200% 100% no-repeat,
+      linear-gradient(180deg, color-mix(in srgb, var(--pa) 46%, var(--bg)), color-mix(in srgb, var(--pb) 26%, var(--bg)) 62%, var(--bg));
+    animation: shop-aura 12s ease-in-out infinite;
+  }
+}
+@keyframes shop-aura { 50% { background-position: 100% 0, 0 0; } }
+
 /* profile themes: a wash of two colours behind the top of the profile */
 .themed-profile { position: relative; isolation: isolate; }
 .themed-profile::before { content: ''; position: absolute; z-index: -1; inset: -8px -16px auto; height: min(560px, 100%); background: linear-gradient(180deg, color-mix(in srgb, var(--pa) 46%, var(--bg)), color-mix(in srgb, var(--pb) 26%, var(--bg)) 62%, var(--bg)); }
