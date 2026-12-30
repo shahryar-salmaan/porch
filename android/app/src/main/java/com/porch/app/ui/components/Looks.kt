@@ -67,6 +67,8 @@ object Looks {
     val items = MutableStateFlow<Map<String, ShopItem>>(emptyMap())
     private val asked = HashMap<String, Long>()
     private val wanted = LinkedHashSet<String>()
+    // Only one batch runs at a time. Local changes revoke that batch's right to replace the look.
+    private val inFlight = HashSet<String>()
     private val askedItems = HashMap<String, Long>()
     private var loading = false
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
@@ -88,18 +90,29 @@ object Looks {
     }
 
     /** After buying or changing what you wear: shows at once, everywhere. */
-    fun set(id: String, look: ProfileLook) { synchronized(this) { asked[id] = now() }; worn.update { it + (id to look) } }
+    fun set(id: String, look: ProfileLook) = synchronized(this) {
+        asked[id] = now()
+        wanted.remove(id)
+        inFlight.remove(id)
+        worn.update { it + (id to look) }
+    }
     fun learn(list: List<ShopItem>) { items.update { it + list.associateBy { i -> i.id } } }
 
     private suspend fun load() {
         delay(120)
-        val ids = synchronized(this) { wanted.toList().also { wanted.clear() } }
+        val ids = synchronized(this) { wanted.toList().also { wanted.clear(); inFlight.addAll(it) } }
         runCatching { ids.chunked(100).flatMap { Repo.looks(it) } }.onSuccess { rows ->
-            wantItems(rows.flatMap { it.wears.values })
-            val found = rows.associateBy { it.profileId }
-            worn.update { old -> old - ids.toSet() + found }
+            val found = synchronized(this) {
+                val current = rows.filter { it.profileId in inFlight }.associateBy { it.profileId }
+                worn.update { old -> old - inFlight + current }
+                current
+            }
+            wantItems(found.values.flatMap { it.wears.values })
         }
-        synchronized(this) { if (wanted.isNotEmpty()) scope.launch { load() } else loading = false }
+        synchronized(this) {
+            inFlight.clear()
+            if (wanted.isNotEmpty()) scope.launch { load() } else loading = false
+        }
     }
 }
 
