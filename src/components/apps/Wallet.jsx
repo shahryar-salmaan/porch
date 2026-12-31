@@ -179,7 +179,7 @@ export default function Wallet() {
               {byCategory.length > 6 && <button type="button" className="link small" onClick={() => setAllCats(!allCats)}>{t(allCats ? 'ma_showLess' : 'ma_showAll', { n: byCategory.length })}</button>}
             </section>
           )}
-          {listed.length === 0 && <p className="muted">{t(finding ? 'ma_nothingFound' : calendar && day ? 'ma_dayEmpty' : 'ma_monthEmpty')}</p>}
+          {listed.length === 0 && <p className="muted">{t(finding ? 'ma_nothingFound' : calendar && day ? 'ma_moneyDayEmpty' : 'ma_monthEmpty')}</p>}
           {!finding && picked && <button type="button" className="chip on" onClick={() => setCategory(null)}>{t('ma_onlyCategory', { name: picked })} <Icon name="close" size={13} /></button>}
           {days.map((d) => {
             const list = listed.filter((e) => e.happened_on === d).sort((a, b) => ((a.created_at || '9') < (b.created_at || '9') ? 1 : -1));
@@ -254,7 +254,7 @@ function AccountHead({ a, now, earned, spent, canMove, onMove, onSet, onEdit }) 
   return (
     <>
       <section className="wallet-card" style={{ background: accountColor(a) }}>
-        <div className="row between"><span className="row small"><Icon name={KIND_ICON[a.kind]} size={18} /> {t(credit ? 'ma_youOwe' : 'ma_inItNow')}</span><EyeButton hidden={useHidden()} /></div>
+        <div className="row between"><span className="row small"><Icon name={KIND_ICON[a.kind]} size={18} /> {t(credit ? 'ma_cardOwe' : 'ma_inItNow')}</span><EyeButton hidden={useHidden()} /></div>
         <div className="wallet-total">{credit ? sign + seen(owed) : signed(sign, now)}</div>
         {credit && limit > 0 && <><div className="wallet-limit"><i style={{ width: `${Math.min(100, (owed * 100) / limit)}%` }} /></div><p>{t('ma_leftOf', { a: sign + seen(Math.max(0, round2(limit + now))), b: sign + seen(limit) })}</p></>}
         {credit && a.due_day && <p>{t('ma_payBy', { d: showDay(dueNext(a.due_day, isoDay()), { day: 'numeric', month: 'long' }, t.lang) })}</p>}
@@ -393,7 +393,7 @@ function AccountSheet({ start, isNew, entries, onAnother, onClose }) {
         <Chips label={t('ma_whatKind')} value={a.kind} onPick={(kind) => set({ kind })} options={ACCOUNT_KINDS.map((k) => [k, t(`ma_k_${k}`), KIND_ICON[k]])} />
         {!isNew && !viewAs && <div className="wallet-box wallet-hint small"><span>{t('ma_oneAmount')}</span><button type="button" className="link" onClick={onAnother}>{t('ma_addAnother')}</button></div>}
         {a.kind === 'card' && <Chips label={t('ma_k_card')} value={credit} onPick={setCredit} options={[[true, t('ma_credit')], [false, t('ma_debit')]]} />}
-        <div className="wallet-colors" role="group" aria-label={t('ma_color')}>{WALLET_COLORS.map((c, i) => <button key={c} type="button" style={{ background: c }} aria-label={`${t('ma_color')} ${i + 1}`} aria-pressed={accountColor(a) === c} onClick={() => set({ color: c })}>{accountColor(a) === c && <Icon name="check" size={20} />}</button>)}</div>
+        <div className="wallet-colors" role="group" aria-label={t('ma_accountColor')}>{WALLET_COLORS.map((c, i) => <button key={c} type="button" style={{ background: c }} aria-label={`${t('ma_accountColor')} ${i + 1}`} aria-pressed={accountColor(a) === c} onClick={() => set({ color: c })}>{accountColor(a) === c && <Icon name="check" size={20} />}</button>)}</div>
         <div className="ma-two">
           <label>{t('ma_currency')}<select value={a.currency} onChange={(e) => set({ currency: e.target.value })}>{[...new Set([a.currency, ...CURRENCIES])].map((c) => <option key={c}>{c}</option>)}</select></label>
           <label>{t(card ? (isNew ? 'ma_oweNow' : 'ma_owedStart') : isNew ? 'ma_howMuch' : 'ma_opening')}<input inputMode="text" placeholder="0" value={opening} onChange={(e) => setOpening(typed(e.target.value, true))} /></label>

@@ -2141,7 +2141,7 @@ input.ma-check { width: 20px; height: 20px; flex: none; margin: 0; }
 .wallet-account.add { min-height: 48px; height: auto; flex-direction: row; justify-content: center; align-items: center; gap: 6px; border: 1.5px solid var(--line); background: none; color: inherit; font-weight: 600; }
 .wallet-accounts + .input, .wallet-accounts + .link + .input { margin-top: 12px; } .wallet-card p { margin: 4px 0 0; } .wallet-eye { width: 40px; height: 40px; margin: -8px -8px -8px 0; display: grid; place-items: center; border: 0; border-radius: 50%; background: none; color: inherit; cursor: pointer; }
 .wallet-limit { height: 6px; margin: 8px 0; border-radius: 3px; background: rgba(255, 255, 255, .3); overflow: hidden; } .wallet-limit i { display: block; height: 100%; background: #fff; }
-.wallet-hint { display: flex; align-items: center; gap: 12px; padding: 10px 14px; } .wallet-hint .link { flex: none; font-weight: 600; }
+.wallet-box.wallet-hint { display: flex; align-items: center; gap: 12px; padding: 10px 14px; } .wallet-box.wallet-hint .link { flex: none; font-weight: 600; }
 .wallet-do { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; } .wallet-do .btn { flex: 1 1 auto; justify-content: center; }
 .wallet-calendar { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; margin: 6px 0; text-align: center; }
 .wallet-calendar button { height: 58px; display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 5px 0; border: 0; border-radius: 12px; background: none; color: inherit; font: inherit; cursor: pointer; }
