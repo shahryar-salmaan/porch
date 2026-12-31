@@ -250,7 +250,16 @@ internal fun AppsBody(date: LocalDate, day: List<DayLine>, line: (MiniApp) -> St
             else if (day.none { it.app != MiniApp.Prayer }) Text("Nothing else planned today", Modifier.padding(horizontal = Space.lg, vertical = 10.dp),
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        if (onNew != null) QuickAdd(onNew)
+        if (onNew != null) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(MiniApp.Notes to "Note", MiniApp.Tasks to "Task", MiniApp.Calendar to "Event", MiniApp.Wallet to "Money").forEach { (app, name) ->
+                Row(Modifier.weight(1f).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh).clickable(onClickLabel = "Add") { onNew(app) }.heightIn(min = 44.dp).semantics(mergeDescendants = true) { },
+                    horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                    Icon(PorchIcons.Plus, null, Modifier.size(17.dp), tint = app.tint)
+                    // (the plus has 3.5dp of empty space around it in its own drawing: as much goes after the word, or everything leans to the right)
+                    Text(name, Modifier.padding(start = 2.dp, end = 3.5.dp), style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false)
+                }
+            }
+        }
         Big.chunked(2).forEach { pair ->
             Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 pair.forEach { app -> BigTile(app, line(app), look, date, pair.any { look.has(it) }, Modifier.weight(1f).fillMaxHeight()) { onOpen(app) } }
@@ -270,21 +279,6 @@ internal fun AppsBody(date: LocalDate, day: List<DayLine>, line: (MiniApp) -> St
                     }
                 }
             } } }
-        }
-    }
-}
-
-/** Straight to a new note, task, event or entry. */
-@Composable
-internal fun QuickAdd(onNew: (MiniApp) -> Unit) {
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        listOf(MiniApp.Notes to "Note", MiniApp.Tasks to "Task", MiniApp.Calendar to "Event", MiniApp.Wallet to "Money").forEach { (app, name) ->
-            Row(Modifier.weight(1f).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh).clickable(onClickLabel = "Add") { onNew(app) }.heightIn(min = 44.dp).semantics(mergeDescendants = true) { },
-                horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                Icon(PorchIcons.Plus, null, Modifier.size(17.dp), tint = app.tint)
-                // (the plus has 3.5dp of empty space around it in its own drawing: as much goes after the word, or everything leans to the right)
-                Text(name, Modifier.padding(start = 2.dp, end = 3.5.dp), style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false)
-            }
         }
     }
 }
@@ -311,7 +305,7 @@ private fun PrayerStrip(look: AppsLook, onOpen: () -> Unit) {
 }
 
 @Composable
-internal fun AppIcon(app: MiniApp, size: Int) =
+private fun AppIcon(app: MiniApp, size: Int) =
     Box(Modifier.size(size.dp).clip(RoundedCornerShape((size * 0.32f).dp)).background(app.tint), contentAlignment = Alignment.Center) { Icon(app.icon, null, Modifier.size((size * 0.56f).dp), tint = Color.White) }
 
 /** There is something of your own to show on the tile, so the row needs its full height. */

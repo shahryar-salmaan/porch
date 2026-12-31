@@ -108,7 +108,7 @@ keep_session() {
 }
 keep_session
 sh_ am start -n $PKG/.MainActivity > /dev/null
-look home "Choose what's on Home"; tap "For You"; look feed "Rain on the roof"
+look home "Rain on the roof"
 go() { sh_ am start -n $PKG/.MainActivity -a android.intent.action.VIEW -d "porch://$2" > /dev/null 2>&1; look "$1" "$3"; }
 go chat c/cccccccc-cccc-4ccc-8ccc-cccccccccccc "Bring the blue umbrella"
 # files go through the helper: a chat's photo and voice message get their link there, a sticker is saved there
@@ -162,23 +162,22 @@ sh_ am force-stop $PKG; sh_ am start -n $PKG/.MainActivity > /dev/null
 # sliding between the main tabs, at the top, where there are no photos that slide themselves
 # (not right after signing in: the offer to turn on notifications comes then and lies over everything)
 slide() { sh_ input swipe "$1" 170 "$2" 170 250; sleep 3; }
-look before-slide "Choose what's on Home"
+look before-slide "Rain on the roof"
 slide 950 130; look slide-friends "Suggested"; slide 950 130; look slide-chats "New chat"; slide 950 130; look slide-apps "Wallet"
-slide 130 950; slide 130 950; slide 130 950; look slide-home "Choose what's on Home"; tap "For You"; look slide-feed "Rain on the roof"
-# the back button: further down the feed it goes to the top, from there to your own Home; that asks first, and only a second press leaves
+slide 130 950; slide 130 950; slide 130 950; look slide-home "Rain on the roof"
+# the back button on Home: further down it goes to the top; at the top it asks first, and only a second press leaves
 left() { ! sh_ "dumpsys activity activities | grep ResumedActivity" | grep -F "$PKG" > /dev/null; }
 sh_ input swipe 540 1500 540 500 300; sleep 1; sh_ input swipe 540 1500 540 500 300; sleep 2
 case $(words) in *"What's new?"*) fail "The feed didn't scroll (back).";; esac
 sh_ input keyevent 4; look back-top "What's new?"
-sh_ input keyevent 4; look back-home "Choose what's on Home"
 sh_ input keyevent 4; sleep 4; left && fail "One press of back at the top left the app."
-look back-asks "Choose what's on Home"
+look back-asks "What's new?"
 sh_ "input keyevent 4; sleep 0.4; input keyevent 4"; sleep 3; left || fail "Pressing back twice didn't leave the app."
 echo "ok  back-leaves"; sh_ am start -n $PKG/.MainActivity > /dev/null
 # a video from the phone is cut, made small and sent
 bash "$HERE/gallery.sh" "$W/gallery.apk"; timeout $((120 * SLOW)) adb install "$W/gallery.apk" > /dev/null
 sh_ pm disable-user com.android.documentsui > /dev/null || true   # only the little gallery answers "choose a video"
-look home-again "Choose what's on Home"; tap "For You"; look feed-again "What's new?"; tap "What.s new."; look new-post "Add photos or a video"; sleep 3   # (the keyboard comes up)
+look home-again "What's new?"; tap "What.s new."; look new-post "Add photos or a video"; sleep 3   # (the keyboard comes up)
 tap "Add photos or a video"; look editor "Trim"; sleep 5; tap "Use video"; look chosen "Remove video"; tap Post
 PATIENCE=90 asked "200 POST porch-photos[^ ]*/file/videos/"; echo "ok  video-sent"   # made small and sent while you do other things
 sh_ pm enable com.android.documentsui > /dev/null || true

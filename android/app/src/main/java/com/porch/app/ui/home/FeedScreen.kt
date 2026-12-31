@@ -521,12 +521,12 @@ internal fun BackAgain() = Row(Modifier.padding(start = Space.lg, top = 10.dp), 
     Text("  New comments since you saw this", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
-internal val tabs = listOf("for_you" to "For You", "following" to "Following", "friends" to "Friends")
+private val tabs = listOf("for_you" to "For You", "following" to "Following", "friends" to "Friends")
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-fun FeedScreen(onOpenProfile: (String) -> Unit, onOpenPost: (Long) -> Unit, onCompose: () -> Unit, onFindPeople: () -> Unit = {}, here: Boolean = false,
-               /** Which feed: 0 is For You. */ tab: Int, onTab: (Int) -> Unit, /** To your own Home, the first of the pills; null where there is none. */ onHome: (() -> Unit)?, topBarActions: @Composable () -> Unit) {
+fun FeedScreen(onOpenProfile: (String) -> Unit, onOpenPost: (Long) -> Unit, onCompose: () -> Unit, onFindPeople: () -> Unit = {}, here: Boolean = false, topBarActions: @Composable () -> Unit) {
+    var tab by rememberSaveable { mutableStateOf(0) }
     val key = tabs[tab].first
     val model = viewModel(key = "feed-$key") {
         val visit = if (key == "for_you") FeedVisit() else null
@@ -586,13 +586,12 @@ fun FeedScreen(onOpenProfile: (String) -> Unit, onOpenPost: (Long) -> Unit, onCo
     }
     val veryTop by remember(listState) { derivedStateOf { listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0 } }
     var goingUp by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
-    fun up() { if (goingUp?.isActive != true) goingUp = scope.launch { toTop(); model.refresh(pull = true) } }
-    if (onHome == null) HomeBack(here, veryTop, ::up) else androidx.activity.compose.BackHandler(enabled = here) { if (veryTop) onHome() else up() }
-    // Tapping Home again: back to the top; if already there, to your own Home.
+    HomeBack(here, veryTop) { if (goingUp?.isActive != true) goingUp = scope.launch { toTop(); model.refresh(pull = true) } }
+    // Tapping Home again: back to the top; if already there, look for new posts.
     LaunchedEffect(model, listState) {
         com.porch.app.ui.TabReselect.events.collect { key ->
             if (key != com.porch.app.ui.HomeRoute) return@collect
-            if (listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0) { if (onHome != null) onHome() else model.refresh(pull = true) }
+            if (listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0) model.refresh(pull = true)
             else toTop()
         }
     }
@@ -614,7 +613,7 @@ fun FeedScreen(onOpenProfile: (String) -> Unit, onOpenPost: (Long) -> Unit, onCo
         },
     ) { pad ->
         Column(Modifier.padding(pad)) {
-            HomePills(tab, onHome) { i -> if (tab == i) model.refresh(pull = true) else onTab(i) }
+            com.porch.app.ui.components.PillTabs(tabs.map { it.second }, tab, { i -> if (tab == i) model.refresh(pull = true) else tab = i })
             Box {
                 PostList(
                     model, onOpenProfile, onOpenPost,
@@ -1790,7 +1789,7 @@ internal fun CommentChoices(
 
 /** The owner's message to everyone. Closing it hides this version on this phone; a new message shows again. */
 @Composable
-internal fun AnnouncementBanner() {
+private fun AnnouncementBanner() {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("announcement", android.content.Context.MODE_PRIVATE) }
     var a by com.porch.app.ui.components.rememberLast<com.porch.app.data.SiteAnnouncement?>("announcement", null)
@@ -1833,7 +1832,7 @@ internal fun AnnouncementBanner() {
 /** "Today is Rafi's birthday": friends' birthdays today and this week (database update 057).
  *  Hidden for the rest of the day with the ×. */
 @Composable
-internal fun BirthdaysCard(onOpenProfile: (String) -> Unit) {
+private fun BirthdaysCard(onOpenProfile: (String) -> Unit) {
     val me = AppState.me ?: return
     if (me.active.isPage || me.active.isBot) return
     val context = LocalContext.current
@@ -1891,7 +1890,7 @@ internal fun BirthdaysCard(onOpenProfile: (String) -> Unit) {
 
 /** New here without a picture: a friendly nudge to add one (like the website). */
 @Composable
-internal fun AddPhotoCard() {
+private fun AddPhotoCard() {
     val me = AppState.me ?: return
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("add_photo", android.content.Context.MODE_PRIVATE) }

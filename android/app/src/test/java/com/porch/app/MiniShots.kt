@@ -54,18 +54,6 @@ class MiniShots {
     @Test fun tasks() { shot("mini-tasks") { TasksScreen({}, {}) }; shot("mini-tasks", true) { TasksScreen({}, {}) } }
     @Test fun calendar() { shot("mini-calendar") { CalendarScreen({}, {}, {}) }; shot("mini-calendar", true) { CalendarScreen({}, {}, {}) } }
     @Test fun notes() { shot("mini-notes") { NotesScreen {} }; shot("mini-notes", true) { NotesScreen {} }; shot("mini-note", true) { NoteEditor("1") {} } }
-    @Test fun home() { listOf(false, true).forEach { dark -> shot("mini-home", dark) {
-        fun c(id: String, name: String, unread: Long) = com.porch.app.data.ChatSummary(id, "direct", otherName = name, unread = unread, lastMessageAt = "2026-12-31T0$id")
-        val day = com.porch.app.ui.home.homeToday(3, 1, listOf(java.time.LocalTime.of(20, 0)), java.time.LocalTime.of(15, 0), 2)
-        androidx.compose.foundation.layout.Column {
-            com.porch.app.ui.home.HomePills(-1, {}, {})
-            com.porch.app.ui.home.HomeHello("Salma Khatun", java.time.LocalDateTime.of(2026, 12, 31, 18, 0)) {}
-            listOf(0L, 2L).forEach { n ->
-                com.porch.app.ui.home.HomeBody(com.porch.app.ui.home.homeChats(listOf(c("1", "Nadia Rahman", n), c("2", "Tanvir Ahmed", n / 2), c("3", "Riya", 0), c("4", "Md. Rahim Uddin", 0)), java.time.Instant.now()),
-                    if (n == 0L) emptyList() else day, "Maghrib in 1 h 20 min".takeIf { n > 0 }, n > 0, n > 0, {}, {}, {}, {}, {})
-            }
-        }
-    } } }
     @Test fun apps() { listOf(false, true).forEach { dark -> shot("mini-apps", dark) { AppsScreen {} } } }
 
     @Test fun notesOpenAndArrange() {

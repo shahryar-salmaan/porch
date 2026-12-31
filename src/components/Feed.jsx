@@ -1,9 +1,9 @@
-import { sharedWaits, takeShared } from '../lib/shared.js';
+import { takeShared } from '../lib/shared.js';
 import { GenderQuestion } from './ReportProblem.jsx';
 import { newOnFirstPage } from '../lib/newPosts.js';
 import { usePin } from '../lib/pins.js';
 import { PhotoCrop } from './PhotoCrop.jsx';
-import { Fragment, Suspense, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { supabase } from '../supabase.js';
 import { MentionInput } from './Mentions.jsx';
 import { Icon } from './Icons.jsx';
@@ -23,26 +23,11 @@ import { PlacePicker } from './PlacePicker.jsx';
 import { didAsk, mayAsk, pickAsk } from '../lib/feedAsk.js';
 import { viewAs } from '../lib/viewAs.js';
 import { mutedMatch, useMutedWords } from '../lib/mutedWords.js';
-import { lazyPage } from '../lib/lazyPage.js';
 import { followSuggestions, followersAmong, groupNames } from '../lib/feedExtras.js';
-
-const MyHome = lazyPage(() => import('./MyHome.jsx'));
-let lastPill = 'home';   // back from a post: where you were. The Home button starts at Home again (goHome).
-/** The Home button and Porch's name on top: your own Home, also when a feed is open. */
-export function goHome() { lastPill = 'home'; window.dispatchEvent(new Event('porch-home')); }
 
 export default function Feed() {
   const t = useT();
-  // home | everyone (shown as "For You") | following | friends. The owner's view has no Home: it would count someone's tasks before opening them is logged.
-  // Something waiting for the composer (a quote, words shared from another app) opens the feed, where it stands.
-  const [filter, show] = useState(() => (lastPill === 'home' && (viewAs || sharedWaits() || sessionStorage.getItem('porch-quote')) ? 'everyone' : lastPill));
-  const setFilter = (key) => { lastPill = key; show(key); };
-  useEffect(() => {
-    const home = () => { show(viewAs ? 'everyone' : 'home'); window.scrollTo(0, 0); };
-    const quote = () => { if (lastPill === 'home') { lastPill = 'everyone'; show('everyone'); } };
-    window.addEventListener('porch-home', home); window.addEventListener('porch-quote', quote);
-    return () => { window.removeEventListener('porch-home', home); window.removeEventListener('porch-quote', quote); };
-  }, []);
+  const [filter, setFilter] = useState('everyone'); // everyone (shown as "For You") | following | friends
   const [round, setRound] = useState(0);
   // The open tab tapped again: look for new posts, and what you saw so far counts as seen.
   function again(key) {
@@ -66,7 +51,7 @@ export default function Feed() {
     for (const tab of el.children) observer.observe(tab);
     return () => observer.disconnect();
   }, [filter]);
-  const tabs = [...(viewAs ? [] : [['home', t('home_tab')]]), ['everyone', t('everyone')], ['following', t('followingTab')], ['friends', t('friends')]];
+  const tabs = [['everyone', t('everyone')], ['following', t('followingTab')], ['friends', t('friends')]];
   function navigateTabs(event, index) {
     const next = event.key === 'ArrowRight' ? (index + 1) % tabs.length : event.key === 'ArrowLeft' ? (index + tabs.length - 1) % tabs.length : event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 : null;
     if (next === null) return;
@@ -83,14 +68,12 @@ export default function Feed() {
       </div>
       <AddPhotoCard />
       <GenderQuestion />
-      {filter === 'home' ? <div role="tabpanel" id={`${tabsId}-panel`} aria-labelledby={`${tabsId}-home`}><Suspense fallback={null}><MyHome onFeed={() => { setFilter('everyone'); window.scrollTo(0, 0); }} /></Suspense></div> : <>
       <StoriesRow />
       <Birthdays />
       <Composer />
       <div role="tabpanel" id={`${tabsId}-panel`} aria-labelledby={`${tabsId}-${filter}`} style={{ marginBlockStart: 12 }}>
         <PostList key={`${filter}-${round}`} homeFeed friendsOnly={filter === 'friends'} followingOnly={filter === 'following'} />
       </div>
-      </>}
     </FeedPresenceContext.Provider>
   );
 }
