@@ -78,7 +78,8 @@ fun rememberMediaPick(
             }
         }
     }
-    val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(most)) { take(it) }
+    // Android refuses a "several" picker for one thing and closes the app (every Send, Forward and Share sheet, until 1 Jan 2027)
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(most.coerceAtLeast(2))) { take(it.take(most)) }
     film?.let { VideoEditor(Uri.parse(it), room ?: VideoRoom(postsLeft = 1, chatsLeft = 1), chat, onDismiss = { film = null }, onUse = onVideo) }
     return MediaPick({ pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) }, ::take)
 }
