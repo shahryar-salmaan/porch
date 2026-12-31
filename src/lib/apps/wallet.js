@@ -20,7 +20,7 @@ export function balance(account, entries) {
   for (const e of entries) {
     const amount = Number(e.amount);
     if (e.account_id === account.id) b += e.kind === 'income' ? amount : -amount;
-    else if (e.kind === 'transfer' && e.to_account_id === account.id) b += amount;
+    else if (e.kind === 'transfer' && e.to_account_id === account.id) b += Number(e.to_amount ?? e.amount);
   }
   return round2(b);
 }
@@ -84,3 +84,100 @@ export const entryMatches = (e, query, names) => {
 };
 /** 950, 1.2k, 45k, 1.3m */
 export const shortMoney = (v) => { const one = (x) => String(x >= 10 ? Math.round(x) : Math.round(x * 10) / 10); return v >= 999500 ? `${one(v / 1e6)}m` : v >= 1000 ? `${one(v / 1000)}k` : String(Math.round(v)); };
+
+// ---------- bills, debts, goals and budgets (update 174), the same as WalletLogic.kt ----------
+
+/** "120+45*2" as 210; null when it isn't a sum. */
+export function calc(text) {
+  const s = String(text).replace(/[\s,]/g, '').replaceAll('×', '*').replaceAll('÷', '/').replaceAll('−', '-');
+  let at = 0, bad = !s;
+  const one = () => {
+    if (s[at] === '-') { at++; return -one(); }
+    if (s[at] === '(') { at++; const v = sum(); if (s[at] === ')') at++; else bad = true; return v; }
+    const part = s.slice(at).match(/^(\d+\.?\d*|\.\d+)/);
+    if (!part) { bad = true; return 0; }
+    at += part[0].length;
+    return Number(part[0]);
+  };
+  const times = () => { let v = one(); while (s[at] === '*' || s[at] === '/') { if (s[at++] === '*') v *= one(); else v /= one(); } return v; };
+  const sum = () => { let v = times(); while (s[at] === '+' || s[at] === '-') { if (s[at++] === '+') v += times(); else v -= times(); } return v; };
+  const v = sum();
+  return bad || at !== s.length || !Number.isFinite(v) ? null : round2(v);
+}
+
+const STEP = { month: 1, quarter: 3, year: 12 };
+/** The day after `date` on which it comes again; `day` keeps "the 31st" through short months. */
+export function nextTime(date, repeats, day) {
+  if (repeats === 'week') return addDays(date, 7);
+  if (!STEP[repeats]) return null;
+  const m = addMonths(date.slice(0, 7), STEP[repeats]);
+  return `${m}-${String(Math.min(day || Number(date.slice(8)), daysInMonth(m))).padStart(2, '0')}`;
+}
+export const isDebt = (p) => p.kind === 'lent' || p.kind === 'borrowed';
+/** Lending isn't spending and getting it back isn't earning: these change what an account holds, not the month's sums. */
+export function withoutDebts(entries, plans) {
+  const debts = new Set(plans.filter(isDebt).map((p) => p.id));
+  return debts.size ? entries.filter((e) => !debts.has(e.plan_id)) : entries;
+}
+/** What is still to come back (or to give back). */
+export const debtLeft = (p, entries) => round2(Math.max(0, Number(p.amount) - Number(p.saved)
+  - entries.filter((e) => e.plan_id === p.id && e.kind === (p.kind === 'lent' ? 'income' : 'expense')).reduce((n, e) => n + Number(e.amount), 0)));
+/** How much of a goal is there: what is in its account, or what was put aside by hand. */
+export const goalSaved = (p, accounts, entries) => { const a = p.account_id && accounts.find((x) => x.id === p.account_id); return p.account_id ? Math.max(0, a ? balance(a, entries) : 0) : Number(p.saved); };
+/** What to put aside each month to reach a goal in time; null without a date or when it is reached. */
+export function goalEachMonth(p, saved, today) {
+  const left = Number(p.amount) - saved;
+  if (!p.next_on || left <= 0 || p.next_on <= today) return null;
+  const months = (Number(p.next_on.slice(0, 4)) - Number(today.slice(0, 4))) * 12 + Number(p.next_on.slice(5, 7)) - Number(today.slice(5, 7));
+  return round2(left / Math.max(1, months));
+}
+/** Bills to come up to `until` (late ones too), every time each falls due: [plan, day], earliest first. */
+export function billsUntil(plans, until) {
+  const out = [];
+  for (const p of plans) if (p.kind === 'bill' && !p.done) for (let d = p.next_on, n = 0; d && d <= until && n < 60; d = nextTime(d, p.repeats, p.day), n++) out.push([p, d]);
+  return out.sort((a, b) => (a[1] === b[1] ? a[0].name.toLowerCase().localeCompare(b[0].name.toLowerCase()) : a[1] < b[1] ? -1 : 1));
+}
+/** The entry for a bill due on `date`. Always the same id for the same day, so two devices never write it twice. */
+export const billEntry = (p, date, account, on = date, amount = Number(p.amount)) => ({ id: p.id.slice(0, 28) + date.replaceAll('-', ''), account_id: account, kind: p.flow, amount,
+  to_account_id: null, category: p.category || (p.flow === 'expense' ? 'Bills' : 'Other'), note: p.name, happened_on: on, plan_id: p.id });
+/** The bill after it was paid for its day: the next day, or done. */
+/** What the Calendar shows from the Wallet: every bill on its days, and debts on the day they were promised back. */
+export function moneyDays(plans, until) {
+  const out = {};
+  for (const [p, d] of [...billsUntil(plans, until), ...plans.filter((p) => ['lent', 'borrowed'].includes(p.kind) && !p.done && !p.deleted && p.next_on).map((p) => [p, p.next_on])]) (out[d] ||= []).push(p);
+  return out;
+}
+export const billAfter = (p) => { const next = p.next_on && nextTime(p.next_on, p.repeats, p.day); return next ? { ...p, next_on: next } : { ...p, done: true }; };
+/** What is left of the month's budget, and how much a day that is (today counts). */
+export function budgetLeft(budget, spent, today) {
+  const left = round2(budget - spent);
+  return [left, round2(Math.max(0, left) / (daysInMonth(today.slice(0, 7)) - Number(today.slice(8)) + 1))];
+}
+export function reportOf(entries, month, today) {
+  const now = monthSums(entries, month), then = monthSums(entries, addMonths(month, -1));
+  const a = Object.fromEntries(now.byCategory), b = Object.fromEntries(then.byCategory);
+  const days = month === today.slice(0, 7) ? Number(today.slice(8)) : daysInMonth(month);
+  return { spent: now.spent, earned: now.earned, aDay: round2(now.spent / days),
+    biggest: now.rows.filter((e) => e.kind === 'expense').reduce((m, e) => (!m || Number(e.amount) > Number(m.amount) ? e : m), null),
+    changes: then.byCategory.length ? [...new Set([...Object.keys(a), ...Object.keys(b)])].map((n) => [n, a[n] || 0, b[n] || 0]).filter((x) => x[1] !== x[2])
+      .sort((x, y) => Math.abs(y[1] - y[2]) - Math.abs(x[1] - x[2]) || (x[0] < y[0] ? -1 : 1)).slice(0, 5) : [] };
+}
+/** Everything together at the end of each of the `n` months up to `last`. The accounts must have one currency. */
+export function worthByMonth(accounts, entries, last, n = 12) {
+  const ids = new Set(accounts.map((a) => a.id)), sums = {};
+  for (const e of entries) {
+    const m = e.happened_on.slice(0, 7);
+    if (ids.has(e.account_id)) sums[m] = (sums[m] || 0) + (e.kind === 'income' ? 1 : -1) * Number(e.amount);
+    if (e.kind === 'transfer' && ids.has(e.to_account_id)) sums[m] = (sums[m] || 0) + Number(e.to_amount ?? e.amount);
+  }
+  const open = accounts.reduce((k, a) => k + Number(a.opening), 0);
+  return Array.from({ length: n }, (_, i) => addMonths(last, i - n + 1)).map((m) => [m, round2(open + Object.entries(sums).reduce((k, [x, v]) => (x <= m ? k + v : k), 0))]);
+}
+/** Every entry as a table other apps can open (Excel, Google Sheets). */
+export function walletCsv(entries, byId) {
+  const cell = (s) => { const x = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s; return /[,"\n\r]/.test(x) ? `"${x.replaceAll('"', '""')}"` : x; }; // a cell that begins like a formula would be worked out by Excel
+  const type = { income: 'Got', expense: 'Spent', transfer: 'Moved' };
+  const rows = [...entries].sort((a, b) => (a.happened_on + (a.created_at || '9') < b.happened_on + (b.created_at || '9') ? -1 : 1));
+  return '\uFEFFDate,Type,Amount,Currency,Account,To,Category,Note\r\n' + rows.map((e) => [e.happened_on, type[e.kind], round2(e.amount).toFixed(2), byId[e.account_id]?.currency || 'BDT',
+    cell(byId[e.account_id]?.name || ''), cell(byId[e.to_account_id]?.name || ''), cell(e.category), cell(e.note)].join(',') + '\r\n').join('');
+}

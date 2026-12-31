@@ -65,10 +65,12 @@ and change **Staff role**.
 
 ## Restrictions, For You reach and badges (database update 006)
 
-Open someone's profile on the website. Staff see a **staff tools** box under it:
+Open someone's profile and its staff tools (website: the **staff tools** box; Android app: ⋯ → Staff tools → Limit):
 
 - **Restrictions**: tick No messages, No comments or No posts. Put a number of days, or leave it empty to keep it until you lift it.
-  Untick everything and save to lift it.
+  Untick everything and save to lift it. The reason you write is shown to the person (update 178).
+- **Appeals** (update 178): someone who is limited, suspended or banned can ask once to look again, from the line at the top of Home.
+  Answer in Staff tools → Appeals. Whoever took the decision can't answer it, except the owner. "Keep it" needs a few words of answer.
 - **For You reach**: Hidden, Show last, Less, Normal, More or Much more. It changes how often their posts show in For You.
   A single post can be set the same way from its ⋯ menu. "Show last" (update 022) puts the post, or all of
   the person's posts, under every normal post in For You. Hidden takes it out of For You. Neither changes

@@ -88,8 +88,8 @@ private val STATUSES = listOf(
 private val SOLO = setOf("single", "divorced", "widowed", "separated")
 private fun statusName(s: String?) = STATUSES.firstOrNull { it.first == s }?.second
 
-private val AUDIENCES = listOf("everyone" to "Everyone", "friends" to "Friends", "only_me" to "Only me")
-private fun audienceIcon(a: String) = when (a) { "everyone" -> PorchIcons.Globe; "only_me" -> PorchIcons.Lock; else -> PorchIcons.People }
+internal val AUDIENCES = listOf("everyone" to "Everyone", "friends" to "Friends", "only_me" to "Only me")
+internal fun audienceIcon(a: String) = when (a) { "everyone" -> PorchIcons.Globe; "only_me" -> PorchIcons.Lock; else -> PorchIcons.People }
 
 /** Bangladesh's 64 districts and a few cities people often live in abroad: suggestions for city fields. */
 private val LANGUAGE_SUGGESTIONS = listOf("Bangla", "English", "Hindi", "Urdu", "Arabic", "Chittagonian", "Sylheti", "Chinese", "Japanese", "Korean", "French", "German", "Spanish", "Malay")
@@ -144,7 +144,7 @@ internal fun keepAbout(viewer: String?, profileId: String, d: ProfileDetails?) {
 /** The About box on a profile. Shows only what the database lets you see (each item has its own audience). */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun AboutCard(profileId: String, onOpenProfile: (String) -> Unit, onEdit: (() -> Unit)? = null) {
+fun AboutCard(profileId: String, onOpenProfile: (String) -> Unit, onEdit: (() -> Unit)? = null, name: String = "", mine: Boolean = false) {
     var d by com.porch.app.ui.components.rememberLast<ProfileDetails?>("about/$profileId", null)
     var partner by com.porch.app.ui.components.rememberLast<com.porch.app.data.Profile?>("partner/$profileId", null)
     val version by AppState.version.collectAsState()
@@ -158,7 +158,9 @@ fun AboutCard(profileId: String, onOpenProfile: (String) -> Unit, onEdit: (() ->
             com.porch.app.data.attempt { Repo.profileById(id) }.onSuccess { partner = it }
         }
     }
-    d?.let { AboutBox(it, partner, onOpenProfile, onEdit) }
+    // your own, still empty: only the tests are offered there
+    val empty = mine && d == null && LastSeen.get("${AppState.me?.id}/about/$profileId/none") == true
+    (d ?: ProfileDetails(profileId).takeIf { empty })?.let { AboutBox(it, partner, onOpenProfile, onEdit, name, mine) }
 }
 
 /** How many About lines a profile shows before "See all". */
@@ -166,7 +168,7 @@ private const val ABOUT_LINES = 5
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun AboutBox(x: ProfileDetails, partner: com.porch.app.data.Profile?, onOpenProfile: (String) -> Unit, onEdit: (() -> Unit)? = null) {
+internal fun AboutBox(x: ProfileDetails, partner: com.porch.app.data.Profile?, onOpenProfile: (String) -> Unit, onEdit: (() -> Unit)? = null, name: String = "", mine: Boolean = false) {
     val context = LocalContext.current
     var all by androidx.compose.runtime.saveable.rememberSaveable(x.profileId) { mutableStateOf(false) }
     fun open(url: String) { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } }
@@ -196,7 +198,7 @@ internal fun AboutBox(x: ProfileDetails, partner: com.porch.app.data.Profile?, o
         })
         if (x.places.isNotEmpty()) add(PorchIcons.Map to { Text("Lived in ${joinAnd(x.places)}") })
     }
-    if (rows.isEmpty() && x.links.isEmpty() && x.hobbies.isEmpty()) return
+    if (rows.isEmpty() && x.links.isEmpty() && x.hobbies.isEmpty() && x.personality.isEmpty() && x.brain.isEmpty() && x.feelings.isEmpty() && !mine) return
     // Sits inside the profile header, which already has the side padding.
     Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth().padding(bottom = Space.md)) {
         Column(Modifier.padding(start = Space.lg, end = Space.lg, top = Space.md, bottom = Space.md)) {
@@ -211,6 +213,7 @@ internal fun AboutBox(x: ProfileDetails, partner: com.porch.app.data.Profile?, o
                     }
                 }
             }
+            TestLines(x, name, mine)
             // one line more than fits isn't worth a "See all"
             val shown = if (all || rows.size <= ABOUT_LINES + 1) rows else rows.take(ABOUT_LINES)
             shown.forEach { (icon, content) ->

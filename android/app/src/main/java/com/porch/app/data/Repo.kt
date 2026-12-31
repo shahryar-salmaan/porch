@@ -60,6 +60,15 @@ object Repo {
     private suspend fun rpcText(name: String, params: JsonObject): String =
         db.rpc(name, params).data.trim().trim('"')
 
+    // ---- the Browser on all your phones (176): only locked things go through here
+    suspend fun browserGet(after: Long): JsonObject = db.rpc("browser_sync_get", buildJsonObject { put("p_after", after) }).decodeAs()
+    suspend fun browserStart(lock: String): JsonObject = db.rpc("browser_sync_start", buildJsonObject { put("p_lock", lock) }).decodeAs()
+    suspend fun browserPut(key: String, items: List<Triple<String, String, Long>>): JsonObject = db.rpc("browser_sync_put", buildJsonObject {
+        put("p_key", key)
+        putJsonArray("p_items") { items.forEach { (id, data, rev) -> add(buildJsonObject { put("id", id); put("data", data); put("rev", rev) }) } }
+    }).decodeAs()
+    suspend fun browserStop() { db.rpc("browser_sync_stop") }
+
     // ------------------------------------------------------------ auth
 
     suspend fun signIn(email: String, password: String) {
@@ -67,7 +76,7 @@ object Repo {
     }
 
     /** Same as the website's TERMS_VERSION (src/components/Legal.jsx). */
-    const val TERMS_VERSION = "2026-12-29"
+    const val TERMS_VERSION = "2026-12-31"
 
     /** A connection of its own, kept nowhere: what it signs in to never replaces the sign-in in use. */
     private suspend fun <T> beside(work: suspend (Auth) -> T): T {
@@ -2122,6 +2131,16 @@ object Repo {
         }
         if (exists) db.from("profile_details").update(row) { filter { eq("profile_id", d.profileId) } }
         else db.from("profile_details").insert(JsonObject(row + ("profile_id" to JsonPrimitive(d.profileId))))
+    }
+
+    /** The result of the "brain" or "feelings" test; empty takes it away (179). */
+    suspend fun saveTest(test: String, result: String, audience: String) {
+        db.rpc("save_test", buildJsonObject { put("p_test", test); put("p_result", result); put("p_for", audience) })
+    }
+
+    /** The personality test's result; empty takes it away (177). */
+    suspend fun savePersonality(result: String, audience: String) {
+        db.rpc("save_personality", buildJsonObject { put("p_result", result); put("p_for", audience) })
     }
 
     suspend fun myRelationshipRequest(me: String): RelationshipRequest? =

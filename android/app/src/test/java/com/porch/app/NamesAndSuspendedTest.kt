@@ -44,7 +44,8 @@ class NamesAndSuspendedTest {
         assertEquals("Your account is suspended", ban.title())
         assertEquals("Your account is banned", BanInfo("x").title()); assertNull(BanInfo("x").whenOver())
         for (dark in listOf(false, true)) shot("suspended", dark) { Column {
-            SuspendedLine(ban); SuspendedLine(BanInfo("", null)); Text("The sheet:", Modifier.padding(20.dp)); SuspendedDetails(ban)
+            val l = com.porch.app.data.Limit("suspension", until = ban.until, why = ban.reason)
+            SuspendedLine(l); SuspendedLine(com.porch.app.data.Limit("ban")); SuspendedLine(com.porch.app.data.Limit("limit", messages = true, posts = true, until = ban.until)); Text("The sheet:", Modifier.padding(20.dp)); SuspendedDetails(l)
             Row(Modifier.padding(12.dp), Arrangement.spacedBy(8.dp)) {
                 StoryCircle("Sharing…", null, "Me", RingKind.Seen, showAdd = true, going = 0.4f, onClick = {})
                 StoryCircle("Not shared", null, "Me", RingKind.None, showAdd = true, going = 0.4f, wrong = true, onClick = {})

@@ -37,6 +37,8 @@ data class Profile(
     @SerialName("share_tags") val shareTags: Boolean = true,
     /** Only friends and approved followers see posts, stories and details (update 012). */
     @SerialName("is_private") val isPrivate: Boolean = false,
+    /** Whether porch.bd/@name is open to people without an account; null before database update 173. */
+    @SerialName("web_page") val webPage: Boolean? = null,
 )
 
 /** Small profile shape used inside other rows. */
@@ -457,6 +459,15 @@ data class ProfileDetails(
     val pronouns: String = "",
     /** "female", "male", "private" (only its owner gets that back) or empty (154). */
     val gender: String = "",
+    /** The personality test's result, "INFP-62-75-81-56", or empty (177). Saved only by [Repo.savePersonality]. */
+    val personality: String = "",
+    /** Who sees it; only its owner gets that back. */
+    @SerialName("personality_for") val personalityFor: String? = null,
+    /** The brain test, "4-5-3-4", and the EQ test, "72-88-60-90-75", or empty (179). Saved only by [Repo.saveTest]. */
+    val brain: String = "",
+    @SerialName("brain_for") val brainFor: String? = null,
+    val feelings: String = "",
+    @SerialName("feelings_for") val feelingsFor: String? = null,
     val languages: List<String> = emptyList(),
     val links: List<String> = emptyList(),
     @SerialName("show_birth_year") val showBirthYear: Boolean = false,

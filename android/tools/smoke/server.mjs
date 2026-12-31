@@ -68,6 +68,7 @@ function answer(name, { host, one, eq, signIn, account, body }) {
     case 'profile_owners': return [{ is_main: true, profile: account === SECOND ? nadia : me }];
     case 'account_settings': return list([{ active_profile: (account === SECOND ? nadia : me).id }]);
     case 'is_banned': return false;
+    case 'my_limits': return [];
     case 'my_staff': case 'my_ban': case 'im_here': return null;
     case 'feed_posts_with_photos': case 'feed_posts': case 'tag_posts': case 'saved_posts': return body.p_post ? posts.filter((p) => p.id === body.p_post) : posts;
     case 'posts': return list(eq('id') ? posts.filter((p) => String(p.id) === eq('id')) : posts);
@@ -94,6 +95,7 @@ function answer(name, { host, one, eq, signIn, account, body }) {
     case 'profile_preview': return { can_see: true, about: { profile_id: me.id, current_city: 'Dhaka', hobbies: ['Tea'], links: [], languages: [], places: [] }, friends_list: false, follows_list: true, status: false, message: false, highlights: [] };
     case 'profile_preview_posts': return { pinned: null, posts: [post(4, me, 'Old windows, again.', { image_url: photo(host, 's6'), like_count: 3 })], reposts: [] };
     case 'my_video_room': return { allowed: true, post_days: 90, chat_days: 30, posts_left: 3, chats_left: 10, seconds: 60 };
+    case 'browser_sync_get': return { on: true };
     case 'game_find': case 'coin_find': return FOUND;
     case 'coin_match_info': return { most: 1000000000, left: 5, balance: 120 };
     case 'coin_match': coins = { coins: body.p_amount || 0, coins_state: body.p_amount ? 'asked' : null, coins_by: me.id }; return null;

@@ -76,6 +76,7 @@ enum class MiniApp(val label: String, val icon: ImageVector, val tint: Color) {
     Wallet("Wallet", PorchIcons.Wallet, Color(0xFF1FA35B)),
     Prayer("Prayers", Icons.Outlined.Mosque, Color(0xFF0E8C8C)),
     Trip("Trip alarm", PorchIcons.Place, Color(0xFF4C5BD4)),
+    Browser("Browser", PorchIcons.Globe, Color(0xFF0095D9)),
     Streaks("Streaks", PorchIcons.Flame, Color(0xFFF2711C)),
     Games("Games", PorchIcons.Game, Color(0xFF8E4EC6)),
     Coins("Coins", PorchIcons.Coins, CoinGold),
@@ -176,6 +177,7 @@ fun AppsScreen(onOpen: (MiniApp) -> Unit) {
         MiniApp.Games -> if (moves == 0) "Alone or with friends" else if (moves == 1) "Your move in 1 game" else "Your move in $moves games"
         MiniApp.Coins -> coinsNow?.takeIf { it > 0 }?.let { if (it == 1L) "You have 1" else "You have ${coins(it)}" } ?: "Send some to a friend"
         MiniApp.Shop -> "Frames, names and themes"
+        MiniApp.Browser -> "Without ads and trackers"
         MiniApp.Trip -> trip?.let { "On, for ${it.trip.name}" } ?: "Wakes you near your stop"
     }
 
@@ -212,6 +214,7 @@ internal fun viewLine(app: MiniApp): String = when (app) {
     MiniApp.Streaks -> "Always private"
     MiniApp.Prayer -> "Shows your own city"
     MiniApp.Trip -> "Your own, on this phone"
+    MiniApp.Browser -> "Not part of this view"
     else -> "Open"
 }
 
@@ -260,13 +263,14 @@ internal fun AppsBody(date: LocalDate, day: List<DayLine>, line: (MiniApp) -> St
                 }
             }
         }
+        if (look != null) BrowserBar { onOpen(MiniApp.Browser) }
         Big.chunked(2).forEach { pair ->
             Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 pair.forEach { app -> BigTile(app, line(app), look, date, pair.any { look.has(it) }, Modifier.weight(1f).fillMaxHeight()) { onOpen(app) } }
             }
         }
         Column(Modifier.fillMaxWidth().clip(TileShape).background(MaterialTheme.colorScheme.surfaceContainerLow).padding(6.dp)) {
-            (MiniApp.entries - Big.toSet()).chunked(3).forEach { three -> Row { three.forEach { app ->
+            (MiniApp.entries - Big.toSet() - MiniApp.Browser).chunked(3).forEach { three -> Row { three.forEach { app ->
                 Column(Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).clickable(onClickLabel = "Open ${app.label}") { onOpen(app) }.padding(vertical = 10.dp)
                     .semantics(mergeDescendants = true) { contentDescription = "${app.label}, ${line(app)}" }, horizontalAlignment = Alignment.CenterHorizontally) {
                     Box {
@@ -281,6 +285,20 @@ internal fun AppsBody(date: LocalDate, day: List<DayLine>, line: (MiniApp) -> St
             } } }
         }
     }
+}
+
+/** The way into the Browser: a search box, because that is what people come for. */
+@Composable
+private fun BrowserBar(onOpen: () -> Unit) = Row(
+    Modifier.fillMaxWidth().clip(TileShape).background(MiniApp.Browser.tint.copy(alpha = 0.12f)).clickable(onClickLabel = "Open Browser", onClick = onOpen).padding(horizontal = 14.dp, vertical = 12.dp).semantics(mergeDescendants = true) { },
+    verticalAlignment = Alignment.CenterVertically,
+) {
+    AppIcon(MiniApp.Browser, 32)
+    Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
+        Text("Browser", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Text("Search the web, without ads and trackers", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+    Icon(PorchIcons.Search, null, Modifier.size(22.dp), tint = MiniApp.Browser.tint)
 }
 
 /** Today's five prayers in a line, the next one lit. */

@@ -87,7 +87,7 @@ internal fun StoryMaker(onClose: () -> Unit) {
 }
 
 @Composable
-internal fun StoryMakerPage(onClose: () -> Unit, startPhoto: Uri? = null, startText: Boolean = false, startPieces: List<StoryPiece> = emptyList(), start: StoryDraft? = null, startWriting: StoryPiece? = null) {
+internal fun StoryMakerPage(onClose: () -> Unit, startPhoto: Uri? = null, startText: Boolean = false, startPieces: List<StoryPiece> = emptyList(), start: StoryDraft? = null, startWriting: StoryPiece? = null, startWith: Uri? = null) {
     val me = AppState.me ?: return
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -125,6 +125,7 @@ internal fun StoryMakerPage(onClose: () -> Unit, startPhoto: Uri? = null, startT
         }.onFailure { AppState.toast("Couldn't open the camera.") }
     }
     LookAtMedia(d)
+    LaunchedEffect(startWith) { use(startWith) }   // shared from another app
     val busy = making.busy
     fun leave() {
         if (busy) return
@@ -179,6 +180,11 @@ private fun AskSign(kind: Pill, meId: String, onDismiss: () -> Unit, onPick: (St
 @Composable
 private fun LookAtMedia(d: StoryDraft) {
     val context = LocalContext.current
+    val post = d.postPhoto.takeIf { d.media == null }
+    LaunchedEffect(post) {
+        val small = post?.let { withContext(Dispatchers.IO) { com.porch.app.notify.Notifier.loadBitmap(context, it, 60) } } ?: return@LaunchedEffect
+        attempt { d.own = withContext(Dispatchers.Default) { photoColors(small.copy(Bitmap.Config.ARGB_8888, false)) } }
+    }
     LaunchedEffect(d.media) {
         val uri = d.media ?: return@LaunchedEffect
         attempt {
@@ -260,7 +266,8 @@ private fun PicturePage(
         AppState.toast(if (ok.isSuccess) "Saved to your photos" else "Couldn't save it. Please try again.")
     } }
     BackHandler(under != Under.Share || taking != null) { if (taking != null) taking = null else under = Under.Share }
-    LaunchedEffect(d.media) { chosen = null; under = Under.Share }
+    // a post stands chosen from the start, so its looks are in sight
+    LaunchedEffect(d.media) { chosen = if (d.media == null) d.pieces.singleOrNull()?.takeIf { it.post != null } else null; under = Under.Share }
     val tools = if (d.moving) listOf(StoryTool(PorchIcons.Photo, "Another photo") { onGallery() }) else listOfNotNull(
         StoryTool(PorchIcons.Text, "Text") { chosen = null; onWrite(d.add { StoryPiece(it) }) },
         StoryTool(PorchIcons.Smile, "Stickers") { chosen = null; stickers = true },
@@ -287,7 +294,13 @@ private fun PicturePage(
                     if (under == Under.Share) {
                         RoundTool(PorchIcons.Back, "Back", Modifier.align(Alignment.TopStart).padding(Space.md), onClick = onLeave)
                         if (!busy) ToolColumn(tools, Modifier.align(Alignment.TopEnd).padding(Space.md))
-                        chosen?.let { c -> Box(Modifier.align(Alignment.BottomCenter).padding(bottom = Space.lg)) { DarkPill(PorchIcons.Trash, "Delete") { d.pieces.remove(c); chosen = null } } }
+                        chosen?.let { c -> Row(Modifier.align(Alignment.BottomCenter).padding(bottom = Space.lg), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
+                            c.post?.let { post ->
+                                DarkPill(PorchIcons.Palette, "Look: ${lookOf(c).label}") { nextLook(c) }
+                                if (post.photoUrls.size > 1 && lookOf(c) != PostLook.Words) DarkPill(PorchIcons.Photo, "${c.photo % post.photoUrls.size + 1} of ${post.photoUrls.size}") { c.photo = (c.photo + 1) % post.photoUrls.size }
+                            }
+                            DarkPill(PorchIcons.Trash, "Delete") { d.pieces.remove(c); chosen = null }
+                        } }
                     }
                     if (under == Under.Draw) SizeSlider(penWidth, { penWidth = it }, Modifier.align(Alignment.CenterStart).padding(start = 4.dp), from = 0.4f, to = 4f)
                 }
@@ -302,7 +315,7 @@ private fun PicturePage(
         // over the picture and not under it, so the picture stays as big while the keyboard is open
         if (under == Under.Share && writing == null) Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().imePadding()) {
             CaptionBox(d.caption) { d.caption = it }
-            ShareBar(page, audience, onAudience, ready = d.started && (!d.isFilm || d.cut != null), busy, onShare)
+            ShareBar(page, audience, onAudience, ready = d.started && (!d.isFilm || d.cut != null), busy) { chosen = null; onShare() }
         }
     }
     asking?.let { kind -> AskSign(kind, meId, { asking = null }) { text -> asking = null; new(d.add { StoryPiece(it, text, pill = kind) }) } }
@@ -314,7 +327,7 @@ private val BARS = 126.dp
 
 /** Saving into the phone's gallery: older phones ask for permission first. */
 @Composable
-private fun rememberKeep(onKeep: () -> Unit): () -> Unit {
+internal fun rememberKeep(onKeep: () -> Unit): () -> Unit {
     val context = LocalContext.current
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> if (ok) onKeep() else AppState.toast("Allow storage to save photos.") }
     return {

@@ -2,6 +2,7 @@ import { createRoot } from 'react-dom/client';
 import App from './App.jsx';
 import { applyTheme } from './lib/theme.js';
 import { watchPhotos } from './lib/photoHost.js';
+import { readShared } from './lib/shared.js';
 import './styles.css';
 import './motion.css';
 
@@ -9,6 +10,7 @@ import './motion.css';
 // twice, which makes the live-status channel join twice and fail.
 applyTheme();
 watchPhotos();
+readShared();
 
 // Coming back to the tab, phone browsers put focus back on the last link or
 // button tapped and draw a focus box around it (e.g. the profile tab). Drop

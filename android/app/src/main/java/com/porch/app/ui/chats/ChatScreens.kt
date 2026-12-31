@@ -416,6 +416,8 @@ fun ChatsScreen(
     remember { if (com.porch.app.ui.TabReselect.takeChatsOpened()) inbox = ChatInbox.Main }
     var filter by rememberSaveable(me.id) { mutableStateOf(ChatFilter.All) }
     var menuOpen by remember(me.id) { mutableStateOf(false) }
+    var choosingStatus by remember(me.id) { mutableStateOf(false) }
+    if (choosingStatus) com.porch.app.ui.settings.StatusSheet(me.active) { choosingStatus = false }
     val ignoredInbox = inbox == ChatInbox.Ignored
     val mainInbox = inbox == ChatInbox.Main
     val context = LocalContext.current
@@ -551,6 +553,7 @@ fun ChatsScreen(
                                     text = { Text(ChatInbox.Ignored.title) },
                                     onClick = { menuOpen = false; inbox = ChatInbox.Ignored },
                                 )
+                                if (!me.active.isPage && !com.porch.app.data.ViewAs.on) DropdownMenuItem(text = { Text("Your status") }, onClick = { menuOpen = false; choosingStatus = true })
                                 ChatHeadsChoice(onNotificationSettings) { menuOpen = false }
                             }
                         }
@@ -581,13 +584,14 @@ fun ChatsScreen(
                             Modifier.fillMaxWidth().padding(horizontal = Space.lg, vertical = Space.xs))
                     }
                     if (mainInbox && !searching) {
+                        item(key = "quiet") { com.porch.app.ui.settings.QuietLine(me.active) }
                         item(key = "strip") { NotesStrip(me.active, visible, active, loads, onOpenChat, onOpenProfile) }
                         stickyHeader(key = "filters") {
                             Surface(color = MaterialTheme.colorScheme.background) {
                                 PillTabs(ChatFilter.entries.map { it.label }, filter.ordinal, onSelect = { index ->
                                     if (filter.ordinal != index) {
                                         filter = ChatFilter.entries[index]
-                                        if (chatList.firstVisibleItemIndex > 2) scope.launch { chatList.scrollToItem(2) }
+                                        if (chatList.firstVisibleItemIndex > 3) scope.launch { chatList.scrollToItem(3) }
                                     }
                                 }, badges = listOf(0, visible.count(ChatFilter.Unread::includes)))
                             }
@@ -1604,6 +1608,7 @@ private fun OneChat(
                                     "${members.size} members" + if (online > 0) " · $online online" else ""
                                 }
                                 otherState == "online" || otherState == "playing" -> "Active now"
+                                otherState == "dnd" && kind != "group" -> "Do not disturb"
                                 kind != "group" && seenAt != null -> lastSeenLabel(seenAt!!, minuteNow())
                                 kind != "group" && username != null -> "@$username"
                                 else -> null

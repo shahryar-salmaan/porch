@@ -816,6 +816,13 @@ fun ComposeScreen(communityId: String?, onDone: () -> Unit, quoteOf: Long? = nul
     var video by remember { mutableStateOf<com.porch.app.data.FilmMaking?>(null) }
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { video?.forget() } }   // left without posting (a posted one is no longer here)
     val pickMedia = com.porch.app.ui.components.rememberMediaPick(MAX_PHOTOS, chat = false, havePhotos = photos.isNotEmpty(), haveVideo = video != null, onPhotos = ::addPhotos) { film -> video?.forget(); video = com.porch.app.data.FilmMaking(pasteContext, film) }
+    // shared from another app: it stands here already
+    LaunchedEffect(Unit) {
+        if (draftKey != null) com.porch.app.ui.components.ShareInto.takeForPost()?.let { s ->
+            if (s.text.isNotEmpty()) { val t = if (text.text.isBlank()) s.text else text.text.trimEnd() + "\n" + s.text; text = TextFieldValue(t, TextRange(t.length)) }
+            if (s.media.isNotEmpty()) pickMedia.take(s.media)
+        }
+    }
     val left = POST_MAX - text.text.length
     val pollChoices = pollOpts.map { it.trim() }.filter { it.isNotEmpty() }
     val canPost = !busy && left >= 0 && (text.text.isNotBlank() || photos.isNotEmpty() || video != null || quoteOf != null) &&

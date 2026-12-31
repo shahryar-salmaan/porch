@@ -6,7 +6,7 @@ import { useT } from '../../lib/i18n.jsx';
 import { ask, askText, showError, toast, toastAction } from '../../lib/feedback.jsx';
 import { viewAs } from '../../lib/viewAs.js';
 import { newId, save, useRows } from '../../lib/apps/store.js';
-import { noteEmpty, noteMatches, placeBetween, placeOf, relabel, wordsIn } from '../../lib/apps/planner.js';
+import { noteEmpty, noteMatches, placeBetween, placeOf, relabel, taskFrom, wordsIn } from '../../lib/apps/planner.js';
 import { clock, isoDay, isoTime, showDay } from '../../lib/apps/dates.js';
 import { Icon } from '../Icons.jsx';
 import { LoadFailed } from '../Bits.jsx';
@@ -308,11 +308,14 @@ function Editor({ id, isNew, notes }) {
     navigator.clipboard.writeText([note.title, body].filter(Boolean).join('\n')).then(() => toast(t('ma_copied')), showError);
   }
 
+  const makeTask = () => { save('mini_tasks', taskFrom(last.current, newId())); toastAction(t('ma_taskMade'), t('ma_open'), () => { window.location.hash = '#/apps/tasks'; }); };
+
   return (
     <div className={`note-page ${note.color ? `note-${note.color}` : ''}`} onClickCapture={(e) => { if (e.target.closest('a[href="#/apps/notes"]') && !e.ctrlKey && !e.metaKey) { e.preventDefault(); morph(id, '#/apps/notes'); } }}>
       <AppHead title="" back="#/apps/notes">
         <span className="muted small" role="status">{state && t(`ma_${state}`)}</span>
         <button type="button" className="icon-btn" aria-pressed={note.pinned} aria-label={t(note.pinned ? 'ma_unpin' : 'ma_pin')} title={t(note.pinned ? 'ma_unpin' : 'ma_pin')} onClick={() => set({ pinned: !note.pinned })}><Icon name={note.pinned ? 'pinFilled' : 'pushpin'} size={21} /></button>
+        {!viewAs && taskFrom(note, '') && <button type="button" className="icon-btn" aria-label={t('ma_makeTask')} title={t('ma_makeTask')} onClick={makeTask}><Icon name="circleCheck" size={21} /></button>}
         <button type="button" className="icon-btn" aria-label={t(note.archived ? 'ma_unarchive' : 'ma_archiveIt')} title={t(note.archived ? 'ma_unarchive' : 'ma_archiveIt')} onClick={() => { set({ archived: !note.archived, pinned: false }); toast(t(note.archived ? 'ma_unarchived' : 'ma_archived')); }}><Icon name={note.archived ? 'unarchive' : 'archive'} size={21} /></button>
       </AppHead>
       <input className="note-title" maxLength={200} placeholder={t('ma_title')} aria-label={t('ma_title')} value={note.title} readOnly={Boolean(viewAs)} onChange={(e) => set({ title: e.target.value })} />

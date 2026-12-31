@@ -297,11 +297,9 @@ internal fun PrivacySection() {
                         "friends_list_visibility" -> p.copy(friendsListVisibility = value)
                         "follows_list_visibility" -> p.copy(followsListVisibility = value)
                         "default_audience" -> p.copy(defaultAudience = value)
-                        "status" -> p.copy(status = value)
                         else -> p.copy(statusVisibility = value)
                     }
                     AppState.reload()
-                    if (field == "status") runCatching { Repo.savePresence(p) }
                 }.onFailure { AppState.toast(Errors.message(it)) }
         }
     }
@@ -312,28 +310,29 @@ internal fun PrivacySection() {
                     p = when (field) {
                         "review_tags" -> p.copy(reviewTags = value)
                         "is_private" -> p.copy(isPrivate = value)
+                        "web_page" -> p.copy(webPage = value)
                         else -> p.copy(shareTags = value)
                     }
                     AppState.reload()
                 }.onFailure { AppState.toast(Errors.message(it)) }
         }
     }
-    val status = if (p.status == "playing") "auto" else p.status
     var sheet by remember { mutableStateOf<String?>(null) }
     val words by com.porch.app.data.MutedWords.words.collectAsState()
     LaunchedEffect(me.id) { com.porch.app.data.MutedWords.load(me.id) }
 
+    if (sheet == "status") StatusSheet(AppState.me?.active ?: p) { sheet = null }
     if (!p.isPage) SettingsCard {
         if (!p.isBot) ToggleRow("Private profile", p.isPrivate, "Only friends and followers you approve see your posts, stories and details", PorchIcons.Lock) { saveFlag("is_private", it) }
-        PickRow("Your status", PorchIcons.Circle, listOf(
-            Pick("auto", "Automatic", "Online while you use Porch"),
-            Pick("away", "Idle", "You look away from your phone"),
-            Pick("dnd", "Do not disturb", "Shows friends you're busy"),
-            Pick("invisible", "Invisible", "You look offline to other people"),
-        ), status) { save("status", it) }
+        ItemRow("Your status", "Online, Do not disturb, Idle or Invisible", PorchIcons.Circle, value = statusLook((AppState.me?.active ?: p).status).second, onClick = { sheet = "status" })
         // Online status is only ever shown to friends.
         PickRow("Who sees you online", PorchIcons.Eye, listOf(Pick("friends", "Friends"), Pick("nobody", "Nobody")),
             if (p.statusVisibility == "everyone") "friends" else p.statusVisibility) { save("status_visibility", it) }
+    }
+    p.webPage?.takeIf { !p.isPrivate }?.let { open ->
+        SettingsCard {
+            ToggleRow("Public page", open, "Anyone can open porch.bd/@${p.username}, also without an account. It shows only what you share with everyone.", PorchIcons.Globe) { saveFlag("web_page", it) }
+        }
     }
     SettingsCard("Who can reach you") {
         PickRow("Start a chat with you", PorchIcons.Message, listOf(Pick("everyone", "Everyone"), Pick("friends", "Friends"), Pick("nobody", "Nobody")), p.messagePrivacy,

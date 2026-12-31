@@ -1,11 +1,13 @@
 import { loadProfileBundle } from './lib/profileBundle.js';
 import { Component, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { accounts, supabase, isConfigured } from './supabase.js';
+import { atName } from './lib/publicPage.js';
 import { APP } from './config.js';
 import { AppContext, useLiveVersion, usePresence } from './lib/live.js';
 import { startScrollMemory } from './lib/scrollMemory.js';
 import { startTabSwipe } from './lib/tabSwipe.js';
 import { CallCorner } from './components/Call.jsx';
+import { useStatusClock } from './lib/myStatus.js';
 import { useBrowserNotifications } from './lib/browserNotify.js';
 import { forgetChatFiles } from './lib/attachment.js';
 import { fetchFriendships, forgetChats, friendlyError, loadMyChats } from './lib/util.js';
@@ -48,6 +50,7 @@ const PagesList = lazyPage(() => import('./components/Pages.jsx'), 'PagesList');
 const CoinsPage = lazyPage(() => import('./components/Coins.jsx'));
 const CoinShop = lazyPage(() => import('./components/CoinShop.jsx'));
 const Apps = lazyPage(() => import('./components/apps/Apps.jsx'));
+const PublicPage = lazyPage(() => import('./components/PublicPage.jsx'));
 const Terms = lazyPage(() => import('./components/Legal.jsx'), 'Terms');
 const Privacy = lazyPage(() => import('./components/Legal.jsx'), 'Privacy');
 
@@ -131,10 +134,22 @@ function Root() {
   if (!session && route.page === 'download') return <main className="container"><Download /></main>;
   if (!session && route.page === 'terms') return <main className="container"><Suspense fallback={null}><Terms /></Suspense></main>;
   if (!session && route.page === 'privacy') return <main className="container"><Suspense fallback={null}><Privacy /></Suspense></main>;
-  if (!session) return <Auth />;
+  // Somebody's public page (update 173): porch.bd/@name, or an older link to their profile. Joining there leads back to them.
+  const visiting = atName(window.location.pathname);
+  if (visiting && session && !window.location.search.includes('look')) return <GoTo url={`/#/u/${visiting}`} />;
+  if (visiting) return <Suspense fallback={null}><PublicPage name={visiting} signedIn={!!session} /></Suspense>;
+  if (!session && route.page === 'u' && route.param) return <Suspense fallback={null}><PublicPage key={route.param} name={route.param} /></Suspense>;
+  const joining = ['join', 'signin'].includes(route.page) && route.param;
+  if (session && joining) return <GoTo url={`#/u/${encodeURIComponent(route.param)}`} />;
+  if (!session) return <Auth key={route.page} start={joining && route.page === 'join' ? 'signup' : 'signin'} />;
   // The owner's read-only view: the same site, loaded as the viewed person (the sign-in stays the owner's).
   if (viewAs) return <><ViewBar /><SignedIn accountId={viewAs.account} /></>;
   return <SignedIn accountId={session.user.id} />;
+}
+
+function GoTo({ url }) {
+  useEffect(() => { window.location.replace(url); }, [url]);
+  return null;
 }
 
 let routeScroll = null;
@@ -167,8 +182,10 @@ function SignedIn({ accountId }) {
   const [unread, setUnread] = useState(0);
   const { version, chatVersion, feedVersion } = useLiveVersion(activeId);
   const [chatUnread, setChatUnread] = useState(0);
-  const [banned, setBanned] = useState(false);
-  const [ban, setBan] = useState(null); // why, and until when
+  const [limits, setLimits] = useState([]);   // a ban, a suspension or limits on some things (database update 178)
+  const ban = limits.find((l) => l.kind !== 'limit') || null;
+  const banned = Boolean(ban);
+  const limited = limits.some((l) => l.messages) ? 'messages' : '';
   const route = useHashRoute();
   const t = useT();
 
@@ -189,13 +206,9 @@ function SignedIn({ accountId }) {
   const banAsked = useRef(0);
   const refreshBan = useCallback(async () => {
     banAsked.current = Date.now();
-    const { data, error } = await supabase.rpc('is_banned');
-    if (error) return;
-    if (data && !viewAs) {
-      const { data: rows } = await supabase.rpc('my_ban');
-      if (rows) setBan(rows[0] || null);
-    }
-    setBanned(Boolean(data));
+    if (viewAs) return;
+    const { data, error } = await supabase.rpc('my_limits');
+    if (!error) setLimits((old) => (JSON.stringify(old) === JSON.stringify(data) ? old : data || []));
   }, []);
 
   const refreshMe = useCallback(async () => {
@@ -225,6 +238,7 @@ function SignedIn({ accountId }) {
     // When the server didn't answer about the role, keep the one known, or the staff tools vanish for a while.
     if (viewAs || !staffError) setStaff(viewAs ? { role: null, permissions: [] } : { role: admin?.role || null, permissions: admin?.permissions || [] });
   }, [accountId, refreshBan]);
+  useStatusClock(supabase, me, refreshMe, viewAs);
 
   // Switching profile: save it, then reload so every screen starts fresh.
   const switchProfile = useCallback(async (profileId) => {
@@ -310,10 +324,10 @@ function SignedIn({ accountId }) {
 
   const ctx = useMemo(
     () => ({
-      me, profiles, accountId, isAdmin, staff, can, switchProfile, banned, ban,
+      me, profiles, accountId, isAdmin, staff, can, switchProfile, banned, ban, limited,
       refreshMe, rel, refreshRel, version, feedVersion, chatVersion, chatUnread, updateChatUnread, statusOf, unread, refreshUnread,
     }),
-    [me, profiles, accountId, isAdmin, staff, can, switchProfile, banned, ban, refreshMe, rel, refreshRel, version, feedVersion, chatVersion, chatUnread, updateChatUnread,
+    [me, profiles, accountId, isAdmin, staff, can, switchProfile, banned, ban, limited, refreshMe, rel, refreshRel, version, feedVersion, chatVersion, chatUnread, updateChatUnread,
      statusOf, unread, refreshUnread],
   );
 
@@ -373,7 +387,7 @@ function SignedIn({ accountId }) {
       {!viewAs && <CallCorner me={me} />}
       <Header page={route.page} />
       <main className={`container ${route.page === 'c' ? 'chat-page' : ''} ${route.page === 'admin' ? 'admin-page' : ''}`}>
-        {banned && (route.page === 'feed' || route.page === 'settings') && <SuspendedLine ban={ban} />}
+        {(route.page === 'feed' || route.page === 'settings') && limits.map((l) => <SuspendedLine key={`${l.kind}${l.profile}`} item={l} onChanged={refreshBan} />)}
         {route.page !== 'c' && route.page !== 'admin' && <SiteAnnouncement />}
         {route.page === 'feed' && <GetAppBar />}
         <Suspense fallback={route.page === 'c' ? <ChatSkeleton label={t('loading')} /> : <p className="muted center">{t('loading')}</p>}>{page}</Suspense>

@@ -2141,7 +2141,7 @@ input.ma-check { width: 20px; height: 20px; flex: none; margin: 0; }
 .wallet-cat { display: block; width: 100%; margin: 4px 0; padding: 7px 8px; border: 0; border-radius: 12px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; } .wallet-cat.on { background: var(--soft); } .wallet-bar i { transition: width .4s; } .wallet-bar { height: 6px; border-radius: 3px; margin-top: 5px; overflow: hidden; background: rgba(229, 72, 77, .14); } .wallet-bar i { display: block; height: 100%; border-radius: 3px; background: #e5484d; }
 .wallet-bar.ok { background: rgba(31, 163, 91, .14); } .wallet-bar.ok i { background: #1fa35b; }
 .wallet-emoji { flex: none; width: 40px; height: 40px; border-radius: 50%; background: var(--soft); display: grid; place-items: center; font-size: 20px; }
-.wallet-row > strong { flex: none; } .wallet-in { color: #1fa35b; }
+.wallet-row > strong { flex: none; } .wallet-plan .ma-open .small { white-space: normal; } .wallet-in { color: #1fa35b; }
 .wallet-amount { display: flex; align-items: center; gap: 6px; font-size: 30px; font-weight: 700; } .wallet-amount input { font-size: 30px; font-weight: 700; padding: 6px 10px; }
 .wallet-picks { display: flex; flex-wrap: wrap; gap: 4px; } .wallet-picks button { width: 40px; height: 40px; border: 2px solid transparent; border-radius: 50%; background: none; font-size: 21px; cursor: pointer; padding: 0; } .wallet-picks button.on { background: var(--soft); border-color: var(--ink); }
 
@@ -2726,6 +2726,8 @@ button.note-pic { padding: 0; border: 0; background: none; cursor: pointer; }
 .set-row + .set-row::before { content: ''; position: absolute; left: 60px; right: 0; top: 0; border-top: 1px solid var(--line); }
 .set-row:hover, .set-row:active, .bot-acts button:hover { background: color-mix(in srgb, var(--ink) 5%, transparent); }
 .set-row .grow, .bot-head .grow { flex: 1; min-width: 0; }
+button.set-row { width: 100%; border: 0; background: none; font: inherit; text-align: left; cursor: pointer; }
+button.set-row .ms-dot { margin: 0 20px; }
 .set-row strong { display: block; font-weight: 600; }
 .set-row small, .bot-head small { display: block; color: var(--muted); font-size: 13.5px; line-height: 1.35; }
 .set-row > .icon, .bot-head > .icon { color: var(--muted); flex: none; }
@@ -2768,3 +2770,97 @@ button.note-pic { padding: 0; border: 0; background: none; cursor: pointer; }
 .timer-sign { vertical-align: -2px; margin-right: 4px; }
 .msg-left { display: inline-flex; align-items: center; gap: 3px; font-size: 11px; color: var(--muted); margin: 3px 6px 0; }
 .note-super { position: absolute; right: -7px; bottom: -6px; }
+
+/* the Wallet's plans and reports */
+.wallet-box { display: block; width: 100%; padding: 6px 12px; border: 0; border-radius: 18px; background: var(--soft); color: inherit; font: inherit; text-align: left; }
+.wallet-budget { margin: 12px 0 4px; padding: 14px; cursor: pointer; } .wallet-budget .wallet-bar { margin: 8px 0; }
+.wallet-part { margin-top: 22px; } .wallet-part h3 { margin: 0; } .wallet-part > .row { min-height: 40px; margin-bottom: 8px; } .wallet-part p { margin: 0; }
+.wallet-plan { display: flex; align-items: center; gap: 8px; } .wallet-plan > .ma-row { flex: 1; min-width: 0; } .wallet-plan > .btn { flex: none; }
+.wallet-goal { padding: 4px 0 10px; } .wallet-goal > p { margin-top: 6px; }
+.wallet-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-top: 8px; }
+.wallet-tile { display: flex; flex-direction: column; gap: 2px; min-height: 88px; padding: 14px; } .wallet-tile strong { font-size: 22px; overflow: hidden; text-overflow: ellipsis; }
+.wallet-change { display: flex; justify-content: space-between; gap: 12px; padding: 9px 0; }
+.wallet-worth { padding: 14px; } .wallet-worth > strong { display: block; font-size: 22px; } .wallet-worth > div { position: relative; height: 130px; margin: 12px 0 6px; }
+.wallet-worth svg { position: absolute; inset: 0; width: 100%; height: 100%; } .wallet-worth line { stroke: var(--line); vector-effect: non-scaling-stroke; } .wallet-worth polyline { fill: none; stroke: #1fa35b; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.wallet-worth i { position: absolute; width: 14px; height: 14px; margin: -7px; border-radius: 50%; background: #1fa35b; border: 2px solid var(--soft); pointer-events: none; }
+.wallet-worth div > button { position: absolute; top: 0; bottom: 0; border: 0; background: none; padding: 0; cursor: pointer; }
+
+/* your status */
+.ms-row { display: flex; align-items: center; gap: 14px; width: 100%; padding: 10px 4px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.ms-row > i { flex: none; width: 40px; height: 40px; border-radius: 50%; background: radial-gradient(circle, var(--dot) 7px, color-mix(in srgb, var(--dot) 15%, transparent) 8px); }
+.ms-row > span { flex: 1; display: grid; gap: 1px; } .ms-row > b { flex: none; width: 20px; height: 20px; border: 2px solid var(--line); border-radius: 50%; } .ms-row > b.on { border: 6px solid var(--ink); }
+.ms-times { display: flex; flex-wrap: wrap; gap: 8px; padding: 2px 0 10px 58px; } .ms-times p { width: 100%; margin: 4px 0 0; font-weight: 600; }
+.ms-dot { display: inline-block; flex: none; width: 11px; height: 11px; margin: 0 4px; border-radius: 50%; background: var(--dot); }
+.ms-quiet { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 4px 0 10px; padding: 6px 6px 6px 12px; border-radius: 16px; background: rgba(255, 69, 58, .12); }
+.ms-quiet > button:first-child { flex: 1; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+
+/* QR card */
+.qr-sheet canvas { display: block; width: min(300px, 74%); margin: 4px auto 0; aspect-ratio: 1080 / 1500; border-radius: 22px; background: var(--soft); }
+.qr-colors { display: flex; justify-content: center; gap: 10px; } .qr-colors button { width: 34px; height: 34px; padding: 0; border: 3px solid var(--card); border-radius: 50%; cursor: pointer; } .qr-colors button.on { box-shadow: 0 0 0 2px var(--ink); }
+.qr-actions { justify-content: center; flex-wrap: wrap; gap: 8px; }
+
+/* The personality test (Personality.jsx) */
+.pt-card { --pt: #B85900; display: flex; align-items: center; gap: 12px; width: 100%; margin-top: 10px; padding: 10px 12px; border: 0; border-radius: 16px; background: color-mix(in srgb, var(--pt) 14%, var(--card)); color: var(--ink); text-align: left; cursor: pointer; font: inherit; }
+.pt-card:hover { background: color-mix(in srgb, var(--pt) 20%, var(--card)); }
+.pt-card strong, .pt-card small { display: block; }
+.pt-card small { color: var(--muted); }
+.pt-face { font-size: 28px; line-height: 1; flex: none; }
+.pt-page { display: grid; gap: 10px; }
+.pt-page p, .pt-page h4 { margin: 0; }
+.pt-page h4 { margin-top: 6px; }
+.pt-hero { display: grid; justify-items: center; gap: 6px; padding: 22px 16px; border-radius: 22px; text-align: center; background: color-mix(in srgb, var(--pt) 16%, var(--card)); }
+.pt-hero > .emo { width: 72px; height: 72px; }
+.pt-hero h2 { margin: 4px 0 0; }
+.pt-letters { padding: 4px 12px; border-radius: 99px; background: var(--pt); color: #fff; font-weight: 700; letter-spacing: 0.12em; font-size: 13px; }
+.pt-lean { display: grid; grid-template-columns: 1fr auto 1fr; gap: 6px 10px; align-items: center; font-size: 14px; color: var(--muted); }
+.pt-lean > span:nth-of-type(2) { text-align: right; }
+.pt-lean .on, .pt-lean b { color: var(--ink); font-weight: 700; }
+.pt-lean i { grid-column: 1 / -1; position: relative; height: 8px; border-radius: 9px; background: color-mix(in srgb, var(--pt) 22%, var(--card)); margin: 0 7px; }
+.pt-lean em { position: absolute; top: -3px; width: 14px; height: 14px; margin-left: -7px; border-radius: 50%; background: var(--pt); }
+.pt-who { display: grid; gap: 8px; }
+.pt-who .row { flex-wrap: wrap; gap: 8px; }
+.pt-who .chip { display: inline-flex; align-items: center; gap: 6px; }
+.pt-test { position: fixed; inset: 0; z-index: 60; overflow-y: auto; background: var(--bg); color: var(--ink); padding: calc(10px + env(safe-area-inset-top)) 16px calc(28px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; }
+.pt-test > div { width: 100%; max-width: 520px; margin-inline: auto; }
+.pt-top { display: flex; align-items: center; gap: 12px; min-height: 48px; }
+.pt-gap { width: 40px; }
+.pt-bar { flex: 1; height: 6px; border-radius: 9px; background: var(--soft); overflow: hidden; }
+.pt-bar i { display: block; height: 100%; border-radius: 9px; background: var(--accent); transition: width 0.25s; }
+.pt-start, .pt-ask { margin-block: auto; display: grid; gap: 16px; text-align: center; }
+.pt-start .btn { padding-block: 14px; }
+.pt-many { font-size: 38px; display: flex; justify-content: center; gap: 12px; }
+.pt-ask h2 { min-height: 4.2em; display: grid; align-content: center; margin: 0; outline: none; text-wrap: balance; }
+.pt-answers { display: grid; gap: 10px; }
+.pt-answers button { min-height: 52px; border: 1px solid var(--line); border-radius: 16px; background: var(--card); color: var(--ink); font: inherit; font-weight: 600; cursor: pointer; }
+@media (hover: hover) { .pt-answers button:not(.on):hover { background: var(--soft); } }
+.pt-answers button.on { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.pt-result { display: grid; gap: 14px; }
+.appeal-box { display: grid; gap: 8px; margin: 0 0 14px; padding: 14px; border-radius: 16px; background: var(--soft); }
+.appeal-box p { margin: 0; overflow-wrap: anywhere; }
+.appeal-box textarea { width: 100%; margin-top: 8px; }
+.appeal-box .btn { justify-self: start; }
+
+/* The brain test and the EQ test (Tests.jsx) */
+.pt-answers button { padding: 12px 16px; }
+.tt-part { display: grid; grid-template-columns: 1fr auto; gap: 6px 10px; }
+.tt-part i { grid-column: 1 / -1; height: 8px; border-radius: 9px; background: color-mix(in srgb, var(--pt) 25%, transparent); overflow: hidden; }
+.tt-part em { display: block; height: 100%; border-radius: 9px; background: var(--pt); }
+.pt-ask.bt-ask { justify-items: center; }
+.bt-ask h2 { min-height: 0; font-size: 1.25rem; }
+.bt-ask .pt-answers { width: 100%; }
+.bt-late { color: var(--danger, #c62828); font-weight: 700; }
+.bt-cells { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; width: min(260px, 72vw); }
+.bt-cells > span { aspect-ratio: 1; border-radius: 12px; background: var(--soft); display: grid; place-items: center; }
+.bt-ask svg { width: 100%; height: 100%; display: block; }
+.bt-hole { color: var(--accent); font-size: 1.6rem; font-weight: 800; }
+.bt-fill0 { fill: none; stroke: currentColor; } .bt-fill1 { fill: currentColor; fill-opacity: 0.3; stroke: currentColor; } .bt-fill2 { fill: currentColor; stroke: currentColor; }
+.bt-block { fill: currentColor; }
+.bt-shape { width: 150px; height: 150px; border-radius: 18px; background: var(--soft); }
+.bt-pick { display: grid; gap: 8px; width: min(300px, 100%); }
+.bt-pick.three { grid-template-columns: repeat(3, 1fr); } .bt-pick.two { grid-template-columns: repeat(4, 1fr); width: 100%; } .bt-pick.wide { grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); width: 100%; }
+.bt-pick button { min-height: 56px; padding: 4px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); color: var(--ink); font: inherit; font-weight: 700; font-size: 1.1rem; cursor: pointer; }
+.bt-pick button.on { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+@media (hover: hover) { .bt-pick button:not(.on):hover { background: var(--soft); } }
+.bt-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 16px; margin: 18px 0; font-size: 1.5rem; }
+.bt-row .bt-hole { font-size: inherit; }
+.bt-story { margin: 6px 0; font-size: 1.05rem; line-height: 1.6; text-align: left; }

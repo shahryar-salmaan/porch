@@ -109,7 +109,7 @@ internal fun StoryCanvas(
     val haptics = LocalHapticFeedback.current
     val choose by rememberUpdatedState(onChoose); val write by rememberUpdatedState(onWrite); val picked by rememberUpdatedState(chosen)
     fun tapped(p: StoryPiece) {
-        when { p.isWords -> write(p); p.pill != null && picked == p -> p.plate = (p.plate + 1) % 3; else -> choose(p) }
+        when { p.isWords -> write(p); p.pill != null && picked == p -> p.plate = (p.plate + 1) % 3; p.post != null && picked == p -> nextLook(p); else -> choose(p) }
     }
     Box(Modifier.fillMaxSize().onSizeChanged { size = it }.pointerInput(locked) {
         if (locked) return@pointerInput
@@ -187,7 +187,7 @@ internal fun StoryCanvas(
                         ) {
                             if (p.sticker != null) AsyncImage(Stickers.picture(p.sticker), null, contentScale = ContentScale.Fit, modifier = Modifier.size(130.dp))
                             else if (p.pill != null) PillSign(p)
-                            else if (p.post != null) StoryPostCard(p.post)
+                            else if (p.post != null) StoryPostCard(p.post, lookOf(p), p.photo)
                             else if (p.text.isNotBlank()) PieceWords(p)
                         }
                     }
@@ -214,7 +214,7 @@ private fun BoxScope.DragHelp(drag: Dragging) {
 private fun Ground(d: StoryDraft) {
     val colors = d.paint
     Box(Modifier.fillMaxSize().drawBehind { drawRect(paintOf(colors)) })
-    if (d.ground == Ground.Blur && !d.isFilm) StoryBackdrop(d.media)
+    if (d.ground == Ground.Blur && !d.isFilm) StoryBackdrop(d.media ?: d.postPhoto)
 }
 
 // ------------------------------------------------------------------ words

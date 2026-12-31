@@ -283,8 +283,11 @@ object AppState {
         if (ViewAs.on || me == null || soon && now - banCheck < 15_000) return
         banCheck = now
         scope.launch {
-            attempt { Repo.myBan() }.onSuccess { ban ->
-                val at = me ?: return@onSuccess
+            val account = me?.accountId ?: return@launch
+            attempt { Limits.mine() }.onSuccess { all ->
+                val at = me?.takeIf { it.accountId == account } ?: return@onSuccess
+                Limits.now.value = account to all
+                val ban = all.firstNotNullOfOrNull { it.asBan() }
                 if (!ViewAs.on && at.ban != ban) { val n = at.copy(ban = ban); saveMe(n); publishStatus(AppStatus.SignedIn(n)) }
             }
         }
@@ -414,6 +417,7 @@ object AppState {
             (me?.takeIf { it.accountId != who.accountId }?.profiles?.map { it.id }.orEmpty())   // a page two accounts run
         val ids = who.profiles.map { it.id } - shared.toSet()
         Outbox.clear(ids); BackSends.clear(ids); com.porch.app.ui.chats.ChatBell.clear(ids)
+        com.porch.app.ui.apps.browser.BrowserTabs.clear(app, ids)
         ids.forEach {
             OfflineStore.clear(app, it)
             com.porch.app.ui.chats.Drafts.clear(app, it)

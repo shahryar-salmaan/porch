@@ -64,6 +64,7 @@ object Errors {
         if ("file_too_big" in raw) return "That file is too big. Try a smaller one."
         if ("call_way" in raw) return "The call couldn't be connected. Check your internet and try again."
         if ("call_cant" in raw) return "You can't call this person."
+        if ("call_off" in raw && (t as? io.github.jan.supabase.postgrest.exception.PostgrestRestException)?.hint == "dnd") return "They have Do not disturb on right now. You can send a message instead."
         if ("call_off" in raw) return "This person doesn't take calls on Porch."
         if ("file_day_limit" in raw) return "You have sent a lot of photos today. Please try again tomorrow."
         if ("file_no_room" in raw) return "Porch has no room for new photos right now. Please try again later."
@@ -171,6 +172,13 @@ object Errors {
             raw.contains("coins_friends_only") -> "You can send coins only to your friends."
             raw.contains("coins_own_post") -> "This post is yours, so you can't give it coins."
             raw.contains("bad_amount") -> "Type how many coins, from 1 up."
+            limitStopped(raw) != null -> limitStopped(raw).orEmpty()
+            raw.contains("appeal_words") -> "Please write a little more, at least 10 letters."
+            raw.contains("appeal_sent") -> "You already sent an appeal about this."
+            raw.contains("appeal_over") -> "It is already over."
+            raw.contains("appeal_own") -> "You decided this one, so someone else has to look again."
+            raw.contains("appeal_done") -> "Somebody answered this one already."
+            raw.contains("reason_needed") -> "Please write a reason. They will see it."
             raw.contains("rate_limited") -> "You're doing that too fast. Please wait a little and try again."
             raw.contains("banned") -> "Your account is restricted, so you can't do this right now."
             raw.contains("not_allowed") || raw.contains("row-level security") || code == "42501" ->

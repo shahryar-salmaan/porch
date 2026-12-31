@@ -1,0 +1,50 @@
+/* porch.bd/@name: a person's page for visitors, in the colours they wear */
+.pub { min-height: 100dvh; padding: 0 0 110px; overflow-x: clip; background:
+  radial-gradient(90% 60% at 15% 0%, color-mix(in srgb, var(--pa) 55%, transparent), transparent 70%) 0 0 / 100% 1000px no-repeat,
+  radial-gradient(90% 70% at 95% 30%, color-mix(in srgb, var(--pb) 42%, transparent), transparent 70%) 0 0 / 100% 1000px no-repeat, var(--bg); }
+.pub-card { position: relative; max-width: 520px; margin: 0 auto; padding: 0 16px 24px; }
+.pub-cover { margin: 0 -16px; aspect-ratio: 2.7; overflow: hidden; }
+.pub-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.pub-cover.empty { aspect-ratio: 4.2; }
+.pub-head { position: relative; display: grid; justify-items: center; text-align: center; margin-top: -58px; }
+.pub-head h1 { margin: 14px 0 2px; font-size: 28px; line-height: 1.2; overflow-wrap: anywhere; }
+.pub-head p { margin: 0; }
+.pub .muted { color: color-mix(in srgb, var(--ink) 74%, transparent); }
+.pub-head .pub-bio { margin-top: 12px; font-size: 17px; line-height: 1.45; white-space: pre-line; overflow-wrap: anywhere; }
+.pub-head .pub-count { margin-top: 10px; }
+.pub-facts { position: relative; list-style: none; margin: 18px 0 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 18px; }
+.pub-facts li { display: inline-flex; align-items: center; gap: 7px; }
+.pub-tags { position: relative; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 16px 0 0; }
+.pub-tags span { padding: 5px 13px; border-radius: 99px; background: color-mix(in srgb, var(--card) 70%, transparent); font-size: 14.5px; }
+.pub-links { position: relative; display: grid; gap: 10px; margin-top: 22px; }
+.pub-links a { display: flex; align-items: center; gap: 14px; min-height: 58px; padding: 8px 18px; border-radius: 20px; color: var(--ink); text-decoration: none;
+  background: color-mix(in srgb, var(--card) 82%, transparent); border: 1px solid color-mix(in srgb, var(--ink) 9%, transparent); transition: transform .16s; }
+.pub-links a:active { transform: scale(.98); }
+.pub-links strong, .pub-links small { display: block; overflow-wrap: anywhere; }
+.pub-links small { color: var(--muted); }
+.pub-posts { position: relative; margin-top: 30px; }
+.pub-posts h2, .pub-more h2 { font-size: 19px; margin: 0 0 12px; }
+.pub-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px;
+  -webkit-mask: linear-gradient(#000 55%, transparent); mask: linear-gradient(#000 55%, transparent); }
+.pub-grid a { position: relative; aspect-ratio: 1; border-radius: 20px; overflow: hidden; color: var(--ink); text-decoration: none; }
+.pub-grid .pic > img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.pub-grid .say { padding: 16px; background: linear-gradient(150deg, color-mix(in srgb, var(--pa) 34%, var(--card)), color-mix(in srgb, var(--pb) 26%, var(--card))); }
+.pub-grid .say span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 6; overflow: hidden; overflow-wrap: anywhere; line-height: 1.4; }
+.pub-grid b { position: absolute; inset: auto 0 0; padding: 26px 12px 10px; color: #fff; font-weight: 500; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: linear-gradient(transparent, rgb(0 0 0 / .68)); }
+.pub-grid i { position: absolute; top: 10px; right: 10px; padding: 4px 9px; border-radius: 99px; background: rgb(0 0 0 / .6); color: #fff; font: 600 12.5px/1.4 inherit; font-style: normal; font-size: 12.5px; display: grid; place-items: center; }
+.pub-more { position: relative; text-align: center; margin: 26px 0 0; }
+.pub-more h2 { margin: 8px 0 4px; }
+.pub-more p { margin: 0; }
+.pub-foot { position: relative; margin-top: 26px; text-align: center; font-size: 14px; line-height: 2; }
+.pub-foot a { color: color-mix(in srgb, var(--ink) 78%, transparent); }
+.pub-bar { position: fixed; z-index: 5; inset: auto 0 0; display: flex; justify-content: center; gap: 10px; padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+  background: color-mix(in srgb, var(--bg) 86%, transparent); backdrop-filter: blur(14px); border-top: 1px solid color-mix(in srgb, var(--ink) 9%, transparent); }
+.pub-bar .btn { min-height: 48px; justify-content: center; }
+.pub-bar .primary { flex: 0 1 320px; min-width: 0; }
+.pub-bar .btn:not(.primary) { flex: none; }
+.pub-own { margin: 0; padding: 10px 16px; text-align: center; font-size: 14.5px; background: var(--card); }
+.pub-none { display: grid; gap: 10px; justify-items: center; }
+@media (min-width: 700px) {
+  .pub { padding-top: 28px; }
+  .pub-cover { margin: 0; border-radius: 26px; }
+}

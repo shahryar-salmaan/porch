@@ -384,7 +384,7 @@ reset role;
 select set_config('request.jwt.claim.sub', :'carol', false);
 set role authenticated;
 select test.expect_error($$insert into public.posts (author_id, body) values (public.me(), 'restricted')$$, 'row-level security');
-select test.ok(exists (select 1 from public.restrictions where profile_id = public.me()), 'carol sees her own restriction');
+select test.ok(public.my_limits() -> 0 ->> 'posts' = 'true' and public.my_limits()::text not like '%spam%', 'carol sees her own restriction, not the note for staff');
 reset role;
 select set_config('request.jwt.claim.sub', :'owner', false);
 set role authenticated;

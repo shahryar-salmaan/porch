@@ -384,11 +384,11 @@ fun ProfileScreen(
                 if (p != null) Box {
                     IconButton(onClick = { menu = true }) { Icon(PorchIcons.More, "More") }
                     DropdownMenu(menu, { menu = false }) {
-                        DropdownMenuItem(text = { Text("Share profile link") }, leadingIcon = { Icon(PorchIcons.Share, null) },
+                        DropdownMenuItem(text = { Text("Share profile") }, leadingIcon = { Icon(PorchIcons.Share, null) },
                             onClick = { menu = false; shareProfile(context, p) })
                         if (p.id == me.id && !com.porch.app.data.ViewAs.on) DropdownMenuItem(text = { Text("View as") }, leadingIcon = { Icon(PorchIcons.Eye, null) },
                             onClick = { menu = false; onPreview() })
-                        if (listOf("verification.review", "badges.manage", "users.ban", "users.suspend", "notice.send").any { me.can(it) }) DropdownMenuItem(
+                        if (listOf("verification.review", "badges.manage", "users.ban", "users.suspend", "users.restrict", "notice.send").any { me.can(it) }) DropdownMenuItem(
                             text = { Text("Staff tools") }, leadingIcon = { Icon(PorchIcons.Verified, null) },
                             onClick = { menu = false; staffTools = true })
                         if (!isMe) DropdownMenuItem(text = { Text("Report profile") }, leadingIcon = { Icon(PorchIcons.Flag, null) },
@@ -470,7 +470,7 @@ fun ProfileScreen(
                                 if (isMe && p.id == me.id && p.verified == null) {
                                     ProfileButton("Get verified", { onOpenSettings("verification") }, Modifier.fillMaxWidth().padding(bottom = Space.md), icon = PorchIcons.Verified)
                                 }
-                                if (canSee && !blocked && !p.isPage) AboutCard(p.id, onOpenProfile, onEdit = onEditAbout.takeIf { p.id == me.id })
+                                if (canSee && !blocked && !p.isPage) AboutCard(p.id, onOpenProfile, onEdit = onEditAbout.takeIf { p.id == me.id }, name = p.displayName, mine = p.id == me.id && !p.isBot && !com.porch.app.data.ViewAs.on)
                                 if (canSee && !blocked) com.porch.app.ui.home.HighlightsRow(
                                     com.porch.app.data.MiniProfile(p.id, p.username, p.displayName, p.avatarUrl, p.verified, p.isBot),
                                     isMe = p.id == me.id, onOpenProfile = onOpenProfile)
@@ -621,7 +621,7 @@ internal fun OwnProfileButtons(onEdit: () -> Unit, onStyle: (() -> Unit)? = null
     }
     Box(Modifier.size(38.dp).clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh)
         .clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = "Share profile", onClick = onShare), contentAlignment = Alignment.Center) {
-        Icon(PorchIcons.Share, "Share profile", Modifier.size(18.dp))
+        Icon(PorchIcons.Qr, "Share profile", Modifier.size(19.dp))
     }
 }
 
@@ -675,6 +675,7 @@ fun MeScreen(
                     onCountsChanged = { scope.launch { refreshCounts() } },
                     corner = { val context = LocalContext.current; OwnProfileButtons(onEditProfile, rememberStyle(onOpenShop)) { shareProfile(context, p) } },
                     actions = {
+                    com.porch.app.ui.settings.StatusPill(p, Modifier.padding(bottom = Space.md))
                     Row(Modifier.fillMaxWidth().padding(bottom = Space.md), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
                         ProfileButton("Groups", onOpenGroups, Modifier.weight(1f), icon = PorchIcons.People)
                         // (not in the owner's read-only view)
@@ -682,7 +683,7 @@ fun MeScreen(
                     }
                     if (p.verified == null) ProfileButton("Get verified", { onOpenSettings("verification") }, Modifier.fillMaxWidth().padding(bottom = Space.md), icon = PorchIcons.Verified)
                     // your About details, as others see them (fill them in from Edit profile)
-                    if (!p.isPage) AboutCard(p.id, onOpenProfile, onEdit = onEditAbout)
+                    if (!p.isPage) AboutCard(p.id, onOpenProfile, onEdit = onEditAbout, name = p.displayName, mine = !p.isBot && !com.porch.app.data.ViewAs.on)
                     com.porch.app.ui.home.HighlightsRow(
                         com.porch.app.data.MiniProfile(p.id, p.username, p.displayName, p.avatarUrl, p.verified, p.isBot),
                         isMe = true, onOpenProfile = onOpenProfile)
@@ -1377,9 +1378,12 @@ private fun shareGroup(context: android.content.Context, g: Community) {
 }
 
 /** Opens the share sheet with a link to this profile. */
-private fun profileUrl(p: Profile): String = "${BuildConfig.SITE_URL.trimEnd('/')}/#/u/${p.username}"
+private fun profileUrl(p: Profile): String = "${BuildConfig.SITE_URL.trimEnd('/')}/@${p.username}"
 
-private fun shareProfile(context: android.content.Context, p: Profile) {
+/** Their QR card, with every way to share it. */
+private fun shareProfile(context: android.content.Context, p: Profile) { if (BuildConfig.SITE_URL.startsWith("http")) QrCard.of = p else shareLink(context, p) }
+
+internal fun shareLink(context: android.content.Context, p: Profile) {
     val site = BuildConfig.SITE_URL.trimEnd('/')
     val link = if (site.startsWith("http")) profileUrl(p) else "porch://u/${p.username}"
     val send = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, link) }

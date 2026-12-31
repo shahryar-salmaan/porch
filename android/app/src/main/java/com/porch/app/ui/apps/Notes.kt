@@ -752,6 +752,13 @@ fun NoteEditor(id: String?, kind: String = "note", label: String? = null, still:
                                     context.startActivity(android.content.Intent.createChooser(
                                         android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, noteText(note)), "Share note"))
                                 }, leadingIcon = { Icon(PorchIcons.Share, null) })
+                                taskFrom(note, "")?.let {
+                                    DropdownMenuItem({ Text("Make a task") }, {
+                                        menu = false
+                                        MiniApps.tasks.put(taskFrom(note, MiniApps.newId())!!)
+                                        AppState.toast("Added to your tasks", "Open") { com.porch.app.ui.PendingLink.uri.value = android.net.Uri.parse("porch://apps/tasks") }
+                                    }, leadingIcon = { Icon(PorchIcons.Done, null) })
+                                }
                                 if (!note.isEmpty()) DropdownMenuItem({ Text("Make a copy") }, {
                                     menu = false
                                     MiniApps.notes.put(note.copy(id = MiniApps.newId(), title = if (note.title.isBlank()) "" else (note.title.take(190) + " (copy)"), pinned = false, reminderAt = null, position = null, createdAt = java.time.Instant.now().toString(), updatedAt = null))

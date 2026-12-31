@@ -1,5 +1,6 @@
 package com.porch.app
 
+import androidx.compose.foundation.background
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
@@ -48,9 +49,20 @@ class StoryMakerShots {
         val d = draftWith(post)
         org.junit.Assert.assertEquals(1L, d.postId)
         page(d, name = "story-post")
+        assertLooks(post)
         // the card thrown away: the story has nothing to do with the post any more
         d.pieces.clear(); org.junit.Assert.assertNull(d.postId)
     }
+    private fun assertLooks(post: com.porch.app.data.FeedPost) {
+        org.junit.Assert.assertEquals(PostLook.entries.toList(), looksOf(post))
+        org.junit.Assert.assertEquals(listOf(PostLook.Light, PostLook.Dark, PostLook.Glass, PostLook.Words), looksOf(post.copy(imageUrl = null)))
+        org.junit.Assert.assertFalse(PostLook.Words in looksOf(post.copy(body = " ")))
+        val s = StoryPiece(1, post = post); repeat(5) { nextLook(s) }; org.junit.Assert.assertEquals(PostLook.Light, lookOf(s))
+    }
+    @Test fun `a post on a story, every look`() { fakeApp(); Fake.signIn(); shot("story-post-looks", true) {
+        val post = com.porch.app.data.FeedPost(1, "Evening tea at the lake. Dhaka finally feels cool.", createdAt = "2026-12-17T10:00:00Z", authorId = "a", authorUsername = "nadia", authorName = "Nadia Rahman", imageUrl = photo().toString())
+        androidx.compose.foundation.layout.FlowRow(androidx.compose.ui.Modifier.background(Color(0xFF7B4DFF))) { PostLook.entries.forEach { StoryPostCard(post, it) } }
+    } }
     @Test fun tools() { fakeApp(); Fake.signIn(); shot("story-tools", true) {
         val d = draft()
         androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier) {

@@ -73,6 +73,11 @@ tap() {
   # shellcheck disable=SC2086
   set -- $at; sh_ input tap $((($1 + $3) / 2)) $((($2 + $4) / 2)) || true
 }
+# presses a place on the screen, in thousandths of its width and height: over a web page Android says 0,0 for our own buttons
+tap_at() {
+  local size; size=$(sh_ wm size | tail -1 | grep -oE '[0-9]+x[0-9]+')
+  sh_ input tap $((${size%x*} * $1 / 1000)) $((${size#*x} * $2 / 1000)) || true
+}
 crashed() { sh_ "logcat -d -b crash" > crash.txt 2>/dev/null || true; grep -qE "Process: $PKG|>>> $PKG" crash.txt; }
 # look <name> <words that must be there>: waits for the screen, takes a picture; a crash ends everything
 look() {
@@ -135,6 +140,8 @@ sh_ input keyevent 4
 go profile u/nadia "@nadia"
 go my-profile u/salma "@salma"
 tap "Edit your About"; look edit-about "Pronouns"; sh_ input keyevent 4; look my-profile-again "@salma"
+tap "Take a test"; look tests "Brain test"; tap "Brain test"; look brain "How sharp are you"; tap Start; look brain-ask "1 of 20"; tap Skip; look brain-next "What comes next"; tap Close; look brain-stop "Stop the test"; tap Stop; look my-profile-tests "@salma"
+tap "Take a test"; tap "Personality test"; look personality "What are you like"; tap Start; look personality-ask "1 of 32"; tap Mostly; look personality-next "2 of 32"; tap Close; look personality-stop "Stop the test"; tap Stop; look my-profile-after "@salma"
 tap More; look menu "View as"; tap "View as"; look view-as "connected to you sees"
 sh_ input keyevent 4
 go notifications notifications "Porch has a new look"
@@ -157,6 +164,10 @@ tap "Dhaka  ·  change"; look prayer-city "All countries"; tap Afghanistan; look
 go streaks apps/streaks "Streaks"
 go coins apps/coins "Coins"
 go trip apps/trip "Trip"
+# a page is really made here (Android's web part), also when the test phone has no internet; then its menu and a second tab
+go browser apps/browser "Search or type an address"; tap Wikipedia; sleep 6; look browser-page "Browser menu"; tap_at 917 913; look browser-menu "New private tab"
+sh_ input swipe 540 1700 540 700 300; sleep 1; look browser-menu-end "Browser settings"; tap "Browser settings"; look browser-settings "The same on all your phones"
+tap "The same on all your phones"; look browser-phones "Sign in once, on every phone"
 echo "== another account, there and back"
 sh_ am force-stop $PKG; sh_ am start -n $PKG/.MainActivity > /dev/null
 # sliding between the main tabs, at the top, where there are no photos that slide themselves

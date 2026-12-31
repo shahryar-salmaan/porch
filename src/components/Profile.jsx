@@ -10,6 +10,7 @@ import { fastPhoto } from '../lib/photoHost.js';
 import { Suspense, useCallback, useEffect, useState } from 'react';
 import { useDismiss } from '../lib/useDismiss.js';
 import { Composer } from './Feed.jsx';
+import { QrSheet } from './QrCard.jsx';
 import { Icon } from './Icons.jsx';
 import { supabase } from '../supabase.js';
 import { SwitchTo, signOutText } from './SavedAccounts.jsx';
@@ -350,7 +351,7 @@ export default function Profile({ username }) {
           <p className="muted">{t(counts.requested ? 'privateRequested' : 'privateHelp', { name: profile.display_name })}</p>
         </section>
       )}
-      {!blocked && canSee && <About profileId={profile.id} />}
+      {!blocked && canSee && <About profileId={profile.id} name={profile.display_name} mine={isMe && !profile.is_page && !profile.is_bot && !viewAs} />}
       {staffTools && !isMe && <AdminTools profile={profile} badges={badges} onChanged={load} />}
 
       {isMe && !editing && <Composer />}
@@ -674,12 +675,16 @@ function AdminTools({ profile, badges, onChanged }) {
   );
 }
 
+// (before database update 173 there are no public pages)
+const pageOpen = (p) => p.web_page === true && !p.is_private;
+
 // The "⋯" next to the profile buttons: share link, report, unfriend, block.
 function ProfileMenu({ profile, isMe, onPreview, blocked, friends, onUnfriend, onBlock }) {
   const t = useT();
   const { me, accountId } = useApp();
   const [open, setOpen] = useState(false);
-  const link = `${window.location.origin}/#/u/${encodeURIComponent(profile.username)}`;
+  const [card, setCard] = useState(false);
+  const link = `${window.location.origin}/@${encodeURIComponent(profile.username)}`;
   async function share() {
     setOpen(false);
     try {
@@ -697,10 +702,12 @@ function ProfileMenu({ profile, isMe, onPreview, blocked, friends, onUnfriend, o
   const ref = useDismiss(open, useCallback(() => setOpen(false), []));
   return (
     <div className="menu-wrap profile-more" ref={ref}>
+      {card && <QrSheet profile={profile} onClose={() => setCard(false)} />}
       <button className="btn icon-only" aria-label={t('moreOptions')} onClick={() => setOpen(!open)}><Icon name="more" size={20} /></button>
       {open && (
         <div className="menu">
           {onPreview && <button onClick={() => { setOpen(false); onPreview(); }}><Icon name="eye" size={18} /> {t('viewAsMine')}</button>}
+          {isMe && pageOpen(profile) && <a href={`/@${encodeURIComponent(profile.username)}?look`} target="_blank" rel="noreferrer" onClick={() => setOpen(false)}><Icon name="globe" size={18} /> {t('pub_mine')}</a>}
           {isMe && <SwitchTo onDone={() => setOpen(false)} />}
           {isMe && [['saved', 'bookmark', 'savedPosts'], ['coins', 'coins', 'coinsWord'], ['shop', 'shop', 'shop']].map(([to, icon, label]) => (
             <a key={to} href={`#/${to}`} onClick={() => setOpen(false)}><Icon name={icon} size={18} /> {t(label)}</a>
@@ -711,6 +718,7 @@ function ProfileMenu({ profile, isMe, onPreview, blocked, friends, onUnfriend, o
             catch { window.prompt(t('dl_copyLink'), link); }
           }}><Icon name="copy" size={18} /> {t('dl_copyLink')}</button>
           <button onClick={share}><Icon name="link" size={18} /> {t('shareProfile')}</button>
+          <button onClick={() => { setOpen(false); setCard(true); }}><Icon name="qr" size={18} /> {t('qr_title')}</button>
           {!isMe && friends && <button onClick={() => { setOpen(false); onUnfriend(); }}><Icon name="friends" size={18} /> {t('unfriend')}</button>}
           {!isMe && <button onClick={report}><Icon name="flag" size={18} /> {t('reportProfile')}</button>}
           {!isMe && <button className="danger-text" onClick={() => { setOpen(false); onBlock(); }}><Icon name="close" size={18} /> {blocked ? t('unblock') : t('block')}</button>}

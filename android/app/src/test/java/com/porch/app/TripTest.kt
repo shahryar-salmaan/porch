@@ -23,8 +23,30 @@ class TripTest {
 
     @Test fun aFastTrainThroughTheCircleStillRings() {
         val r = Ride(500, lat, lng)
-        r.at(40.0, 0.1); assertNull(r.at(1.0, 30.0))
+        r.at(40.0, 0.1); assertNull(r.at(1.2, 30.0))
         assertEquals(TripRing.Near, r.at(-1.0, 31.0))
+    }
+
+    @Test fun aShortDistanceRingsALittleSooner() {
+        val r = Ride(500, lat, lng)
+        r.at(20.0, 0.1); assertNull(r.at(2.0, 20.0)); assertNull(r.at(1.4, 20.6))        // a kilometre a minute
+        assertEquals(TripRing.Near, r.at(0.95, 21.1))
+        val slow = Ride(500, lat, lng); slow.at(20.0, 0.1); slow.at(1.0, 60.0); slow.at(0.95, 61.0); assertNull(slow.at(0.9, 62.0))
+    }
+
+    @Test fun goesOnAfterThePhoneClosedIt() {
+        val r = Ride(2_000, lat, lng); r.at(60.0, 0.1); r.at(20.0, 30.0)
+        val s = r.w.save(31 * min); val b = TripWatch(lat, lng, 2_000, 500 * min); b.goOn(s, 4 * min, 500 * min)
+        assertEquals(20_000.0, b.metres!!, 100.0); assertNull(b.waited(503 * min)); assertEquals(TripRing.Lost, b.waited(508 * min))
+        // found again inside the circle: that is the stop, not where the trip began
+        assertEquals(TripRing.Near, b.found(km(1.0), lng, 15f, 501 * min)); assertFalse(b.alreadyThere)
+        val home = Ride(2_000, lat, lng); home.at(0.5, 0.1); val h = TripWatch(lat, lng, 2_000, 0); h.goOn(home.w.save(min), 0, min); assertTrue(h.alreadyThere)
+    }
+
+    @Test fun theSetTimeIsTheNextOne() {
+        val now = java.time.ZonedDateTime.parse("2026-12-31T23:10:00+06:00[Asia/Dhaka]")
+        assertEquals(java.time.Instant.parse("2026-12-31T23:30:00Z").toEpochMilli(), latestAt("05:30", now))
+        assertEquals(java.time.Instant.parse("2026-12-31T17:40:00Z").toEpochMilli(), latestAt("23:40", now)); assertEquals(0, latestAt(null, now))
     }
 
     @Test fun goingPastRings() {

@@ -165,6 +165,8 @@ dependencies {
     implementation(libs.androidx.work)
     implementation(libs.androidx.datastore)
     implementation(libs.androidx.splashscreen)
+    // the Browser: private tabs and dark pages, on phones that can do them
+    implementation(libs.androidx.webkit)
 
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)
@@ -188,6 +190,9 @@ dependencies {
     implementation(libs.media3.transformer)
     implementation(libs.media3.effect)
 
+    // QR cards: zxing makes the code and reads one from a photo; Google's scanner reads with the camera, so Porch needs no camera permission.
+    implementation(libs.zxing)
+    implementation(libs.code.scanner)
     implementation(libs.coil.compose)
     implementation(libs.coil.network)
     implementation(libs.coil.gif)

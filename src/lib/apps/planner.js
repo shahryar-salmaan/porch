@@ -104,4 +104,12 @@ export const holiday = (day) => ({ '02-21': 'International Mother Language Day',
 /** Event colours by the name kept in the database ('' is red, as events always were). */
 export const EVENT_COLORS = { '': '#e5484d', orange: '#f2711c', yellow: '#d9a300', green: '#1fa35b', teal: '#0e8c8c', purple: '#8e4ec6', gray: '#8b8d98' };
 export const eventColor = (name) => EVENT_COLORS[name] || EVENT_COLORS[''];
+/** A task made from a note: its title or first line, its list as steps, the rest as details. Null when the note is empty. */
+export function taskFrom(n, id) {
+  const lines = (n.body || '').trim().split('\n'), all = (n.checklist || []).filter((i) => i.t.trim()), named = Boolean((n.title || '').trim());
+  const title = (named ? n.title : n.checklist ? all[0]?.t || '' : lines[0]).trim().slice(0, 300);
+  if (!title) return null;
+  const steps = (named ? all : all.slice(1)).slice(0, 50);
+  return { id, title, notes: n.checklist ? '' : (named ? n.body || '' : lines.slice(1).join('\n')).trim().slice(0, 2000), steps: steps.length ? steps : null, list: '', due_on: null, due_time: null, priority: 0, done: false, repeat: 'none' };
+}
 export const wordsIn = (n) => [n.title, n.body, ...(n.checklist || []).map((i) => i.t)].join(' ').split(/\s+/).filter(Boolean).length;

@@ -1,5 +1,6 @@
 package com.porch.app
 
+import androidx.compose.foundation.verticalScroll
 import com.porch.app.data.*
 import com.porch.app.ui.apps.*
 import androidx.compose.ui.graphics.asAndroidBitmap
@@ -89,6 +90,17 @@ class MiniShots {
         java.io.File("build/shots").apply { mkdirs() }.resolve("$name.png").outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
     }
 
+    @Test fun walletPages() {
+        val today = LocalDate.now()
+        val plans = listOf(WalletPlan("p1", "me", "budget", amount = 9000.0), WalletPlan("p2", "me", "bill", "Internet", amount = 1000.0, category = "Mobile & internet", repeats = "month", nextOn = today.plusDays(2).toString()), WalletPlan("p3", "me", "bill", "Salary", amount = 45000.0, flow = "income", category = "Salary", repeats = "month", nextOn = today.plusDays(12).toString(), auto = true, accountId = "b"),
+            WalletPlan("p4", "me", "lent", "Tanvir", amount = 2000.0, saved = 500.0, nextOn = today.minusDays(3).toString()), WalletPlan("p5", "me", "borrowed", "Nadia", amount = 700.0), WalletPlan("p6", "me", "goal", "New phone", emoji = "📱", amount = 30000.0, saved = 12000.0, nextOn = today.plusMonths(6).toString()))
+        MiniApps.plans.showForTests("me", plans)
+        val entries = MiniApps.entries.rows.value; val accounts = MiniApps.accounts.rows.value
+        shot("mini-wallet-money") { WalletScreen {} }
+        shot("mini-wallet-plans") { androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) { PlansPage(plans, entries, balances(accounts, entries), emptyList(), "BDT", 5200.0, {}, {}, {}, {}) } }
+        shot("mini-wallet-reports", true) { ReportsPage(java.time.YearMonth.now(), entries.filter { it.accountId != "c" }, entries, accounts.filter { it.currency == "BDT" }, emptyList(), "৳") {} }
+        MiniApps.plans.showForTests("me", emptyList())
+    }
     @Test fun wallet() { shot("mini-wallet") { WalletScreen {} }; shot("mini-wallet", true) { WalletScreen {} } }
 
     @Test fun sums() {

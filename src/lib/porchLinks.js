@@ -1,3 +1,4 @@
+import { atName } from './publicPage.js';
 import { APP } from '../config.js';
 
 // Links to Porch itself, sent in a chat. The app does the same: `sharedProfileName` in SendPost.kt.
@@ -8,7 +9,9 @@ const here = () => (typeof window === 'undefined' ? '' : window.location.host);
 export function porchPlace(url) {
   try {
     const u = new URL(url);
-    return (HOSTS.includes(u.host) || u.host === here()) && u.hash.startsWith('#/') ? u.hash : null;
+    if (!HOSTS.includes(u.host) && u.host !== here()) return null;
+    const name = atName(u.pathname); // their public page, porch.bd/@nadia
+    return name && !u.hash ? `#/u/${name}` : u.hash.startsWith('#/') ? u.hash : null;
   } catch { return null; }
 }
 
