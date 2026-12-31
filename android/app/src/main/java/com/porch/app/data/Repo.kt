@@ -2133,6 +2133,11 @@ object Repo {
         else db.from("profile_details").insert(JsonObject(row + ("profile_id" to JsonPrimitive(d.profileId))))
     }
 
+    /** The result of the "brain" or "feelings" test; empty takes it away (179). */
+    suspend fun saveTest(test: String, result: String, audience: String) {
+        db.rpc("save_test", buildJsonObject { put("p_test", test); put("p_result", result); put("p_for", audience) })
+    }
+
     /** The personality test's result; empty takes it away (177). */
     suspend fun savePersonality(result: String, audience: String) {
         db.rpc("save_personality", buildJsonObject { put("p_result", result); put("p_for", audience) })

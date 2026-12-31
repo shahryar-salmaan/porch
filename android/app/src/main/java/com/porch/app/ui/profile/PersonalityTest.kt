@@ -80,57 +80,42 @@ import kotlinx.coroutines.launch
 
 private val Personality.Type.ink get() = Color(android.graphics.Color.parseColor(color))
 
-/** The coloured line in someone's About: tap it to read what the type is like. On your own, an empty place offers the test. */
+/** Your personality in About: tap it to read what the type is like. */
 @Composable
-internal fun PersonalityLine(x: ProfileDetails, name: String, mine: Boolean) {
+internal fun PersonalityLine(x: ProfileDetails, name: String, mine: Boolean, onTake: () -> Unit) {
     val all = Personality.get(LocalContext.current)
-    val result = remember(x.personality) { all.read(x.personality) }
-    if (result == null && !mine) return
+    val result = remember(x.personality) { all.read(x.personality) } ?: return
     var open by rememberSaveable(x.profileId) { mutableStateOf(false) }
-    var testing by rememberSaveable(x.profileId) { mutableStateOf(false) }
-    val tint = result?.type?.ink ?: Color(0xFFE2683A)
-    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp).clip(RoundedCornerShape(16.dp)).background(tint.copy(alpha = 0.16f))
-        // nothing can be pressed in "View as"
-        .then(if (com.porch.app.ui.components.LocalAsOthersSee.current) Modifier else Modifier.clickable { if (result == null) testing = true else open = true })
-        .padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Emoji(result?.type?.emoji ?: "🧩", 34.dp)
-        Column(Modifier.weight(1f).padding(horizontal = Space.md)) {
-            Text(result?.type?.name ?: "Take the personality test", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
-            Text(result?.let { "${it.letters} · ${it.type.line}" } ?: "${all.questions.size} short questions, about 4 minutes",
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        Icon(PorchIcons.Right, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-    if (open && result != null) PorchSheet(if (mine) "Your personality" else if (name.isBlank()) "Personality" else "$name's personality", onDismiss = { open = false }) { close ->
+    TestLine(result.type.emoji, result.type.name, "${result.letters} · ${result.type.line}", result.type.ink) { open = true }
+    if (open) PorchSheet(if (mine) "Your personality" else if (name.isBlank()) "Personality" else "$name's personality", onDismiss = { open = false }) { close ->
         Column(Modifier.padding(horizontal = Space.xl), verticalArrangement = Arrangement.spacedBy(Space.md)) {
             TypePage(result)
-            if (mine) MyResult(x) { close {} }
-            DialogConfirm(onClick = { close { testing = true } }, modifier = Modifier.fillMaxWidth()) { Text(if (mine) "Take the test again" else "Take the test yourself") }
+            if (mine) MyResult(x.personalityFor, { who, gone -> Repo.savePersonality(if (gone) "" else x.personality, who) }) { close {} }
+            DialogConfirm(onClick = { close(onTake) }, modifier = Modifier.fillMaxWidth()) { Text(if (mine) "Take the test again" else "Take the test yourself") }
         }
     }
-    if (testing) PersonalityTest(all) { testing = false }
 }
 
 /** On your own result: who sees it, and taking it away. */
 @Composable
-private fun MyResult(x: ProfileDetails, onGone: () -> Unit) {
+internal fun MyResult(audience: String?, save: suspend (String, Boolean) -> Unit, onGone: () -> Unit) {
     val scope = rememberCoroutineScope()
-    var who by remember(x.personalityFor) { mutableStateOf(x.personalityFor ?: "friends") }
+    var who by remember(audience) { mutableStateOf(audience ?: "friends") }
     var sure by remember { mutableStateOf(false) }
     AudiencePick(who) { to ->
         val before = who
         who = to
-        scope.launch { attempt { Repo.savePersonality(x.personality, to) }.onSuccess { AppState.bump() }.onFailure { who = before; AppState.toast(Errors.message(it)) } }
+        scope.launch { attempt { save(to, false) }.onSuccess { AppState.bump() }.onFailure { who = before; AppState.toast(Errors.message(it)) } }
     }
     TextButton(onClick = { sure = true }, modifier = Modifier.fillMaxWidth()) { Text("Remove from my profile", color = MaterialTheme.colorScheme.error) }
     if (sure) ConfirmDialog("Remove your result?", "You can take the test again any time.", "Remove", onConfirm = {
         sure = false
-        scope.launch { attempt { Repo.savePersonality("", who) }.onSuccess { onGone(); AppState.bump(); AppState.toast("Removed") }.onFailure { AppState.toast(Errors.message(it)) } }
+        scope.launch { attempt { save(who, true) }.onSuccess { onGone(); AppState.bump(); AppState.toast("Removed") }.onFailure { AppState.toast(Errors.message(it)) } }
     }, onDismiss = { sure = false })
 }
 
 @Composable
-private fun AudiencePick(now: String, onPick: (String) -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(Space.sm)) {
+internal fun AudiencePick(now: String, onPick: (String) -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(Space.sm)) {
     Text("Who can see this", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
         AUDIENCES.forEach { (key, name) ->

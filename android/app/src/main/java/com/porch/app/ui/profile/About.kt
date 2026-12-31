@@ -158,7 +158,7 @@ fun AboutCard(profileId: String, onOpenProfile: (String) -> Unit, onEdit: (() ->
             com.porch.app.data.attempt { Repo.profileById(id) }.onSuccess { partner = it }
         }
     }
-    // your own, still empty: only the personality test is offered there
+    // your own, still empty: only the tests are offered there
     val empty = mine && d == null && LastSeen.get("${AppState.me?.id}/about/$profileId/none") == true
     (d ?: ProfileDetails(profileId).takeIf { empty })?.let { AboutBox(it, partner, onOpenProfile, onEdit, name, mine) }
 }
@@ -198,7 +198,7 @@ internal fun AboutBox(x: ProfileDetails, partner: com.porch.app.data.Profile?, o
         })
         if (x.places.isNotEmpty()) add(PorchIcons.Map to { Text("Lived in ${joinAnd(x.places)}") })
     }
-    if (rows.isEmpty() && x.links.isEmpty() && x.hobbies.isEmpty() && x.personality.isEmpty() && !mine) return
+    if (rows.isEmpty() && x.links.isEmpty() && x.hobbies.isEmpty() && x.personality.isEmpty() && x.brain.isEmpty() && x.feelings.isEmpty() && !mine) return
     // Sits inside the profile header, which already has the side padding.
     Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth().padding(bottom = Space.md)) {
         Column(Modifier.padding(start = Space.lg, end = Space.lg, top = Space.md, bottom = Space.md)) {
@@ -213,7 +213,7 @@ internal fun AboutBox(x: ProfileDetails, partner: com.porch.app.data.Profile?, o
                     }
                 }
             }
-            PersonalityLine(x, name, mine)
+            TestLines(x, name, mine)
             // one line more than fits isn't worth a "See all"
             val shown = if (all || rows.size <= ABOUT_LINES + 1) rows else rows.take(ABOUT_LINES)
             shown.forEach { (icon, content) ->

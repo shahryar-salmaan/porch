@@ -463,6 +463,11 @@ data class ProfileDetails(
     val personality: String = "",
     /** Who sees it; only its owner gets that back. */
     @SerialName("personality_for") val personalityFor: String? = null,
+    /** The brain test, "4-5-3-4", and the EQ test, "72-88-60-90-75", or empty (179). Saved only by [Repo.saveTest]. */
+    val brain: String = "",
+    @SerialName("brain_for") val brainFor: String? = null,
+    val feelings: String = "",
+    @SerialName("feelings_for") val feelingsFor: String? = null,
     val languages: List<String> = emptyList(),
     val links: List<String> = emptyList(),
     @SerialName("show_birth_year") val showBirthYear: Boolean = false,

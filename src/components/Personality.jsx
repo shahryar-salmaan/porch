@@ -35,25 +35,9 @@ export function PersonalityCard({ type, result, audience, mine, name, still, onC
         <Sheet title={mine ? t('pt_yours') : t('pt_theirs', { name })} onClose={() => setOpen(false)}>
           <TypePage type={type} />
           {mine && <Mine result={result} audience={audience} onChanged={onChanged} onGone={() => setOpen(false)} />}
-          <button type="button" className={`btn ${mine ? '' : 'primary'}`} onClick={() => { setOpen(false); setTesting(true); }}>{t(mine ? 'pt_again' : 'pt_take')}</button>
+          <button type="button" className={`btn ${mine ? '' : 'primary'}`} onClick={() => { setOpen(false); setTesting(true); }}>{t(mine ? 'pt_again' : 'pt_takeYourself')}</button>
         </Sheet>
       )}
-      {testing && <PersonalityTest onClose={close} onChanged={onChanged} />}
-    </>
-  );
-}
-
-export function PersonalityInvite({ onChanged }) {
-  const t = useT();
-  const [testing, setTesting] = useState(false);
-  const close = useCallback(() => setTesting(false), []);
-  return (
-    <>
-      <button type="button" className="pt-card" onClick={() => setTesting(true)}>
-        <span className="pt-face"><Emoji e="🧩" /></span>
-        <span className="grow"><strong>{t('pt_take')}</strong><small>{t('pt_takeHint', { n: questions.length })}</small></span>
-        <Icon name="right" size={18} />
-      </button>
       {testing && <PersonalityTest onClose={close} onChanged={onChanged} />}
     </>
   );
@@ -97,7 +81,7 @@ function Mine({ result, audience, onGone, onChanged }) {
   );
 }
 
-function Audience({ value, onPick }) {
+export function Audience({ value, onPick }) {
   const t = useT();
   return (
     <div className="pt-who" role="group" aria-label={t('ab_whoSees')}>

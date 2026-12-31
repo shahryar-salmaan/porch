@@ -2839,3 +2839,28 @@ button.set-row .ms-dot { margin: 0 20px; }
 .appeal-box p { margin: 0; overflow-wrap: anywhere; }
 .appeal-box textarea { width: 100%; margin-top: 8px; }
 .appeal-box .btn { justify-self: start; }
+
+/* The brain test and the EQ test (Tests.jsx) */
+.pt-answers button { padding: 12px 16px; }
+.tt-part { display: grid; grid-template-columns: 1fr auto; gap: 6px 10px; }
+.tt-part i { grid-column: 1 / -1; height: 8px; border-radius: 9px; background: color-mix(in srgb, var(--pt) 25%, transparent); overflow: hidden; }
+.tt-part em { display: block; height: 100%; border-radius: 9px; background: var(--pt); }
+.pt-ask.bt-ask { justify-items: center; }
+.bt-ask h2 { min-height: 0; font-size: 1.25rem; }
+.bt-ask .pt-answers { width: 100%; }
+.bt-late { color: var(--danger, #c62828); font-weight: 700; }
+.bt-cells { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; width: min(260px, 72vw); }
+.bt-cells > span { aspect-ratio: 1; border-radius: 12px; background: var(--soft); display: grid; place-items: center; }
+.bt-ask svg { width: 100%; height: 100%; display: block; }
+.bt-hole { color: var(--accent); font-size: 1.6rem; font-weight: 800; }
+.bt-fill0 { fill: none; stroke: currentColor; } .bt-fill1 { fill: currentColor; fill-opacity: 0.3; stroke: currentColor; } .bt-fill2 { fill: currentColor; stroke: currentColor; }
+.bt-block { fill: currentColor; }
+.bt-shape { width: 150px; height: 150px; border-radius: 18px; background: var(--soft); }
+.bt-pick { display: grid; gap: 8px; width: min(300px, 100%); }
+.bt-pick.three { grid-template-columns: repeat(3, 1fr); } .bt-pick.two { grid-template-columns: repeat(4, 1fr); width: 100%; } .bt-pick.wide { grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); width: 100%; }
+.bt-pick button { min-height: 56px; padding: 4px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); color: var(--ink); font: inherit; font-weight: 700; font-size: 1.1rem; cursor: pointer; }
+.bt-pick button.on { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+@media (hover: hover) { .bt-pick button:not(.on):hover { background: var(--soft); } }
+.bt-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 16px; margin: 18px 0; font-size: 1.5rem; }
+.bt-row .bt-hole { font-size: inherit; }
+.bt-story { margin: 6px 0; font-size: 1.05rem; line-height: 1.6; text-align: left; }
