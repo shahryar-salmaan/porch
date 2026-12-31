@@ -135,11 +135,14 @@ fun BrowserScreen(onBack: () -> Unit) {
             trouble != null -> {
                 tab.trouble = null
                 val under = tab.web != null && (trouble == Trouble.Ad || trouble == Trouble.NotSecure && tab.url.isNotEmpty())
-                if (!under) { if (tab.web?.canGoBack() == true) tab.web?.goBack() else if (tab.opener != null) b.close(tab, undo = false) else { b.sleep(tab, forGood = true); tab.url = ""; tab.title = ""; tab.coming = null } }
+                if (!under) { if (tab.web?.canGoBack() == true) tab.web?.goBack() else if (tab.opener != null) b.close(tab, undo = false) else b.home(tab) }
             }
-            tab.web?.canGoBack() == true -> tab.web?.goBack()
-            tab.opener != null && tab.opener in b.tabs -> b.close(tab, undo = false)
-            else -> onBack()
+            else -> when (backStep(tab.web?.canGoBack() == true, tab.opener != null && tab.opener in b.tabs, tab.empty, tab.fromPorch)) {
+                BackStep.PageBefore -> tab.web?.goBack()
+                BackStep.OpenerTab -> b.close(tab, undo = false)
+                BackStep.Start -> { w.offer = null; b.home(tab) }
+                BackStep.Leave -> { tab.fromPorch = false; onBack() }
+            }
         }
     }
     BackHandler {
@@ -175,8 +178,8 @@ fun BrowserScreen(onBack: () -> Unit) {
                     PicturesPill { tab.pictures = true; tab.web?.let { w.tune(tab, it) } }
             }
             w.offer?.let { site -> if (!typing && !finding && trouble(tab)) FillBar(b.vault.kept.logins.filter { it.site == site }, onPick = { w.fill(tab, it) }, onClose = { w.offer = null }) }
-            if (!typing && !finding) BottomBar(canBack = tab.canBack || tab.trouble != null, canForward = tab.canForward, tabs = b.tabs.count { it.private == tab.private }, private = tab.private,
-                onBack = ::leavePage, onForward = { tab.web?.goForward() }, onSearch = { typing = true }, onTabs = { b.shoot(tab); over = Over.Tabs }, onMenu = { menu = true })
+            if (!typing && !finding) BottomBar(canBack = !tab.empty, canForward = tab.canForward || tab.ahead != null, tabs = b.tabs.count { it.private == tab.private }, private = tab.private,
+                onBack = ::leavePage, onForward = { val ahead = tab.ahead; if (ahead != null) b.open(tab, ahead) else tab.web?.goForward() }, onSearch = { typing = true }, onTabs = { b.shoot(tab); over = Over.Tabs }, onMenu = { menu = true })
         }
         // over the page: the empty box keeps taps from reaching it
         if (over != Over.None) Box(Modifier.fillMaxSize().imePadding().pointerInput(Unit) {}) { when (over) {
@@ -261,7 +264,7 @@ internal object PorchLinks {
         val me = AppState.me ?: return false
         if (ViewAs.on || !url.startsWith("http", true) || com.porch.app.ui.porchWebLink(url, com.porch.app.BuildConfig.SITE_URL) != null || !BrowserStore.of(context, me.id).kept.porchLinks) return false
         val address = webAddress(url) ?: return false
-        BrowserTabs.of(context, me.id).add(false, address)
+        BrowserTabs.of(context, me.id).add(false, address).fromPorch = true
         go(); return true
     }
 }

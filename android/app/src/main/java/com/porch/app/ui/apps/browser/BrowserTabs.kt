@@ -41,6 +41,10 @@ internal class Tab(val private: Boolean, start: String? = null, startTitle: Stri
     var troubleAt = ""
     var canBack by mutableStateOf(false)
     var canForward by mutableStateOf(false)
+    /** The page left with Back for the start page: the arrow forward opens it again. */
+    var ahead by mutableStateOf<String?>(null)
+    /** Opened from a post or chat: Back returns there. */
+    var fromPorch = false
     var stopped by mutableIntStateOf(0)
     var desktop by mutableStateOf(false)
     var pictures by mutableStateOf(false)
@@ -91,7 +95,7 @@ internal class BrowserTabs private constructor(private val app: Context, val pro
     fun add(private: Boolean, url: String? = null, opener: Tab? = null, show: Boolean = true): Tab {
         if (show) shoot(now)
         // an empty tab of the same kind is used instead of piling up
-        if (url == null && opener == null) tabs.firstOrNull { it.empty && it.private == private && it.web == null }?.let { choose(it); return it }
+        if (url == null && opener == null) tabs.firstOrNull { it.empty && it.private == private && it.web == null }?.let { it.ahead = null; choose(it); return it }
         if (tabs.size >= MOST_TABS) tabs.filter { it !== now }.minByOrNull { it.used }?.let { close(it, undo = false) }
         val t = Tab(private, opener = opener)
         tabs.add((at + 1).coerceAtMost(tabs.size), t)
@@ -118,11 +122,20 @@ internal class BrowserTabs private constructor(private val app: Context, val pro
 
     /** Opens an address that was checked already (always https). */
     fun open(tab: Tab, url: String) {
-        tab.trouble = null; tab.coming = url; tab.lastMain = url; tab.upgrades = 0; tab.upgraded = ""
+        tab.trouble = null; tab.ahead = null; tab.coming = url; tab.lastMain = url; tab.upgrades = 0; tab.upgraded = ""
         val web = tab.web ?: (if (onScreen) window.make(tab) else null)
         if (web == null) { tab.coming = null; tab.url = url; tab.site = siteOf(url); return }   // opens when it is shown
         web.loadUrl(url)
         rest()
+    }
+
+    /** Back to the start page, in the same tab. */
+    fun home(tab: Tab) {
+        val left = tab.url.ifEmpty { tab.coming.orEmpty() }
+        sleep(tab, forGood = true)
+        tab.kept = null; tab.url = ""; tab.title = ""; tab.site = ""; tab.coming = null; tab.trouble = null; tab.progress = 100; tab.stopped = 0; tab.picture = null
+        tab.canBack = false; tab.canForward = false; tab.fromPorch = false; tab.ahead = left.ifEmpty { null }
+        remember()
     }
 
     /** The page of a tab that was put away, or not opened yet. */

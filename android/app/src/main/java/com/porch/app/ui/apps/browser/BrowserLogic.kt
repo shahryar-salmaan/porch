@@ -192,3 +192,12 @@ internal fun oftenOpened(visits: List<Visit>, marks: List<Mark>, now: Long, most
     val minutes get() = (parts.sumOf { p -> p.text.split(' ').size } / 200).coerceAtLeast(1)
     val worthIt get() = parts.sumOf { it.text.length } >= 400
 }
+
+internal enum class BackStep { PageBefore, OpenerTab, Start, Leave }
+/** Where Back goes: the page before, the tab this one came from, the start page, and only from there out of the Browser. A link opened from a post or chat goes back to it. */
+internal fun backStep(pageBefore: Boolean, opener: Boolean, empty: Boolean, fromPorch: Boolean): BackStep = when {
+    pageBefore -> BackStep.PageBefore
+    opener -> BackStep.OpenerTab
+    empty || fromPorch -> BackStep.Leave
+    else -> BackStep.Start
+}

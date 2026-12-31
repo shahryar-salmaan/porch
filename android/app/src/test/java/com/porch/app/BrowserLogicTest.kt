@@ -43,4 +43,12 @@ class BrowserLogicTest {
     @Test fun article() {
         assertNull(readArticle(null)); assertNull(readArticle("\"{}\"")); assertNull(readArticle("<html>"))
     }
+
+    @Test fun backGoesToTheStartPageBeforeLeaving() {
+        assertEquals(BackStep.PageBefore, backStep(pageBefore = true, opener = true, empty = false, fromPorch = true))
+        assertEquals(BackStep.OpenerTab, backStep(pageBefore = false, opener = true, empty = false, fromPorch = false))
+        assertEquals(BackStep.Start, backStep(pageBefore = false, opener = false, empty = false, fromPorch = false))
+        assertEquals(BackStep.Leave, backStep(pageBefore = false, opener = false, empty = true, fromPorch = false))
+        assertEquals(BackStep.Leave, backStep(pageBefore = false, opener = false, empty = false, fromPorch = true))   // a link from a chat
+    }
 }
