@@ -1801,6 +1801,11 @@ object Repo {
         db.from("messages").update(buildJsonObject { put("deleted_at", java.time.Instant.now().toString()) }) { filter { eq("id", id) } }
     }
 
+    /** Several of your own at once: one request. */
+    suspend fun deleteMessages(ids: List<Long>) {
+        db.from("messages").update(buildJsonObject { put("deleted_at", java.time.Instant.now().toString()) }) { filter { isIn("id", ids) } }
+    }
+
     /** "Your messages reached my device": quietly does nothing before database update 017 or offline. */
     suspend fun markDelivered() {
         if (ViewAs.on) return

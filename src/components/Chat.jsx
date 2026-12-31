@@ -57,6 +57,8 @@ import { dotsFollow, typingWords } from '../lib/typing.js';
 import { porchPlace, sharedProfileName } from '../lib/porchLinks.js';
 import { SharedProfileCard } from './SharedProfile.jsx';
 import { SendPostSheet, SharedPostCard, sharedPostId } from './SendPost.jsx';
+import { PickBar, PickOver, tooManyPicked } from './PickBar.jsx';
+import { canPick, pickedWords, tapPick } from '../lib/pickMessages.js';
 import { StoryPicture, StoryViewer, storyFromReply, SUPER_HEART } from './Stories.jsx';
 import { LinkCard } from './LinkCard.jsx';
 import { isOnlyLink, shortLink } from '../lib/linkPreview.js';
@@ -464,7 +466,10 @@ function OneChat({ chatId }) {
     document.querySelector(`[data-mid="${m.id}"]`)?.scrollIntoView({ block: 'nearest' });
     return true;
   }
-  const [forwarding, setForwarding] = useState(null); // a message being forwarded to other chats
+  const [forwarding, setForwarding] = useState(null); // messages being forwarded to other chats
+  const [pickIds, setPickIds] = useState(null); // several messages at once: their ids, or null
+  const stopPicking = useCallback(() => setPickIds(null), []);
+  useEffect(() => setPickIds(null), [chatId]);
   const [searching, setSearching] = useState(false); // the search bar under the chat's title
   const [flash, setFlash] = useState(null); // the message a search result jumped to, lit up for a moment
   const [typing, setTyping] = useState({});
@@ -1114,7 +1119,8 @@ function OneChat({ chatId }) {
     if (action === 'reply') setReplyTo(m);
     if (action === 'edit') setEditing(m);
     if (action === 'copy') navigator.clipboard?.writeText(m.body);
-    if (action === 'forward') setForwarding(m.refs || m); // (your own just-sent photos show from this device)
+    if (action === 'pick') return setPickIds([m.id]);
+    if (action === 'forward') setForwarding([m.refs || m]); // (your own just-sent photos show from this device)
     if (action === 'remove') return removeForAll(m);
     if (action === 'unreact') return setUnreacting(m);
     if (action === 'delete' && (await ask(t('confirmDeleteMessage')))) {
@@ -1132,6 +1138,26 @@ function OneChat({ chatId }) {
       const { error } = await supabase.from('reports').insert({ reporter: me.id, message_id: m.id, reason: reason.slice(0, 300) });
       (error ? showError(error) : toast(t('reportThanks')));
     }
+  }
+
+  // (one that was unsent or ran out meanwhile isn't picked any more)
+  const pickedNow = pickIds ? messages.filter((m) => pickIds.includes(m.id) && canPick(m)) : [];
+  function pickOne(m) {
+    const next = tapPick(pickIds, m.id);
+    if (next === pickIds) tooManyPicked(t);
+    setPickIds(next);
+  }
+  async function unsendPicked() {
+    const gone = pickedNow;
+    if (!gone.length || !(await ask(gone.length > 1 ? t('confirmDeleteMessages', { n: gone.length }) : t('confirmDeleteMessage')))) return;
+    const deletedAt = new Date().toISOString();
+    const ids = new Set(gone.map((m) => m.id));
+    const { error } = await supabase.from('messages').update({ deleted_at: deletedAt }).in('id', [...ids]);
+    if (error) return showError(error);
+    const films = gone.map((m) => m.video?.name).filter(Boolean);
+    if (films.length) files.videosEnded(films);
+    setMessages((list) => list.map((m) => (ids.has(m.id) ? { ...m, deleted_at: deletedAt, body: '', image_url: null, additional_image_urls: [], audio_url: null } : m)));
+    stopPicking();
   }
 
   if (failed && !ready) return <LoadFailed error={failed} onRetry={() => { setFailed(null); setRetry((n) => n + 1); }} />;
@@ -1261,6 +1287,8 @@ function OneChat({ chatId }) {
               {m.id === freshFirst && <NewLine onSeen={sawLine} />}
               <Message
                 removes={mayRemove(m)}
+                pick={pickIds && canPick(m) ? pickIds.includes(m.id) : null}
+                onPick={() => pickOne(m)}
                 flash={flash === m.id}
                 canPin={canPin && m.id > 0 && !m.expires_at}
                 pinned={pinIds.has(m.id)}
@@ -1333,6 +1361,9 @@ function OneChat({ chatId }) {
         <p className="muted center">{t(ban?.until ? 'suspendedChat' : 'bannedNotice')}</p>
       ) : limited === 'messages' ? (
         <p className="muted center">{t('limitedChat')} <a className="link" href="#/">{t('suspendedSeeWhy')}</a></p>
+      ) : pickIds ? (
+        <PickBar picked={pickedNow} meId={me.id} onStop={stopPicking} onUnsend={unsendPicked} onForward={() => setForwarding(pickedNow)}
+          onCopy={() => { navigator.clipboard?.writeText(pickedWords(pickedNow, whoIs)); toast(t('pickCopied')); stopPicking(); }} />
       ) : (
         <Composer
           key={editing?.id || chatId}
@@ -1374,7 +1405,7 @@ function OneChat({ chatId }) {
             setUnreacting(null);
           }} />
       )}
-      {forwarding && <SendPostSheet message={forwarding} onClose={() => setForwarding(null)} />}
+      {forwarding && <SendPostSheet messages={forwarding} onClose={() => { setForwarding(null); stopPicking(); }} />}
     </div>
   );
 }
@@ -1424,7 +1455,7 @@ function QuoteThumb({ ref_, viewer }) {
   return <span className="quote-thumb">{url && <img src={url} alt="" loading="lazy" />}</span>;
 }
 
-function Message({ m: msg, removes = false, onJump = null, flash = false, canPin, pinned, fromMe, sender, inGroup = false, showSender, showAvatar, first, last, replied, repliedSender, members, onAction, reacts, meId, onReact: saveReact, onRetry, onDiscard, canCall = false }) {
+function Message({ m: msg, removes = false, pick = null, onPick, onJump = null, flash = false, canPin, pinned, fromMe, sender, inGroup = false, showSender, showAvatar, first, last, replied, repliedSender, members, onAction, reacts, meId, onReact: saveReact, onRetry, onDiscard, canCall = false }) {
   // the one you just picked pops up; the ones that load with the chat are simply there
   const [picked, setPicked] = useState(null);
   const onReact = (kind) => { setPicked(kind); saveReact(kind); };
@@ -1516,7 +1547,8 @@ function Message({ m: msg, removes = false, onJump = null, flash = false, canPin
 
   const time = new Date(m.created_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
   return (
-    <div data-mid={m.id} className={`msg-row ${fromMe ? 'mine' : ''} ${first ? 'first' : ''} ${last ? 'last' : ''} ${m.sending ? 'is-sending' : ''} ${actions ? 'is-picked' : ''} ${flash ? 'flash' : ''}`}>
+    <div data-mid={m.id} className={`msg-row ${fromMe ? 'mine' : ''} ${first ? 'first' : ''} ${last ? 'last' : ''} ${m.sending ? 'is-sending' : ''} ${actions ? 'is-picked' : ''} ${flash ? 'flash' : ''} ${pick !== null ? 'picking' : ''}`}>
+      {pick !== null && <PickOver on={pick} onPick={onPick} />}
       {viewing && (isSticker(viewing.url)
         ? usable && <StickerPreview sticker={stickerRef(viewing.url)} onSend={() => onAction('sticker', m)} onClose={() => setViewing(null)} />
         : <PhotoViewer src={viewing.url} list={viewing.list} start={viewing.start} onClose={closePhoto} />)}
@@ -1829,6 +1861,7 @@ function MessageActions({ removes, hasReacts, canPin, pinned, at, fromMe, m, rea
     canPin && ['pin', t(pinned ? 'unpinItem' : 'pinItem'), 'pushpin'],
     m.body && ['copy', t('copy'), 'copy'],
     canForward(m) && ['forward', t('forward'), 'send'],
+    !viewAs && canPick(m) && ['pick', t('pickMessages'), 'check'],
     fromMe && !viewAs && canEdit(m, m.sender_id) && ['edit', t('edit'), 'edit'],
     removes && hasReacts && ['unreact', t('actReactions'), 'smile', t('ownUnreact')],
     removes ? ['remove', t('remove'), 'trash', t('ownRemoveAll')] : fromMe && ['delete', t('unsendMessage'), 'trash'],

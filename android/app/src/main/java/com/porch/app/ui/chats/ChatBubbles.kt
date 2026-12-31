@@ -614,6 +614,8 @@ fun MessageSheet(
     actionsOnly: Boolean = false,
     /** The owner takes it away for everyone (migration 131); inside the read-only view also "their own". */
     onRemove: (() -> Unit)? = null,
+    /** Pick this one and others, to do something with all of them. */
+    onSelect: (() -> Unit)? = null,
 ) {
     val state = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
@@ -675,6 +677,7 @@ fun MessageSheet(
                 }
                 if (m.body.isNotBlank()) SheetAction(PorchIcons.Copy, if (onlyLink) "Copy link" else "Copy text") { close(onCopy) }
                 if (onForward != null && m.canBeForwarded()) SheetAction(PorchIcons.Forward, "Forward") { close(onForward) }
+                if (onSelect != null && canBePicked(m)) SheetAction(PorchIcons.SquareCheck, "Select messages") { close(onSelect) }
                 // Add a photo or sticker to your stickers
                 val porchSticker = m.imageUrl?.let { Stickers.isSticker(it) && Stickers.isPorch(Stickers.nameOf(it)) } == true
                 if (m.imageUrl != null && m.additionalImageUrls.isEmpty() && !porchSticker) {

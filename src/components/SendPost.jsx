@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { supabase } from '../supabase.js';
 import { useApp } from '../lib/live.js';
 import { useT } from '../lib/i18n.jsx';
@@ -27,8 +27,18 @@ export function sharedPostId(body) {
   return m ? Number(m[1]) : null;
 }
 
-// Also forwards a message (message instead of post): its words, photos or a voice message, copied into the other chat.
-export function SendPostSheet({ post, message, onClose }) {
+// One message as a row of the other chat, its photos and voice copied there.
+async function forwardRow(m, meId, chatId) {
+  const voice = isVoice(m) ? await uploadVoice(meId, await voiceBlob(m.audio_url), chatId) : null;
+  const [photo, ...more] = await Promise.all(photosOf(m).map((ref) => copyChatPhoto(ref, meId, chatId)));
+  return { chat_id: chatId, sender_id: meId, body: voice ? '' : String(m.body || '').slice(0, 4000), forwarded: true,
+    ...(photo ? { image_url: photo, additional_image_urls: more } : {}), ...(voice ? { audio_url: voice, audio_ms: m.audio_ms, audio_wave: m.audio_wave } : {}) };
+}
+
+// Also forwards messages (instead of a post), oldest first: their words, photos or voice, copied into the other chat.
+export function SendPostSheet({ post, messages = [], onClose }) {
+  const message = messages.length === 1 ? messages[0] : null;
+  const gone = useRef({}); // how many of them each chat has already: after a failure "Send" goes on there, so nothing arrives twice
   const t = useT();
   const { me, rel } = useApp();
   const [chats, setChats] = useState(null);
@@ -75,16 +85,13 @@ export function SendPostSheet({ post, message, onClose }) {
         if (error) throw error;
         chatId = data;
       }
-      const voice = !post && isVoice(message) ? await uploadVoice(me.id, await voiceBlob(message.audio_url), chatId) : null;
-      const body = voice ? '' : post ? postLink(post.id) : String(message?.body || '').slice(0, 4000);
-      const [photo, ...more] = post ? [] : await Promise.all(photosOf(message).map((ref) => copyChatPhoto(ref, me.id, chatId)));
-      const msgs = [{ chat_id: chatId, sender_id: me.id, body, ...(post ? {} : { forwarded: true }),
-        ...(photo ? { image_url: photo, additional_image_urls: more } : {}), ...(voice ? { audio_url: voice, audio_ms: message.audio_ms, audio_wave: message.audio_wave } : {}) }];
-      if (note.trim()) msgs.push({ chat_id: chatId, sender_id: me.id, body: note.trim().slice(0, 4000) });
-      for (const row of msgs) {
-        const { error } = await supabase.from('messages').insert(row);
-        if (error) throw error;
+      const put = async (row) => { const { error } = await supabase.from('messages').insert(row); if (error) throw error; };
+      if (post) await put({ chat_id: chatId, sender_id: me.id, body: postLink(post.id) });
+      while (!post && (gone.current[r.key] || 0) < messages.length) {
+        await put(await forwardRow(messages[gone.current[r.key] || 0], me.id, chatId));
+        gone.current[r.key] = (gone.current[r.key] || 0) + 1;
       }
+      if (note.trim()) await put({ chat_id: chatId, sender_id: me.id, body: note.trim().slice(0, 4000) });
       setSent((s) => ({ ...s, [r.key]: 'sent' }));
     } catch (e) {
       setSent((s) => { const n = { ...s }; delete n[r.key]; return n; });
@@ -107,6 +114,7 @@ export function SendPostSheet({ post, message, onClose }) {
           <h3 className="grow">{t(post ? 'sendTo' : 'forwardTo')}</h3>
           <button className="btn icon-only" onClick={onClose} aria-label={t('close')}><Icon name="close" size={20} /></button>
         </div>
+        {messages.length > 1 && <p className="muted small">{t('pickForward', { n: messages.length })}</p>}
         {message && isVoice(message) && <div className="forward-voice"><VoicePlayer at={message.audio_url} ms={message.audio_ms} wave={message.audio_wave} /></div>}
         {message && photosOf(message).length > 0 && (
           <div className="forward-photos">

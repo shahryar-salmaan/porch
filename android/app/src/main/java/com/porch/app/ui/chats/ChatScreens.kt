@@ -858,7 +858,9 @@ private fun OneChat(
     var searchOpen by remember(chatId) { mutableStateOf(false) }   // "Search in this chat"
     var flashId by remember(chatId) { mutableStateOf<Long?>(null) }  // the message a search result jumped to
     var menuFor by remember(chatId, me.id) { mutableStateOf<Message?>(null) }
-    var forwarding by remember(chatId, me.id) { mutableStateOf<Message?>(null) }   // a message being forwarded
+    var forwarding by remember(chatId, me.id) { mutableStateOf<List<Message>>(emptyList()) }   // messages being forwarded
+    val pick = remember(chatId, me.id) { MessagePicker() }   // several messages at once
+    var unsending by remember(chatId, me.id) { mutableStateOf<List<Message>>(emptyList()) }
     // Only "is it up?": the screen isn't redrawn for every step of the keyboard's slide.
     val imeInsets = androidx.compose.foundation.layout.WindowInsets.ime
     val imeDensity = androidx.compose.ui.platform.LocalDensity.current
@@ -996,7 +998,8 @@ private fun OneChat(
         if (ok) startRecording() else AppState.toast("Allow the microphone to send voice messages.")
     }
 
-    val byId = remember(members) { members.associateBy { it.profileId } }
+    val extraQuotes = remember(chatId) { androidx.compose.runtime.mutableStateMapOf<Long, Message>() }
+    val byId = everyoneHere(members, messages, extraQuotes.toMap())
     fun nameOf(id: String?): String? = byId[id]?.let { it.nickname ?: it.profile?.displayName }
     val other = members.firstOrNull { it.profileId != me.id }
     val kind = info?.kind ?: preview?.kind
@@ -1045,7 +1048,6 @@ private fun OneChat(
     }
     val messageById by remember(messages) { derivedStateOf { messages.associateBy { it.id } } }
     // Replies to messages older than what's loaded: fetch those few so the quote still shows.
-    val extraQuotes = remember(chatId) { androidx.compose.runtime.mutableStateMapOf<Long, Message>() }
     LaunchedEffect(chatId, messages) {
         val missing = messages.mapNotNull { it.replyTo }.filter { it > 0 && it !in messageById && it !in extraQuotes }.distinct().take(50)
         if (missing.isNotEmpty()) runCatching { Repo.messagesByIds(chatId, missing) }.onSuccess { got -> got.forEach { extraQuotes[it.id] = it } }
@@ -1743,7 +1745,7 @@ private fun OneChat(
                                     MessageBubble(
                                         m, mine, first = first, last = lastInGroup,
                                         senderName = if (info?.kind == "group" && prev?.senderId != m.senderId) nameOf(m.senderId) ?: "Someone" else null,
-                                        senderAvatar = sender?.avatarUrl ?: avatarUrl,
+                                        senderAvatar = sender?.avatarUrl ?: avatarUrl.takeIf { info?.kind != "group" },   // (never the group's picture for a person)
                                         // the person's initials when they have no photo (never "?")
                                         avatarName = nameOf(m.senderId) ?: sender?.displayName ?: title,
                                         showAvatar = !mine,
@@ -1761,7 +1763,7 @@ private fun OneChat(
                                         onOpenPost = onOpenPost,
                                         onReply = { quote(m, now = true) },
                                         onOpenReactions = { reactorsFor = m.id },
-                                        onOpenSender = { if (info?.kind == "group" && byId[m.senderId] != null) personOpen = m.senderId else sender?.let { onOpenProfile(it.username) } },
+                                        onOpenSender = { if (info?.kind == "group" && byId[m.senderId]?.role.let { it != null && it != "former" }) personOpen = m.senderId else sender?.let { onOpenProfile(it.username) } },
                                         onOpenProfile = onOpenProfile,
                                         onSendSticker = { sendSticker(it) },
                                         coinsTo = if (info?.kind == "group") m.coins?.to?.let { if (it == me.id) "you" else nameOf(it) ?: "someone" } else null,
@@ -1774,6 +1776,7 @@ private fun OneChat(
                             }
                             // read up to an older message: beside it, in the margin
                             if (idx > 0) seenAt[m.id]?.let { SeenBy(it, seenPlaces, live, Modifier.align(Alignment.BottomEnd), beside = true) { id -> nameOf(id) } }
+                            PickOver(pick, m, m.senderId == me.id)
                             }
                         }
                         item(key = "top") { if (loadingOlder) SmallLoading()
@@ -1806,6 +1809,10 @@ private fun OneChat(
                         Text("Read-only view: you can't write here. Hold a message to remove it. Opening this chat is in the audit log.",
                             Modifier.fillMaxWidth().background(chromeColor).padding(horizontal = Space.lg, vertical = Space.md),
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    } else if (pick.on) {
+                        PickBar(pick, shown, me.id, chromeColor,
+                            onCopy = { l -> clipboard.setText(AnnotatedString(pickedWords(l) { nameOf(it) ?: "Someone" })); AppState.toast("Copied") },
+                            onForward = { forwarding = it }, onUnsend = { unsending = it })
                     } else if (mine != null && mine.requestState != "open") {
                         // someone you don't know wrote to you: still waiting, or you declined it before
                         var answering by remember(chatId) { mutableStateOf(false) }
@@ -1996,7 +2003,7 @@ private fun OneChat(
                 onAllEmojis = { allEmojisFor = m },
                 onReply = { quote(m) },
                 onCopy = { clipboard.setText(AnnotatedString(m.body)); AppState.toast("Copied") },
-                onForward = { forwarding = m },
+                onForward = { forwarding = listOf(m) },
                 onDelete = { deleting = m },
                 onMore = { menuFor = m },
                 onRemove = if (ownerMayRemove(m, me)) ({ removing = m }) else null,
@@ -2017,13 +2024,12 @@ private fun OneChat(
                 onEdit = { editing = m; replyTo = null; writeNow = false; text = TextFieldValue(m.body, androidx.compose.ui.text.TextRange(m.body.length)); writeTo++ },
                 onDelete = { deleting = m },
                 onReport = { reporting = m },
-                onForward = { forwarding = m },
+                onForward = { forwarding = listOf(m) },
                 onRemove = if (ownerMayRemove(m, me)) ({ removing = m }) else null,
+                onSelect = if (com.porch.app.data.ViewAs.on) null else ({ stickersOpen = false; galleryOpen = false; plusOpen = false; keyboard?.hide(); pick.start(m.id) }),
             )
         }
-        forwarding?.let { m ->
-            com.porch.app.ui.components.SendPostSheet(post = null, forward = m, onDismiss = { forwarding = null })
-        }
+        if (forwarding.isNotEmpty()) com.porch.app.ui.components.SendPostSheet(post = null, forward = forwarding, onDismiss = { forwarding = emptyList(); pick.stop() })
         allEmojisFor?.let { m ->
             val had = reacts[m.id]?.firstOrNull { it.profileId == me.id }?.emoji
             com.porch.app.ui.components.EmojiPickerSheet(
@@ -2226,6 +2232,7 @@ private fun OneChat(
             } },
             onDismiss = { unreacting = null })
     }
+    if (unsending.isNotEmpty()) UnsendPicked(unsending, onDismiss = { unsending = emptyList() }) { l -> pick.stop(); merge(l) }
     deleting?.let { m ->
         ConfirmDialog("Unsend message?", "This will remove the message from the conversation for everyone.", "Unsend", danger = true,
             onConfirm = { scope.launch { attempt { Repo.deleteMessage(m.id); m.video?.let { com.porch.app.data.FileHost.videosEnded(listOf(it.name)) } }.onSuccess { merge(listOf(m.copy(deletedAt = java.time.Instant.now().toString()))) }.onFailure { AppState.toast(Errors.message(it)) } } },
