@@ -126,7 +126,9 @@ D=$(sh_ wm density | tail -1 | grep -oE '[0-9]+$'); W_=$(sh_ wm size | tail -1 |
 go heads-chats chats "Open chat heads"; tap "Open chat heads"; sleep 2; sh_ input keyevent 3; still_there heads-up 2
 sh_ input tap $HX $HY; look heads-list "Nadia Rahman"; tap "[^\"]*Bring the blue umbrella"; sleep 3; look heads-chat "Bring the blue umbrella"
 sh_ input keyevent 4; sleep 1; sh_ input keyevent 4; still_there heads-closed 2
-sh_ input tap $HX $HY; look heads-again "Bring the blue umbrella"; sh_ input keyevent 3; sleep 2
+# filmed, to see frame by frame that the chat grows out of the head and nothing shines through it
+sh_ screenrecord --time-limit 6 $TMP/heads.mp4 > /dev/null 2>&1 & FILM=$!; sleep 2
+sh_ input tap $HX $HY; wait $FILM || true; adb pull $TMP/heads.mp4 "$OUT/heads-opening.mp4" > /dev/null 2>&1 || true; look heads-again "Bring the blue umbrella"; sh_ input keyevent 3; sleep 2
 sh_ input swipe $HX $HY $HX $HY 2500 & sleep 1; still_there heads-held 0; wait $! || true
 sh_ input keyevent 3; sleep 2; sh_ input swipe $HX $HY 120 $((HY + 700)) 900; still_there heads-moved 1
 # Android draws a layer over other apps weaker when it lets touches through the plain way (since Android 12)

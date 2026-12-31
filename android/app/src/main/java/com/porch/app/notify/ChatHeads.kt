@@ -255,6 +255,13 @@ internal class BinCircle(context: Context) : View(context) {
 }
 
 /**
+ * The chat's window comes up as it is: Porch moves it itself. The window's style says so too, but some phones don't
+ * listen to that and faded it in over a quarter of a second, with the app below shining through (1 Jan 2027).
+ */
+internal fun asItIs(context: Context): android.os.Bundle? =
+    android.app.ActivityOptions.makeCustomAnimation(context, R.anim.stay_still, R.anim.stay_still).toBundle()
+
+/**
  * The chat's window as it is while Android still brings the real one up: a plain sheet that grows out of the heads with
  * the tap. The real window comes up behind it, already in its place, and this one fades away once the chat is drawn.
  */
@@ -1114,8 +1121,8 @@ class ChatHeadService : Service() {
         // The heads set off with the tap, before Android is busy bringing the window up.
         lineUpFor(chatId, sheet = openId == null)
         val i = Intent(Intent.ACTION_VIEW, Notifier.deepLink("c/$chatId"), this, com.porch.app.FloatingChatActivity::class.java)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        if (runCatching { startActivity(i) }.isFailure) { goHome.run(); return }
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)
+        if (runCatching { startActivity(i, asItIs(this)) }.isFailure) { goHome.run(); return }
         // Android wouldn't open the window after all: the heads go back.
         main.removeCallbacks(neverOpened)
         main.postDelayed(neverOpened, 5000)

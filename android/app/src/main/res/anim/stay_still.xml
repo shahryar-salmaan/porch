@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- No movement at all, for the chat heads' window: it moves by itself. A real one, because some phones
+     put their own fade in the place of "none". -->
+<alpha xmlns:android="http://schemas.android.com/apk/res/android" android:fromAlpha="1.0" android:toAlpha="1.0" android:duration="1" />
