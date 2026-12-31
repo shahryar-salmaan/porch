@@ -245,11 +245,18 @@ object ChatCache {
         keep(context, profileId, chatId, now.copy(messages = merged))
         caughtUp.emit(chatId to merged)
     }
+    /** A message came with a newer picture of its sender: the chat opens with that one, not with the old one first. */
+    fun newPicture(context: android.content.Context, profileId: String, chatId: String, person: String?, url: String?) {
+        val have = saved(context, profileId, chatId) ?: return
+        val members = com.porch.app.data.withPicture(have.members, person, url) ?: return
+        loaded[chatId] = have.copy(members = members)
+        previews.computeIfPresent(chatId) { _, p -> if (p.kind == "direct") p.copy(avatarUrl = url) else p }
+    }
     /** What a push brought, for the chat if it was opened meanwhile. */
     val caughtUp = kotlinx.coroutines.flow.MutableSharedFlow<Pair<String, List<Message>>>(extraBufferCapacity = 8)
     /** What a chat's screen has now; unseen, it never writes over newer messages. */
     fun note(chatId: String, value: Loaded, seen: Boolean) {
-        loaded[chatId] = if (seen) value else value.copy(messages = com.porch.app.data.keepNewer(value.messages, loaded[chatId]?.messages.orEmpty()))
+        loaded[chatId] = if (seen) value else value.copy(messages = com.porch.app.data.keepNewer(value.messages, loaded[chatId]?.messages.orEmpty()), members = loaded[chatId]?.members ?: value.members)
     }
 
     private val gettingReady = java.util.concurrent.atomic.AtomicReference<String?>(null)

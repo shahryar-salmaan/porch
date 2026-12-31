@@ -378,9 +378,11 @@ class ChatHeadService : Service() {
         val url = intent.getStringExtra("avatar") ?: head.url
         if (!isNew && url != null && url == head.url && head.image.drawable != null) return START_NOT_STICKY
         head.url = url; head.title = intent.getStringExtra("title")
-        thread {
-            val bmp = Notifier.loadBitmap(this, url)
-            main.post { if (head.url == url) head.image.setImageBitmap(bmp?.let { circle(it, dp(60)) } ?: letter(intent.getStringExtra("title") ?: "?")) }
+        // never an empty circle: their initials until the picture is here, and a picture stays until the new one is
+        if (head.image.drawable == null || url == null) head.image.setImageBitmap(letter(head.title ?: "?"))
+        if (url != null) thread {
+            val bmp = Notifier.loadBitmap(this, url) ?: return@thread
+            main.post { if (head.url == url) head.image.setImageBitmap(circle(bmp, dp(60))) }
         }
         return START_NOT_STICKY
     }

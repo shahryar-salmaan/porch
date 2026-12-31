@@ -67,6 +67,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import coil3.request.crossfade
 import com.porch.app.ui.theme.Space
 import java.io.ByteArrayOutputStream
 import java.time.Duration
@@ -95,12 +96,23 @@ private val picturesShown = HashSet<String>()
 /** True inside a conversation: moving profile pictures show their first picture only, so nothing moves beside the words. */
 val LocalStillPictures = androidx.compose.runtime.staticCompositionLocalOf { false }
 
-/** The first picture of a moving one: on a slow phone, small moving pictures all over a list make scrolling stutter. */
+/** Someone's picture. [still]: only the first one of a moving picture; on a slow phone, small moving ones all over a list make scrolling stutter. */
 @Composable
-private fun stillPicture(url: String): Any {
+private fun facePicture(url: String, name: String, still: Boolean): coil3.request.ImageRequest {
     val context = androidx.compose.ui.platform.LocalContext.current
-    return remember(url) { coil3.request.ImageRequest.Builder(context).data(url).memoryCacheKey("still:$url").decoderFactory(coil3.decode.BitmapFactoryDecoder.Factory()).build() }
+    // the same person's picture from before stays until their new one is here (never someone else's: a list uses its places again)
+    val before = remember(name) { arrayOfNulls<String>(1) }
+    return remember(url, still, before) { facePicture(context, url, still, before[0]).also { before[0] = faceKey(url, still) } }
 }
+
+/** Under which name a face is kept in memory: chat heads, notifications and conversations share the still one, so it is there at once. */
+internal fun faceKey(url: String, still: Boolean) = if (still) "still:$url" else "face:$url"
+
+/** [before]: the key of what stood in this place. No fading in: the initials' colour shone through it, like a yellow flash. */
+internal fun facePicture(context: android.content.Context, url: String, still: Boolean, before: String? = null): coil3.request.ImageRequest =
+    coil3.request.ImageRequest.Builder(context).data(url).memoryCacheKey(faceKey(url, still))
+        .placeholderMemoryCacheKey(before ?: faceKey(url, still = true)).crossfade(false)
+        .apply { if (still) decoderFactory(coil3.decode.BitmapFactoryDecoder.Factory()) }.build()
 
 /** Profile picture, or coloured initials when there is none. */
 @Composable
@@ -140,7 +152,7 @@ fun Avatar(url: String?, name: String, size: Dp = 44.dp, modifier: Modifier = Mo
         ) }
         if (!url.isNullOrBlank()) {
             AsyncImage(
-                model = if (LocalStillPictures.current || com.porch.app.data.SlowPhone.yes && size < 60.dp) stillPicture(url) else url,
+                model = facePicture(url, name, still = LocalStillPictures.current || com.porch.app.data.SlowPhone.yes && size < 60.dp),
                 onSuccess = { if (!shown) { shown = true; if (picturesShown.size > 2000) picturesShown.clear(); picturesShown += url } },
                 onError = { shown = false },
                 contentDescription = null,
