@@ -5,6 +5,7 @@ import { ProfileMenu } from './Profiles.jsx';
 import { isAndroid } from '../lib/getApp.js';
 import { Icon } from './Icons.jsx';
 import { Avatar } from './Bits.jsx';
+import { goHome } from './Feed.jsx';
 
 export default function Header({ page }) {
   const { rel, unread, staff, chatUnread, me } = useApp();
@@ -14,7 +15,7 @@ export default function Header({ page }) {
     page === name || (name === 'chats' && page === 'c') || (name === 'apps' && ['coins', 'shop'].includes(page)) || (name === 'people' && ['groups', 'g', 'pages'].includes(page)) ||
     (name === 'me' && page === 'u' && me && window.location.hash.startsWith(`#/u/${encodeURIComponent(me.username)}`));
   const tab = (name, href, icon, label, extra = null, desktopOnly = false, phoneOnly = false) => (
-    <a className={`tab ${isOn(name) ? 'active' : ''} ${desktopOnly ? 'desk-only' : ''} ${phoneOnly ? 'phone-only' : ''}`} href={href} aria-label={label} title={label}>
+    <a className={`tab ${isOn(name) ? 'active' : ''} ${desktopOnly ? 'desk-only' : ''} ${phoneOnly ? 'phone-only' : ''}`} href={href} aria-label={label} title={label} onClick={name === 'feed' ? goHome : undefined}>
       <span className="tab-icon">
         <Icon name={isOn(name) && icon === 'home' ? 'homeFilled' : icon} strokeWidth={isOn(name) ? 2.3 : 1.8} />
       </span>
@@ -25,13 +26,13 @@ export default function Header({ page }) {
   return (
     <header className={`topbar ${page === 'c' ? 'in-chat' : ''}`}>
       <div className="topbar-inner">
-        <a className="brand" href="#/" aria-label={APP.name}>
+        <a className="brand" href="#/" aria-label={APP.name} onClick={goHome}>
           <img src="/icon.svg" alt="" width="28" height="28" />
           <span>{APP.name}</span>
           <span className="wordmark" aria-hidden="true">{APP.name.toLowerCase()}<i>.</i></span>
         </a>
         <nav className="tabs">
-          {tab('feed', '#/', 'home', t('feed'))}
+          {tab('feed', '#/', 'home', t('home_tab'))}
           {tab('search', '#/search', 'search', t('searchTab'))}
           {tab('people', '#/people', 'people', t('people'), count(rel.incoming.length))}
           {tab('chats', '#/chats', 'chat', t('chats'), count(chatUnread))}

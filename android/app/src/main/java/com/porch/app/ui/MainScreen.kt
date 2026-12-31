@@ -398,7 +398,8 @@ fun MainScreen() {
                 HomeRoute -> {
                     val open by nav.currentBackStackEntryAsState()
                     val here = pager.currentPage == 0 && open?.destination?.hasRoute(HomeRoute::class) == true
-                    FeedScreen(profile, post, onCompose = { write(ComposeRoute()) }, onFindPeople = { nav.navigate(SearchRoute) }, here = here, topBarActions = {
+                    com.porch.app.ui.home.HomeTab(profile, post, onCompose = { write(ComposeRoute()) }, onFindPeople = { nav.navigate(SearchRoute) }, here = here,
+                        onChat = chat, onChats = { goTab(ChatsRoute) }, onApp = { nav.navigate(MiniAppRoute(it.name.lowercase())) { launchSingleTop = true } }, topBarActions = {
                         IconButton(onClick = { nav.navigate(SearchRoute) }) {
                             Icon(PorchIcons.Search, "Search", Modifier.size(26.dp))
                         }

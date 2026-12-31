@@ -15,4 +15,5 @@ export function readShared() {
   waiting = sharedWords(window.location.search);
   if (/[?&]shared_/.test(window.location.search)) window.history.replaceState(null, '', `${window.location.pathname}#/`);
 }
+export const sharedWaits = () => Boolean(waiting);
 export const takeShared = () => { const w = waiting; waiting = ''; return w; };
