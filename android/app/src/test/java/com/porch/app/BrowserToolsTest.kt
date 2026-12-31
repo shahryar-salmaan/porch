@@ -38,6 +38,12 @@ class BrowserToolsTest {
         assertEquals(-1, say.first().part); assertEquals(Say(2, "End"), say.last()); assertTrue(say.all { it.text.length <= 1000 }); assertEquals(a.parts[0].text, say.filter { it.part == 0 }.joinToString(" ") { it.text })
         assertEquals("bn", voiceFor("আজ সকালে বৃষ্টি")); assertNull(voiceFor("Rain this morning")); assertNull(voiceFor("12 34"))
     }
+    /** A last tab with nothing in it looked like one that can't be closed (31 Dec 2026). */
+    @Test fun lastEmptyTabIsNotShown() {
+        val blank = Tab(false); val page = Tab(false, "https://a.com/", "A"); val home = Tab(false).apply { ahead = GoOn("A", "https://a.com/", null) }
+        assertEquals(emptyList<Tab>(), tabsToShow(listOf(blank), false)); assertEquals(listOf(page), tabsToShow(listOf(page), false)); assertEquals(listOf(home), tabsToShow(listOf(home), false))
+        assertEquals(listOf(blank, page), tabsToShow(listOf(blank, page), false)); assertEquals(emptyList<Tab>(), tabsToShow(listOf(blank, page), true))
+    }
     @Test fun names() {
         val usual = "Mozilla/5.0 (Linux; Android 16; Pixel 9; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/143.0.0.0 Mobile Safari/537.36"
         assertEquals(usual, ShowAs.Phone.name(usual)); assertFalse(ShowAs.Tablet.name(usual).contains("Mobile")); assertTrue(ShowAs.IPhone.name(usual).contains("iPhone"))

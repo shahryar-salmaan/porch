@@ -1930,13 +1930,9 @@ private fun OneChat(
                     if (recording) RecordingBar(recorder, held, controlColor, sendColors, onSend = { sendVoice() },
                         modifier = Modifier.matchParentSize().pointerInput(Unit) { detectTapGestures {} })
                     }
-                    PlusPanel(plusOpen && !recording && editing == null && timerSeconds == 0, controlColor, listOfNotNull(
-                        PlusChoice(PorchIcons.Camera, "Camera") { plusOpen = false; takePhoto() },
-                        PlusChoice(PorchIcons.Photos, "Gallery") { plusOpen = false; openGallery() },
-                        if (text.text.isBlank() && photos.isEmpty()) PlusChoice(PorchIcons.Mic, "Voice", startVoice) else null,
-                        if (isBot || members.size < 2) null else PlusChoice(PorchIcons.Poll, "Poll") { plusOpen = false; pollOpen = true },
-                        if (isBot || members.size < 2) null else PlusChoice(PorchIcons.Game, "Game") { plusOpen = false; gamesOpen = true },
-                        if (isBot || members.size < 2) null else PlusChoice(PorchIcons.Coins, "Coins") { plusOpen = false; coinsOpen = true },
+                    PlusPanel(plusOpen && !recording && editing == null && timerSeconds == 0, controlColor, plusChoices(text.text.isBlank() && photos.isEmpty(), withPeople = !isBot && members.size > 1,
+                        onCamera = { plusOpen = false; takePhoto() }, onGallery = { plusOpen = false; openGallery() }, onVoice = { startVoice() },
+                        onPoll = { plusOpen = false; pollOpen = true }, onGame = { plusOpen = false; gamesOpen = true }, onCoins = { plusOpen = false; coinsOpen = true },
                     ), onClose = { plusOpen = false }, onPaste = { plusOpen = false; pastePhotos() }, turn = plusTurn)
                     GalleryPanel(galleryOpen && !recording && editing == null && timerSeconds == 0, photos, { if (it in photos) photos = photos - it else addPhotos(listOf(it)) }, { pickMedia.take(listOf(it)) }, pickMedia.phone, { galleryOpen = false })
                     StickerPanel(me.id, stickersOpen && !recording, onClose = { stickersOpen = false }, onSend = { sendSticker(it) },

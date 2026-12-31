@@ -26,13 +26,12 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35], qualifiers = "w360dp-h700dp-xxhdpi")
 class PlusPanelShots {
-    private val all = listOf(PlusChoice(PorchIcons.Camera, "Camera") {}, PlusChoice(PorchIcons.Photos, "Gallery") {}, PlusChoice(PorchIcons.Mic, "Voice") {},
-        PlusChoice(PorchIcons.Game, "Game") {}, PlusChoice(PorchIcons.Coins, "Coins") {})
+    private fun choices(talk: Boolean = true, people: Boolean = true) = com.porch.app.ui.chats.plusChoices(talk, people, {}, {}, {}, {}, {}, {})
 
     @Test fun plusPanel() = listOf(false, true).forEach { dark -> shot("plus-panel", dark) {
         val tile = MaterialTheme.colorScheme.surfaceContainerHighest
         Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background)) {
-            listOf(all to false, all to true, all.filter { it.label != "Voice" } to false).forEach { (choices, paste) ->
+            listOf(choices(people = false) to false, choices(false, false) to true).forEach { (choices, paste) ->
                 ChatMessageBar(TextFieldValue(""), {}, tile, ComposerActions({}, {}, {}, {}, {}, {}), Modifier.padding(8.dp), plusOpen = true)
                 PlusBody(tile, choices, paste) {}
             }
@@ -67,9 +66,8 @@ class PlusPanelShots {
     @Test fun groupPanel() = shot("plus-group", true) {
         Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background)) {
             val tile = MaterialTheme.colorScheme.surfaceContainerHighest
-            val group = all.take(2) + all[2] + PlusChoice(PorchIcons.Poll, "Poll") {} + all.drop(3)
             // as tall as the keyboard: the choices spread over it
-            listOf(false, true).forEach { paste ->
+            listOf(choices() to false, choices(false) to true).forEach { (group, paste) ->
                 androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth().heightIn(min = 300.dp), propagateMinConstraints = true) { PlusBody(tile, group, paste) {} }
                 androidx.compose.material3.HorizontalDivider()
             }
@@ -85,5 +83,11 @@ class PlusPanelShots {
             """{"id":1,"chat_id":"c","body":"📊 Dinner?","created_at":"2026-12-23T10:00:00Z","poll":{"options":["a","b"],"multi":false,"ended":false,"votes":{"p1":[1]}}}""")
         org.junit.Assert.assertEquals(listOf("p1"), m.poll!!.votersOf(1))
         org.junit.Assert.assertFalse(m.canBeForwarded())
+    }
+
+    /** Writing a word never moves the choices to another place. */
+    @Test fun writingMovesNothing() {
+        org.junit.Assert.assertEquals(choices().map { it.label }, choices(talk = false).map { it.label })
+        org.junit.Assert.assertEquals(listOf("Voice"), choices(talk = false).filter { !it.enabled }.map { it.label })
     }
 }

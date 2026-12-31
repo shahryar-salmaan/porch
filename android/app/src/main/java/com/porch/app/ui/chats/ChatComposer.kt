@@ -46,6 +46,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
@@ -194,7 +197,7 @@ internal class PlusTurn {
 }
 
 /** One thing you can add to a chat, in the panel the + opens. */
-internal class PlusChoice(val icon: ImageVector, val label: String, val onClick: () -> Unit)
+internal class PlusChoice(val icon: ImageVector, val label: String, val ink: Color = Color.Unspecified, val enabled: Boolean = true, val onClick: () -> Unit)
 
 /**
  * What the + opens, under the message box where the keyboard was, so no message is covered.
@@ -240,33 +243,44 @@ internal fun PlusPanel(open: Boolean, tile: Color, choices: List<PlusChoice>, on
 }
 
 @Composable
-internal fun PlusBody(tile: Color, choices: List<PlusChoice>, canPaste: Boolean, onPaste: () -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = Space.sm).padding(top = Space.sm, bottom = Space.md), verticalArrangement = Arrangement.SpaceEvenly) {
+internal fun PlusBody(tile: Color, choices: List<PlusChoice>, canPaste: Boolean, onPaste: () -> Unit) = androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
+    // three beside each other, always at the same place; two when that leaves none alone
+    val beside = if (choices.size == 4 || choices.size == 2) 2 else choices.size.coerceIn(1, 3)
+    val lines = choices.chunked(beside)
+    val gap = 10.dp
+    // the cards share the keyboard's place, so nothing floats in empty space
+    val room = minHeight - Space.sm - Space.md - gap * (lines.size - 1) - (if (canPaste) 58.dp else 0.dp)
+    val tall = (room / lines.size.coerceAtLeast(1)).coerceIn(96.dp, 150.dp)
+    Column(Modifier.fillMaxWidth().padding(horizontal = Space.md).padding(top = Space.sm, bottom = Space.md), verticalArrangement = Arrangement.spacedBy(gap)) {
         if (canPaste) Row(
-            Modifier.fillMaxWidth().padding(horizontal = Space.xs).padding(bottom = Space.md).clip(CircleShape).background(tile)
-                .clickable(onClick = onPaste).heightIn(min = 48.dp),
+            Modifier.fillMaxWidth().clip(CircleShape).background(tile).clickable(onClick = onPaste).height(48.dp),
             horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(PorchIcons.Paste, null, Modifier.size(20.dp))
             Spacer(Modifier.width(Space.sm))
             Text("Paste copied photo", style = MaterialTheme.typography.labelLarge)
         }
-        // one row, or two (three or four beside each other), never one choice alone
-        val beside = when { choices.size > 6 -> 4; choices.size > 5 -> 3; else -> choices.size.coerceAtLeast(1) }
-        choices.chunked(beside).forEach { line -> Row(Modifier.fillMaxWidth()) {
-            line.forEach { c ->
-                Column(
-                    Modifier.weight(1f).clip(RoundedCornerShape(18.dp)).clickable(role = Role.Button, onClick = c.onClick).padding(vertical = 6.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Box(Modifier.size(54.dp).background(tile, CircleShape), contentAlignment = Alignment.Center) { Icon(c.icon, null, Modifier.size(25.dp)) }
-                    Text(c.label, style = MaterialTheme.typography.labelMedium, maxLines = 1, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
-                }
-            }
+        lines.forEach { line -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
+            line.forEach { c -> PlusCard(c, tile, Modifier.weight(1f).height(tall)) }
             repeat(beside - line.size) { Spacer(Modifier.weight(1f)) }
         } }
     }
 }
+
+@Composable
+private fun PlusCard(c: PlusChoice, tile: Color, modifier: Modifier) {
+    val ink = c.ink.takeOrElse { MaterialTheme.colorScheme.onSurface }
+    Column(modifier.graphicsLayer { alpha = if (c.enabled) 1f else 0.4f }.clip(RoundedCornerShape(24.dp)).background(tile).clickable(enabled = c.enabled, role = Role.Button, onClick = c.onClick),
+        verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.size(48.dp).background(ink, CircleShape), contentAlignment = Alignment.Center) { Icon(c.icon, null, Modifier.size(24.dp), tint = if (c.ink == Color.Unspecified) MaterialTheme.colorScheme.surface else Color.White) }
+        Text(c.label, style = MaterialTheme.typography.labelLarge, maxLines = 1, modifier = Modifier.padding(top = 8.dp))
+    }
+}
+
+/** What can be added to a chat, each in its own colour. Voice goes pale instead of away while something is written, so nothing moves under a finger. */
+internal fun plusChoices(canTalk: Boolean, withPeople: Boolean, onCamera: () -> Unit, onGallery: () -> Unit, onVoice: () -> Unit, onPoll: () -> Unit, onGame: () -> Unit, onCoins: () -> Unit) = listOf(
+    PlusChoice(PorchIcons.Camera, "Camera", Color(0xFFE0533D), onClick = onCamera), PlusChoice(PorchIcons.Photos, "Gallery", Color(0xFF7B4DFF), onClick = onGallery), PlusChoice(PorchIcons.Mic, "Voice", Color(0xFF2F7DE1), canTalk, onVoice),
+) + if (!withPeople) emptyList() else listOf(PlusChoice(PorchIcons.Poll, "Poll", Color(0xFF16877C), onClick = onPoll), PlusChoice(PorchIcons.Game, "Game", Color(0xFFD23C86), onClick = onGame), PlusChoice(PorchIcons.Coins, "Coins", Color(0xFFC27803), onClick = onCoins))
 
 /** How tall this phone's keyboard was last time, so the sticker panel can take exactly its place. */
 internal var keyboardPx by androidx.compose.runtime.mutableIntStateOf(0)

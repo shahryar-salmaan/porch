@@ -165,13 +165,13 @@ go streaks apps/streaks "Streaks"
 go coins apps/coins "Coins"
 go trip apps/trip "Trip"
 # a page is really made here (Android's web part), also when the test phone has no internet; then its menu and a second tab
-go browser apps/browser "Search or type an address"; tap Wikipedia; sleep 6; look browser-page "Browser menu"; tap_at 929 72; look browser-menu "New private tab"
+go browser apps/browser "Search or type an address"; tap Wikipedia; sleep 6; look browser-page "Browser menu"; tap_at 929 96; look browser-menu "New private tab"
 sh_ input swipe 540 1700 540 700 300; sleep 1; look browser-menu-end "Browser settings"; tap "Browser settings"; look browser-settings "The same on all your phones"
 tap "The same on all your phones"; look browser-phones "Sign in once, on every phone"
 # the tools: the list, a page's source and log, saving it and reading what was saved
 sh_ input keyevent 4; sleep 1
-tool() { tap_at 929 72; sleep 1; sh_ input swipe 540 1700 540 700 300; sleep 1; look browser-dots "All tools"; tap "All tools"; look browser-tools "Scan QR code"; [ -z "${3:-}" ] || { sh_ input swipe 540 1900 540 700 300; sleep 1; words > /dev/null; }; tap "$1"; look "browser-$2" "$4"; }
-tool "Save page" save "" "Page saved"; tap Show; look browser-saved "Saved pages"; tap_at 400 153; sleep 3; look browser-saved-page "Open the page itself"
+tool() { tap_at 929 96; sleep 1; sh_ input swipe 540 1700 540 700 300; sleep 1; look browser-dots "All tools"; tap "All tools"; look browser-tools "Scan QR code"; [ -z "${3:-}" ] || { sh_ input swipe 540 1900 540 700 300; sleep 1; words > /dev/null; }; tap "$1"; look "browser-$2" "$4"; }
+tool "Save page" save "" "Page saved"; tap Show; look browser-saved "Saved pages"; tap_at 400 160; sleep 3; look browser-saved-page "Open the page itself"
 sh_ input keyevent 4; sleep 1; sh_ input keyevent 4; sleep 1
 tool "Page source" source end "Search in the source"; sh_ input keyevent 4; sleep 1
 tool "Network log" log end "things asked for"; sh_ input keyevent 4; sleep 1
@@ -179,7 +179,7 @@ tool "Hide an ad" hide end "Tap what you want to hide"; tap_at 500 400; look bro
 # Back goes from the web page to the start page, never straight out of the Browser
 sh_ input keyevent 4; look browser-back "Continue"
 # "Continue" opens the page again, the house goes back to the start page
-tap Continue; sleep 4; look browser-again "Browser menu"; tap_at 71 72; look browser-home "Search or type an address"
+tap Continue; sleep 4; look browser-again "Browser menu"; tap_at 71 96; look browser-home "Search or type an address"
 echo "== another account, there and back"
 sh_ am force-stop $PKG; sh_ am start -n $PKG/.MainActivity > /dev/null
 # sliding between the main tabs, at the top, where there are no photos that slide themselves

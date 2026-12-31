@@ -163,10 +163,13 @@ private fun download(c: Context, d: Ask.Download) = runCatching {
 }.onFailure { AppState.toast("The download couldn't start. Please try again.") }
 
 /** All tabs as small pages; private ones apart. */
+/** There is always one tab, but a last one with nothing in it isn't shown: it looked like a tab that can't be closed. */
+internal fun tabsToShow(all: List<Tab>, private: Boolean): List<Tab> = if (all.size == 1 && all[0].blank) emptyList() else all.filter { it.private == private }
+
 @Composable
 internal fun TabsPage(b: BrowserTabs, onClose: () -> Unit, onNew: (Boolean) -> Unit) {
     var private by remember { mutableStateOf(b.now.private) }
-    TabsBody(b.tabs.filter { it.private == private }, b.now, private, b.closed, BrowserTabs.keepsApart, onSide = { private = it }, onClose, onNew, onOpen = { b.choose(it); onClose() }, onShut = { b.close(it) }, onUndo = { b.undoClose(); onClose() }, onShutAll = { b.closeAll(private) }, others = b.vault.kept.sync?.others.orEmpty().filter { it.tabs.isNotEmpty() && System.currentTimeMillis() - it.at < 30 * 86_400_000L }, onOther = { b.add(false, it); onClose() })
+    TabsBody(tabsToShow(b.tabs, private), b.now, private, b.closed, BrowserTabs.keepsApart, onSide = { private = it }, onClose, onNew, onOpen = { b.choose(it); onClose() }, onShut = { b.close(it) }, onUndo = { b.undoClose(); onClose() }, onShutAll = { b.closeAll(private) }, others = b.vault.kept.sync?.others.orEmpty().filter { it.tabs.isNotEmpty() && System.currentTimeMillis() - it.at < 30 * 86_400_000L }, onOther = { b.add(false, it); onClose() })
 }
 
 @Composable

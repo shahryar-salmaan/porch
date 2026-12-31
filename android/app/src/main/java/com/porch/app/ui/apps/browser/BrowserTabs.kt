@@ -67,6 +67,8 @@ internal class Tab(val private: Boolean, start: String? = null, startTitle: Stri
     var upgraded = ""; var upgrades = 0
     var dialogs = 0
     val empty get() = url.isEmpty() && coming == null && trouble == null
+    /** Nothing in it at all: no page, and none to go on with. */
+    val blank get() = empty && ahead == null && web == null && kept == null
     private companion object { var next = 1L }
 }
 
