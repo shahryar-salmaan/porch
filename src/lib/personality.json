@@ -1,0 +1,391 @@
+{
+ "questions": [
+  {
+   "to": "E",
+   "text": "I like being where many people are."
+  },
+  {
+   "to": "S",
+   "text": "I trust what I have seen more than what might be."
+  },
+  {
+   "to": "T",
+   "text": "When a friend has a problem, I first look for a solution."
+  },
+  {
+   "to": "J",
+   "text": "I make a plan and keep to it."
+  },
+  {
+   "to": "I",
+   "text": "After a busy day with people, I need time alone."
+  },
+  {
+   "to": "N",
+   "text": "I often drift off into ideas about the future."
+  },
+  {
+   "to": "F",
+   "text": "When a friend has a problem, I first want them to feel understood."
+  },
+  {
+   "to": "P",
+   "text": "I do my best work just before the deadline."
+  },
+  {
+   "to": "E",
+   "text": "I start talking to someone new without waiting for them."
+  },
+  {
+   "to": "S",
+   "text": "I like clear steps better than a rough idea."
+  },
+  {
+   "to": "T",
+   "text": "I would rather hear the hard truth than kind words."
+  },
+  {
+   "to": "J",
+   "text": "An untidy room bothers me."
+  },
+  {
+   "to": "I",
+   "text": "I think something through before I say it out loud."
+  },
+  {
+   "to": "N",
+   "text": "I look for the hidden meaning in films, songs or what people say."
+  },
+  {
+   "to": "F",
+   "text": "I notice at once when someone in the room is upset."
+  },
+  {
+   "to": "P",
+   "text": "I like to keep my choices open for as long as I can."
+  },
+  {
+   "to": "E",
+   "text": "I tell people quickly what is on my mind."
+  },
+  {
+   "to": "S",
+   "text": "I notice small details other people miss."
+  },
+  {
+   "to": "T",
+   "text": "A fair rule should be the same for everyone, whoever they are."
+  },
+  {
+   "to": "J",
+   "text": "I finish one thing before I start the next."
+  },
+  {
+   "to": "I",
+   "text": "I would rather sit with one close friend than go to a big party."
+  },
+  {
+   "to": "N",
+   "text": "I get excited by ideas even when they have no use yet."
+  },
+  {
+   "to": "F",
+   "text": "I choose with my heart, even when the facts say something else."
+  },
+  {
+   "to": "P",
+   "text": "A sudden change of plans is fun."
+  },
+  {
+   "to": "E",
+   "text": "A quiet weekend with no plans makes me restless."
+  },
+  {
+   "to": "S",
+   "text": "I prefer a way that has worked before."
+  },
+  {
+   "to": "T",
+   "text": "I enjoy a good argument about ideas."
+  },
+  {
+   "to": "J",
+   "text": "I arrive early."
+  },
+  {
+   "to": "I",
+   "text": "In a group I mostly listen."
+  },
+  {
+   "to": "N",
+   "text": "I keep asking myself \"what if?\""
+  },
+  {
+   "to": "F",
+   "text": "Keeping the peace matters more to me than being right."
+  },
+  {
+   "to": "P",
+   "text": "I would rather see how the day goes than decide in the morning."
+  }
+ ],
+ "answers": [
+  "Not at all",
+  "Not really",
+  "In between",
+  "Mostly",
+  "Exactly"
+ ],
+ "sides": [
+  [
+   "E",
+   "Outgoing",
+   "I",
+   "Quiet"
+  ],
+  [
+   "S",
+   "Down to earth",
+   "N",
+   "Full of ideas"
+  ],
+  [
+   "T",
+   "Head",
+   "F",
+   "Heart"
+  ],
+  [
+   "J",
+   "Planned",
+   "P",
+   "Go with the flow"
+  ]
+ ],
+ "types": {
+  "INTJ": {
+   "name": "The Planner",
+   "emoji": "🗺️",
+   "color": "#5B5BD6",
+   "line": "You see where things should go, long before others do.",
+   "about": "You like to understand how something works and then make it better. You think ahead, trust your own judgement, and don't need much company to keep going.",
+   "good": [
+    "Seeing the long road",
+    "Thinking for yourself",
+    "Finishing what you plan"
+   ],
+   "careful": "You can forget to tell people what is already clear in your own head.",
+   "friend": "You have few close friends, and you mean it when you call someone one."
+  },
+  "INTP": {
+   "name": "The Puzzler",
+   "emoji": "🧩",
+   "color": "#5B5BD6",
+   "line": "You can't leave a good question alone.",
+   "about": "You take ideas apart to see what is inside. You would rather find the true answer than the quick one, and you are happiest when something makes you think.",
+   "good": [
+    "Curiosity",
+    "Clear thinking",
+    "Seeing what doesn't fit"
+   ],
+   "careful": "You can keep thinking for so long that the doing never starts.",
+   "friend": "You show you care by helping someone work something out."
+  },
+  "ENTJ": {
+   "name": "The Captain",
+   "emoji": "⚓",
+   "color": "#5B5BD6",
+   "line": "When nobody is steering, you take the wheel.",
+   "about": "You see what has to be done and get people moving. You like big goals, straight talk and decisions that are made today and not next week.",
+   "good": [
+    "Taking the lead",
+    "Deciding",
+    "Staying calm in a storm"
+   ],
+   "careful": "You can go so fast that others have no time to come along.",
+   "friend": "You push the people you love to become who they could be."
+  },
+  "ENTP": {
+   "name": "The Spark",
+   "emoji": "💡",
+   "color": "#5B5BD6",
+   "line": "You have three new ideas before breakfast.",
+   "about": "You love turning things around to see the other side. You talk your way into new ideas, enjoy a friendly argument, and get bored by \"that's how we always do it\".",
+   "good": [
+    "Quick ideas",
+    "Seeing every side",
+    "Making others think"
+   ],
+   "careful": "You can start ten things and finish two.",
+   "friend": "With you, a cup of tea turns into a conversation until midnight."
+  },
+  "INFJ": {
+   "name": "The Lantern",
+   "emoji": "🏮",
+   "color": "#17804A",
+   "line": "You see what people feel before they say it.",
+   "about": "You are quiet, but you care deeply about what is right. You understand people well and want what you do to mean something.",
+   "good": [
+    "Understanding people",
+    "Holding on to what matters",
+    "Seeing the deeper reason"
+   ],
+   "careful": "You can carry everyone's worries and forget your own.",
+   "friend": "People tell you things they have told nobody else."
+  },
+  "INFP": {
+   "name": "The Dreamer",
+   "emoji": "🌙",
+   "color": "#17804A",
+   "line": "There is a whole world inside you.",
+   "about": "You follow your own values and see beauty where others walk past. You are gentle, full of imagination, and strong when something you believe in is at stake.",
+   "good": [
+    "Imagination",
+    "Kindness",
+    "Being true to yourself"
+   ],
+   "careful": "You can be so hard on yourself that you hide your best work.",
+   "friend": "You remember the small thing somebody said a year ago."
+  },
+  "ENFJ": {
+   "name": "The Guide",
+   "emoji": "🧭",
+   "color": "#17804A",
+   "line": "You bring out the best in people.",
+   "about": "You notice who is left out and pull them in. You speak from the heart, and people follow you because they feel that you mean them well.",
+   "good": [
+    "Encouraging others",
+    "Bringing people together",
+    "Speaking from the heart"
+   ],
+   "careful": "You can say yes to everyone until nothing is left for you.",
+   "friend": "You are the one who keeps the group together."
+  },
+  "ENFP": {
+   "name": "The Kite",
+   "emoji": "🪁",
+   "color": "#17804A",
+   "line": "Give you a little wind and off you go.",
+   "about": "You find people, places and ideas exciting, and it is catching. You see what could be, and you want life to be more than a list of things to do.",
+   "good": [
+    "Enthusiasm",
+    "Making friends anywhere",
+    "Finding a new way"
+   ],
+   "careful": "You can lose interest when the exciting part is over.",
+   "friend": "You make an ordinary evening one to remember."
+  },
+  "ISTJ": {
+   "name": "The Keeper",
+   "emoji": "🗝️",
+   "color": "#2468C8",
+   "line": "If you said it, it will be done.",
+   "about": "You are calm, honest and thorough. You like to know the facts, do things properly and keep your promises, also when nobody is looking.",
+   "good": [
+    "Keeping promises",
+    "Care with details",
+    "Staying steady"
+   ],
+   "careful": "You can hold on to the old way when a new one would be easier.",
+   "friend": "You may not say much, but you are always there."
+  },
+  "ISFJ": {
+   "name": "The Shelter",
+   "emoji": "☂️",
+   "color": "#2468C8",
+   "line": "People feel safe around you.",
+   "about": "You look after others in quiet ways: you remember, you help, you stay. You work hard and hardly ever ask for thanks.",
+   "good": [
+    "Loyalty",
+    "Remembering what people need",
+    "Patience"
+   ],
+   "careful": "You can stay silent when something hurts you.",
+   "friend": "You bring soup before anyone has said they are ill."
+  },
+  "ESTJ": {
+   "name": "The Organizer",
+   "emoji": "📋",
+   "color": "#2468C8",
+   "line": "You turn a mess into a plan.",
+   "about": "You like order, clear rules and things that work. You say what you think, take your duties seriously, and get a group from talking to doing.",
+   "good": [
+    "Getting things done",
+    "Being clear",
+    "Being someone to count on"
+   ],
+   "careful": "You can forget that others may do it well in another way.",
+   "friend": "You are the friend who has booked the tickets already."
+  },
+  "ESFJ": {
+   "name": "The Host",
+   "emoji": "🫖",
+   "color": "#2468C8",
+   "line": "Nobody leaves your door hungry.",
+   "about": "You care about people and show it. You love bringing everyone together, remember birthdays, and feel best when the people around you are well.",
+   "good": [
+    "Warmth",
+    "Bringing people together",
+    "Lending a hand"
+   ],
+   "careful": "You can worry too much about what others think of you.",
+   "friend": "Your home, or your chat, is where everyone meets."
+  },
+  "ISTP": {
+   "name": "The Fixer",
+   "emoji": "🔧",
+   "color": "#B85900",
+   "line": "You learn it by taking it apart.",
+   "about": "You are calm, practical and good with your hands or your tools. You say little, watch closely, and do the right thing when something breaks.",
+   "good": [
+    "Staying cool",
+    "Solving real problems",
+    "Learning by doing"
+   ],
+   "careful": "You can disappear for days without telling anybody.",
+   "friend": "You show you care by fixing it, not by talking about it."
+  },
+  "ISFP": {
+   "name": "The Painter",
+   "emoji": "🎨",
+   "color": "#B85900",
+   "line": "You live life in your own colours.",
+   "about": "You are gentle and free, with an eye for what is beautiful. You live in the moment and show who you are by what you make and do.",
+   "good": [
+    "An eye for beauty",
+    "Living in the moment",
+    "Letting people be"
+   ],
+   "careful": "You can avoid a difficult talk until it is too late.",
+   "friend": "With you, others can just be themselves."
+  },
+  "ESTP": {
+   "name": "The Rider",
+   "emoji": "🏍️",
+   "color": "#B85900",
+   "line": "Why wait? Let's go.",
+   "about": "You see a chance and take it. You are quick, bold and funny, and you would rather try a thing than read about it.",
+   "good": [
+    "Courage",
+    "Quick thinking",
+    "Dealing with people"
+   ],
+   "careful": "You can jump first and look where you land later.",
+   "friend": "You are the reason your friends have stories to tell."
+  },
+  "ESFP": {
+   "name": "The Sunshine",
+   "emoji": "☀️",
+   "color": "#B85900",
+   "line": "It gets lighter when you walk in.",
+   "about": "You enjoy life and take others with you. You are warm and generous, you notice how people feel, and you know how to make them laugh.",
+   "good": [
+    "Joy",
+    "Generosity",
+    "Making anyone feel welcome"
+   ],
+   "careful": "You can put off the boring but important things.",
+   "friend": "You are first on the dance floor, and you pull everyone along."
+  }
+ }
+}

@@ -470,7 +470,7 @@ fun ProfileScreen(
                                 if (isMe && p.id == me.id && p.verified == null) {
                                     ProfileButton("Get verified", { onOpenSettings("verification") }, Modifier.fillMaxWidth().padding(bottom = Space.md), icon = PorchIcons.Verified)
                                 }
-                                if (canSee && !blocked && !p.isPage) AboutCard(p.id, onOpenProfile, onEdit = onEditAbout.takeIf { p.id == me.id })
+                                if (canSee && !blocked && !p.isPage) AboutCard(p.id, onOpenProfile, onEdit = onEditAbout.takeIf { p.id == me.id }, name = p.displayName, mine = p.id == me.id && !p.isBot && !com.porch.app.data.ViewAs.on)
                                 if (canSee && !blocked) com.porch.app.ui.home.HighlightsRow(
                                     com.porch.app.data.MiniProfile(p.id, p.username, p.displayName, p.avatarUrl, p.verified, p.isBot),
                                     isMe = p.id == me.id, onOpenProfile = onOpenProfile)
@@ -683,7 +683,7 @@ fun MeScreen(
                     }
                     if (p.verified == null) ProfileButton("Get verified", { onOpenSettings("verification") }, Modifier.fillMaxWidth().padding(bottom = Space.md), icon = PorchIcons.Verified)
                     // your About details, as others see them (fill them in from Edit profile)
-                    if (!p.isPage) AboutCard(p.id, onOpenProfile, onEdit = onEditAbout)
+                    if (!p.isPage) AboutCard(p.id, onOpenProfile, onEdit = onEditAbout, name = p.displayName, mine = !p.isBot && !com.porch.app.data.ViewAs.on)
                     com.porch.app.ui.home.HighlightsRow(
                         com.porch.app.data.MiniProfile(p.id, p.username, p.displayName, p.avatarUrl, p.verified, p.isBot),
                         isMe = true, onOpenProfile = onOpenProfile)

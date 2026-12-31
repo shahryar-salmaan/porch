@@ -6,6 +6,8 @@ import { useT } from '../lib/i18n.jsx';
 import { LivedPlaces, PlaceField } from './PlacePicker.jsx';
 import { ask, showError } from '../lib/feedback.jsx';
 import { GenderSelect } from './ReportProblem.jsx';
+import { PersonalityCard, PersonalityInvite } from './Personality.jsx';
+import { readResult } from '../lib/personality.js';
 import { cleanLink, linkLabels, linkName, SITE_SIGNS } from '../lib/socialLinks.js';
 
 export { cleanLink, linkName };
@@ -30,11 +32,14 @@ const joinAnd = (t, list) => (list.length < 2 ? list.join('') : `${list.slice(0,
 
 // The "About" box on a profile. The database leaves out every item you may not see (084).
 // given: what "View as" got from the database, instead of asking
-export function About({ profileId, given }) {
+// mine: your own profile, where an empty place offers the personality test
+export function About({ profileId, given, mine = false, name }) {
   const { version } = useApp();
   const t = useT();
   const [d, setD] = useState(undefined);
   const [partner, setPartner] = useState(null);
+  const [again, setAgain] = useState(0);
+  const changed = () => setAgain((n) => n + 1);
 
   useEffect(() => {
     (async () => {
@@ -48,9 +53,11 @@ export function About({ profileId, given }) {
         setPartner(p || null);
       } else setPartner(null);
     })();
-  }, [profileId, version, given]);
+  }, [profileId, version, given, again]);
 
-  if (!d) return null;
+  if (d === undefined) return null;
+  if (!d) return mine ? <section className="card about"><h3>{t('about')}</h3><PersonalityInvite onChanged={changed} /></section> : null;
+  const type = readResult(d.personality);
   const rows = [];
   const who = [['female', 'male'].includes(d.gender) && t(`gender_${d.gender}`), d.pronouns].filter(Boolean).join(' · ');
   if (who) rows.push(['person', who]);
@@ -80,11 +87,13 @@ export function About({ profileId, given }) {
   if (d.website) rows.push(['link', <a className="link" href={d.website} target="_blank" rel="noreferrer noopener nofollow">{shortLink(d.website)}</a>]);
   if (d.places?.length) rows.push(['map', t('placesLived', { list: joinAnd(t, d.places) })]);
   const links = linkLabels(d.links || []);
-  if (rows.length === 0 && !links.length && !d.hobbies?.length) return null;
+  if (rows.length === 0 && !links.length && !d.hobbies?.length && !type && !mine) return null;
 
   return (
     <section className="card about">
       <h3>{t('about')}</h3>
+      {type && <PersonalityCard type={type} result={d.personality} audience={d.personality_for} mine={mine} name={name} still={given !== undefined} onChanged={changed} />}
+      {!type && mine && <PersonalityInvite onChanged={changed} />}
       {rows.map(([icon, text], i) => (
         <p key={i} className="about-row"><Icon name={icon} size={20} className="muted" /><span>{text}</span></p>
       ))}

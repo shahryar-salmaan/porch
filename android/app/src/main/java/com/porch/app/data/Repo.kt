@@ -2133,6 +2133,11 @@ object Repo {
         else db.from("profile_details").insert(JsonObject(row + ("profile_id" to JsonPrimitive(d.profileId))))
     }
 
+    /** The personality test's result; empty takes it away (177). */
+    suspend fun savePersonality(result: String, audience: String) {
+        db.rpc("save_personality", buildJsonObject { put("p_result", result); put("p_for", audience) })
+    }
+
     suspend fun myRelationshipRequest(me: String): RelationshipRequest? =
         db.from("relationship_requests").select(Columns.raw("id, to_profile, to:profiles!relationship_requests_to_profile_fkey(display_name)")) {
             filter { eq("from_profile", me) }

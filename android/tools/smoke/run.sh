@@ -135,6 +135,7 @@ sh_ input keyevent 4
 go profile u/nadia "@nadia"
 go my-profile u/salma "@salma"
 tap "Edit your About"; look edit-about "Pronouns"; sh_ input keyevent 4; look my-profile-again "@salma"
+tap "Take the personality test"; look personality "What are you like"; tap Start; look personality-ask "1 of 32"; tap Mostly; look personality-next "2 of 32"; tap Close; look personality-stop "Stop the test"; tap Stop; look my-profile-after "@salma"
 tap More; look menu "View as"; tap "View as"; look view-as "connected to you sees"
 sh_ input keyevent 4
 go notifications notifications "Porch has a new look"

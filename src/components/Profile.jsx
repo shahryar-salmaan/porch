@@ -351,7 +351,7 @@ export default function Profile({ username }) {
           <p className="muted">{t(counts.requested ? 'privateRequested' : 'privateHelp', { name: profile.display_name })}</p>
         </section>
       )}
-      {!blocked && canSee && <About profileId={profile.id} />}
+      {!blocked && canSee && <About profileId={profile.id} name={profile.display_name} mine={isMe && !profile.is_page && !profile.is_bot && !viewAs} />}
       {staffTools && !isMe && <AdminTools profile={profile} badges={badges} onChanged={load} />}
 
       {isMe && !editing && <Composer />}
