@@ -208,7 +208,7 @@ export function ReportsPage({ month, flows, entries, accounts, byId, cats, sign 
         <div className="wallet-box">{r.changes.map(([c, a, b]) => <div key={c} className="wallet-change"><span>{categoryEmoji(c, cats)} {c}</span><span className="row"><Icon name={a > b ? 'up' : 'down'} size={17} /> {t(a > b ? 'wp_more' : 'wp_less', { a: sign + money(round2(Math.abs(a - b))) })}</span></div>)}</div>
       </Part>}
       <Part title={t('wp_together')} side={t('wp_monthEnds')}><WorthLine worth={worth} signed={signed} /></Part>
-      {!viewAs && <button type="button" className="btn" onClick={table}><Icon name="download" size={18} /> {t('wp_table')}</button>}
+      {!viewAs && <button type="button" className="btn" style={{ marginTop: 12 }} onClick={table}><Icon name="download" size={18} /> {t('wp_table')}</button>}
     </>
   );
 }

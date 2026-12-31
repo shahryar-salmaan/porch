@@ -296,7 +296,7 @@ private fun PicturePage(
                         if (!busy) ToolColumn(tools, Modifier.align(Alignment.TopEnd).padding(Space.md))
                         chosen?.let { c -> Row(Modifier.align(Alignment.BottomCenter).padding(bottom = Space.lg), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
                             c.post?.let { post ->
-                                DarkPill(PorchIcons.Palette, lookOf(c).label) { nextLook(c) }
+                                DarkPill(PorchIcons.Palette, "Look: ${lookOf(c).label}") { nextLook(c) }
                                 if (post.photoUrls.size > 1 && lookOf(c) != PostLook.Words) DarkPill(PorchIcons.Photo, "${c.photo % post.photoUrls.size + 1} of ${post.photoUrls.size}") { c.photo = (c.photo + 1) % post.photoUrls.size }
                             }
                             DarkPill(PorchIcons.Trash, "Delete") { d.pieces.remove(c); chosen = null }

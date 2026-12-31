@@ -109,6 +109,10 @@ internal fun billsUntil(plans: List<WalletPlan>, until: LocalDate): List<Pair<Wa
         generateSequence(p.due()) { nextTime(it, p.repeats, p.day) }.takeWhile { it <= until }.take(60).map { p to it }.toList()
     }.sortedWith(compareBy({ it.second }, { it.first.name.lowercase() }))
 
+/** What the Calendar shows from the Wallet: every bill on its days, and debts on the day they were promised back. */
+internal fun moneyDays(plans: List<WalletPlan>, until: LocalDate): Map<LocalDate, List<WalletPlan>> =
+    (billsUntil(plans, until) + plans.filter { (it.kind == "lent" || it.kind == "borrowed") && !it.done && !it.deleted }.mapNotNull { p -> p.due()?.let { p to it } }).groupBy({ it.second }, { it.first })
+
 /** The entry for a bill due on [date]. Always the same id for the same day, so two devices never write it twice. */
 internal fun billEntry(p: WalletPlan, date: LocalDate, account: String, on: LocalDate = date, amount: Double = p.amount) = WalletEntry(
     p.id.take(28) + date.toString().replace("-", ""), p.profileId, account, p.flow, amount, category = p.category.ifBlank { if (p.flow == "expense") "Bills" else "Other" }, note = p.name, happenedOn = on.toString(), planId = p.id)

@@ -2726,6 +2726,8 @@ button.note-pic { padding: 0; border: 0; background: none; cursor: pointer; }
 .set-row + .set-row::before { content: ''; position: absolute; left: 60px; right: 0; top: 0; border-top: 1px solid var(--line); }
 .set-row:hover, .set-row:active, .bot-acts button:hover { background: color-mix(in srgb, var(--ink) 5%, transparent); }
 .set-row .grow, .bot-head .grow { flex: 1; min-width: 0; }
+button.set-row { width: 100%; border: 0; background: none; font: inherit; text-align: left; cursor: pointer; }
+button.set-row .ms-dot { margin: 0 20px; }
 .set-row strong { display: block; font-weight: 600; }
 .set-row small, .bot-head small { display: block; color: var(--muted); font-size: 13.5px; line-height: 1.35; }
 .set-row > .icon, .bot-head > .icon { color: var(--muted); flex: none; }

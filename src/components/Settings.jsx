@@ -3,9 +3,9 @@ import { files, myPhotoNames } from '../lib/files.js';
 import { deleteMyIds } from '../lib/verification.js';
 import CloseFriendsEditor from './CloseFriends.jsx';
 import { addMutedWord, cleanMutedWord, removeMutedWord, useMutedWords } from '../lib/mutedWords.js';
-import { StatusChoices } from './MyStatus.jsx';
+import { StatusChoices, StatusRow, StatusSheet } from './MyStatus.jsx';
 import { Icon } from './Icons.jsx';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { browserNotifyOn, browserNotifySupported, setBrowserNotify } from '../lib/browserNotify.js';
 import { supabase } from '../supabase.js';
 import { useApp } from '../lib/live.js';
@@ -56,6 +56,8 @@ export default function Settings({ section }) {
 function SettingsList() {
   const t = useT();
   const { me } = useApp();
+  const [status, setStatus] = useState(false);
+  const closeStatus = useCallback(() => setStatus(false), []);
   const row = ([key, icon, colour]) => (
     <a key={key} className="set-row" href={`#/settings/${key}`}>
       <span className="set-icon" style={{ background: colour }}><Icon name={icon} size={19} /></span>
@@ -72,7 +74,9 @@ function SettingsList() {
           <span className="grow"><strong>{me.display_name}</strong><small>@{me.username}</small></span>
           <Icon name="chevron" size={18} />
         </a>
+        <StatusRow className="set-row" onOpen={() => setStatus(true)} />
       </div>
+      {status && <StatusSheet onClose={closeStatus} />}
       {GROUPS.map((g) => <div key={g[0][0]} className="set-list">{g.map(row)}</div>)}
       <div className="set-list"><a className="set-row" href="#/download">
         <span className="set-icon" style={{ background: '#e2683a' }}><Icon name="phone" size={19} /></span>

@@ -148,3 +148,18 @@ test('notes: arranged by hand, labels', async () => {
   assert.deepEqual(relabel([old, fresh], 'Work', 'Home').map((x) => x.labels), [['Home']]);
   assert.deepEqual(relabel([old, fresh], 'Work', null).map((x) => x.labels), [['Home']]);
 });
+
+// the same examples in MiniLinksTest.kt
+test('apps together: a note becomes a task, the Wallet stands in the Calendar', async () => {
+  const { taskFrom } = await import('../src/lib/apps/planner.js');
+  const { moneyDays } = await import('../src/lib/apps/wallet.js');
+  const pick = (n) => { const x = taskFrom(n, 'i'); return x && [x.title, x.notes, x.steps?.map((s) => s.t) || null]; };
+  assert.deepEqual(pick({ title: 'Trip', body: ' Pack\nBuy tickets ' }), ['Trip', 'Pack\nBuy tickets', null]);
+  assert.deepEqual(pick({ title: '', body: 'Call Abbu\nabout Eid' }), ['Call Abbu', 'about Eid', null]);
+  assert.deepEqual(pick({ title: 'Shopping', body: '', checklist: [{ t: 'Rice', d: true }, { t: ' ', d: false }, { t: 'Oil', d: false }] }), ['Shopping', '', ['Rice', 'Oil']]);
+  assert.deepEqual(pick({ title: '', body: '', checklist: [{ t: 'Rice', d: false }, { t: 'Oil', d: false }] }), ['Rice', '', ['Oil']]);
+  assert.equal(pick({ title: ' ', body: ' ' }), null);
+  const p = (id, kind, next_on, x = {}) => ({ id, kind, name: id, next_on, repeats: 'none', day: null, done: false, deleted: false, ...x });
+  const days = moneyDays([p('rent', 'bill', '2026-12-31', { repeats: 'month', day: 31 }), p('tanvir', 'lent', '2026-12-31'), p('phone', 'goal', '2026-12-31'), p('old', 'borrowed', '2026-12-31', { done: true })], '2027-02-28');
+  assert.deepEqual(Object.entries(days).map(([d, l]) => `${d} ${l.map((x) => x.id)}`), ['2026-12-31 rent,tanvir', '2027-01-31 rent', '2027-02-28 rent']);
+});

@@ -316,6 +316,10 @@ internal fun PlanSheet(start: WalletPlan, accounts: List<WalletAccount>, cats: L
                 if (history.isNotEmpty()) Label("So far")
                 history.take(12).forEach { e -> Row { Text(dayLabel(LocalDate.parse(e.happenedOn)), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium); Text((if (e.kind == "income") "+" else "−") + symbol(p.currency) + money(e.amount), style = MaterialTheme.typography.bodyMedium) } }
             }
+            // a friendly line to send, in Porch or anywhere else; the person reads and changes it first
+            if (!ViewAs.on && exists && start.kind == "lent" && !start.done) TextButton({ close { com.porch.app.ui.components.ShareInto.got = com.porch.app.ui.components.Shared(askBack(start, entries), emptyList(), false) } }) {
+                Icon(PorchIcons.Message, null, Modifier.size(18.dp)); Text("  Send a reminder to ${start.name}")
+            }
             if (!ViewAs.on) Row(verticalAlignment = Alignment.CenterVertically) {
                 if (exists) {
                     TextButton({ close { MiniApps.plans.put(start.copy(deleted = true)); AppState.toast("Deleted. What you already wrote down stays.", "Undo") { MiniApps.plans.put(start) } } }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
@@ -413,6 +417,8 @@ private fun WorthLine(worth: List<Pair<YearMonth, Double>>, sign: String) {
         }
     }
 }
+
+internal fun askBack(p: com.porch.app.data.WalletPlan, entries: List<WalletEntry>) = "Hi ${p.name}! A small reminder about the ${symbol(p.currency)}${money(debtLeft(p, entries))} I lent you. Whenever it suits you 😊"
 
 /** Gives the table to another app of the person's choice; nothing is sent by Porch. */
 internal fun shareCsv(c: Context, entries: List<WalletEntry>, accounts: Map<String, WalletAccount>) {

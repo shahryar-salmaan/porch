@@ -48,11 +48,11 @@ export function StatusSheet({ onClose }) {
 }
 
 /** The status in the menu under your picture. */
-export function StatusRow({ onOpen }) {
+export function StatusRow({ onOpen, className = 'menu-icon-row menu-sep' }) {
   const t = useT();
   const { me } = useApp();
   if (me.is_page || viewAs) return null;
-  return <button type="button" className="menu-icon-row menu-sep" onClick={onOpen}><i className="ms-dot" style={{ '--dot': LOOK[shown(me.status)] }} /> {t(`ms_${shown(me.status)}`)}</button>;
+  return <button type="button" className={className} onClick={onOpen}><i className="ms-dot" style={{ '--dot': LOOK[shown(me.status)] }} /> {t(`ms_${shown(me.status)}`)}</button>;
 }
 
 /** Above the chats while "Do not disturb" is on, so nobody forgets it. */

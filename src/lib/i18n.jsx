@@ -275,6 +275,7 @@ const en = {
   dl_onComputer: 'Get it on your phone',
   dl_onComputerHelp: 'Point your Android phone\'s camera at the code, or open this link on the phone:',
   dl_copyLink: 'Copy link',
+  ma_makeTask: 'Make a task', ma_taskMade: 'Added to your tasks', ma_open: 'Open', ma_billDay: 'Bill', ma_incomeDay: 'Money coming in', ma_owesYou: 'Owes you', ma_youOwe: 'You owe',
   qr_title: 'QR code', qr_alt: 'QR code for {link}', qr_color: 'Colour of the card', qr_failed: "The card couldn't be made. Please try again.",
   ownerAuthHelp: 'Verify with an authenticator app before starting an investigation. Verification lasts ten minutes.',
   ownerSetup: 'Set up an authenticator',

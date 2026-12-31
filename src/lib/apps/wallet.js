@@ -141,6 +141,12 @@ export function billsUntil(plans, until) {
 export const billEntry = (p, date, account, on = date, amount = Number(p.amount)) => ({ id: p.id.slice(0, 28) + date.replaceAll('-', ''), account_id: account, kind: p.flow, amount,
   to_account_id: null, category: p.category || (p.flow === 'expense' ? 'Bills' : 'Other'), note: p.name, happened_on: on, plan_id: p.id });
 /** The bill after it was paid for its day: the next day, or done. */
+/** What the Calendar shows from the Wallet: every bill on its days, and debts on the day they were promised back. */
+export function moneyDays(plans, until) {
+  const out = {};
+  for (const [p, d] of [...billsUntil(plans, until), ...plans.filter((p) => ['lent', 'borrowed'].includes(p.kind) && !p.done && !p.deleted && p.next_on).map((p) => [p, p.next_on])]) (out[d] ||= []).push(p);
+  return out;
+}
 export const billAfter = (p) => { const next = p.next_on && nextTime(p.next_on, p.repeats, p.day); return next ? { ...p, next_on: next } : { ...p, done: true }; };
 /** What is left of the month's budget, and how much a day that is (today counts). */
 export function budgetLeft(budget, spent, today) {
