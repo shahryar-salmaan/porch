@@ -1,6 +1,12 @@
 package com.porch.app.ui.apps
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -113,7 +119,38 @@ internal fun ShopBody(shop: Shop?, error: String?, me: Wearer, kind: String, onK
     if (shop == null) { if (error == null) com.porch.app.ui.settings.ListLoading() else Text(error, Modifier.padding(Space.lg), color = MaterialTheme.colorScheme.onSurfaceVariant); return }
     val list = shop.items.filter { if (kind == "mine") it.owned else it.kind == kind }
     val grey = MaterialTheme.colorScheme.onSurfaceVariant
-    androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 96.dp)) {
+    val enter = remember { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(Unit) { enter.animateTo(1f, androidx.compose.animation.core.tween(220)) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val tiltEnabled = remember(context) {
+        !com.porch.app.data.SlowPhone.yes && runCatching {
+            android.provider.Settings.Global.getFloat(context.contentResolver,
+                android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0f
+        }.getOrDefault(false)
+    }
+    val target = remember { mutableFloatStateOf(0f) }
+    val tilt = androidx.compose.animation.core.animateFloatAsState(target.floatValue, label = "shop tilt")
+    val motion = remember(tiltEnabled) {
+        object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
+            var last = 0L
+            override fun onPreScroll(available: androidx.compose.ui.geometry.Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): androidx.compose.ui.geometry.Offset {
+                if (!tiltEnabled) return androidx.compose.ui.geometry.Offset.Zero
+                val now = android.os.SystemClock.uptimeMillis()
+                val elapsed = (now - last).coerceAtLeast(8L)
+                last = now
+                target.floatValue = (available.y / elapsed.toFloat()).coerceIn(-3f, 3f)
+                return androidx.compose.ui.geometry.Offset.Zero
+            }
+        }
+    }
+    val state = androidx.compose.foundation.lazy.rememberLazyListState()
+    LaunchedEffect(state) {
+        snapshotFlow { state.isScrollInProgress }.collect { scrolling -> if (!scrolling) target.floatValue = 0f }
+    }
+    androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxSize().nestedScroll(motion).graphicsLayer {
+        alpha = enter.value
+        translationY = 5.dp.toPx() * (1f - enter.value)
+    }, state = state, contentPadding = PaddingValues(bottom = 96.dp)) {
         item(key = "you") { ShopPreview(me, shop.look(), Modifier.padding(horizontal = Space.lg).padding(bottom = Space.md)) }
         if (shop.welcome) item(key = "welcome") {
             Row(Modifier.padding(horizontal = Space.lg).padding(bottom = Space.md).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(MaterialTheme.colorScheme.surfaceContainer).padding(Space.lg),
@@ -149,13 +186,13 @@ internal fun ShopBody(shop: Shop?, error: String?, me: Wearer, kind: String, onK
         }
         if (list.isEmpty()) item(key = "none") { Text("Nothing here yet.", Modifier.padding(horizontal = Space.lg), color = grey) }
         // one collection after the other; the names come from the database
-        list.groupBy { it.pack }.forEach { (pack, things) ->
-        if (pack.isNotEmpty()) item(key = "pack-$kind-$pack") { Text(pack, Modifier.padding(horizontal = Space.lg).padding(top = Space.md, bottom = Space.sm), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
+        shopGroups(list, together = kind != "mine").forEach { (pack, things) ->
+        if (pack != "") item(key = "pack-$kind-${things.first().id}") { Text(pack ?: "Matching sets", Modifier.padding(horizontal = Space.lg).padding(top = Space.md, bottom = Space.sm), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
         things.chunked(3).forEach { row ->
             item(key = "row-$kind-${row.first().id}") {
                 Row(Modifier.padding(horizontal = Space.lg).padding(bottom = Space.sm).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
                     row.forEach { i ->
-                        Column(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(18.dp)).background(MaterialTheme.colorScheme.surfaceContainer).clickable { onOpen(i) }
+                        Column(Modifier.weight(1f).fillMaxHeight().graphicsLayer { rotationX = tilt.value }.clip(RoundedCornerShape(18.dp)).background(MaterialTheme.colorScheme.surfaceContainer).clickable { onOpen(i) }
                             .alpha(if (i.onSale || i.owned) 1f else 0.5f).padding(horizontal = 8.dp, vertical = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                             ShopPicture(i, me, 64.dp)
                             Text(i.name, Modifier.padding(top = Space.sm), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -323,7 +360,9 @@ internal fun ShopSheetBody(
             DialogConfirm(onBuy, Modifier.fillMaxWidth(), enabled = !busy && enough && item.onSale) { Text(if (item.price == 0L) "Give it, free" else "Give for ${coins(item.price)} coins") }
             DialogCancel(onGive, Modifier.fillMaxWidth(), enabled = !busy) { Text("Back") }
         } else {
-            if (!item.owned && item.onSale) DialogConfirm(onBuy, Modifier.fillMaxWidth(), enabled = !busy && enough) { Text(if (item.price == 0L) "Get it free" else "Buy for ${coins(item.price)} coins") }
+            if (!item.owned && item.onSale) key(item.id, item.price) {
+                ShopPurchase(item.price, busy, enough, onBuy)
+            }
             if (item.owned && item.kind != "theme") DialogConfirm({ onWear(!shop.wears(item)) }, Modifier.fillMaxWidth(), enabled = !busy) { Text(if (shop.wears(item)) "Take it off" else "Use it") }
             if (item.onSale) DialogCancel(onGive, Modifier.fillMaxWidth(), enabled = !busy && enough) { Text("Give to a friend") }
         }
@@ -340,4 +379,82 @@ internal fun ShopSheetBody(
             }
         }
     }
+}
+
+// The button retains its normal keyboard and accessibility click. The observer never consumes input
+// or sends a purchase. Only a completed click can commit, including after a scroll cancels a hold.
+@Composable
+private fun ShopPurchase(price: Long, busy: Boolean, enough: Boolean, buy: () -> Unit) {
+    var review by remember { mutableStateOf(false) }
+    var holding by remember { mutableStateOf(false) }
+    var ready by remember { mutableStateOf(false) }
+    var pull by remember { mutableFloatStateOf(0f) }
+    val offset = androidx.compose.animation.core.animateFloatAsState(pull, label = "button pull")
+    val fill = androidx.compose.animation.core.animateFloatAsState(if (holding) 1f else 0f,
+        androidx.compose.animation.core.tween(if (holding) 700 else 90, easing = androidx.compose.animation.core.LinearEasing), label = "hold")
+    val label = if (price == 0L) "Get it free" else "Buy for ${coins(price)} coins"
+    val watch = Modifier.pointerInput(price, busy, enough, review) {
+        if (busy || !enough || review || price == 0L) return@pointerInput
+        try {
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                ready = false
+                holding = true
+                pull = (down.position.x - size.width / 2f) * .035f
+                while (true) {
+                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                    val p = event.changes.firstOrNull { it.id == down.id }
+                    if (p == null || event.changes.size > 1 || p.position.x !in 0f..size.width.toFloat() ||
+                        p.position.y !in 0f..size.height.toFloat()) break
+                    if (!p.pressed) {
+                        ready = p.uptimeMillis - down.uptimeMillis >= 700L
+                        awaitPointerEvent(PointerEventPass.Final)
+                        break
+                    }
+                    if (awaitPointerEvent(PointerEventPass.Final).changes.any { it.isConsumed }) break
+                }
+                holding = false
+                pull = 0f
+                ready = false
+            }
+        } finally {
+            holding = false
+            pull = 0f
+            ready = false
+        }
+    }
+    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(50))) {
+        DialogConfirm({
+            if (price == 0L || review || ready) {
+                review = false
+                buy()
+            } else review = true
+        }, Modifier.fillMaxWidth().then(watch), enabled = !busy && enough) {
+            if (busy) androidx.compose.material3.CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+            else Text(if (review) "Confirm · $label" else label, modifier = Modifier.graphicsLayer { translationX = offset.value })
+        }
+        if (holding) Box(Modifier.matchParentSize().graphicsLayer {
+            transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, .5f)
+            scaleX = fill.value
+        }.background(Color.White.copy(alpha = .2f)))
+    }
+    if (review && !busy) DialogCancel({ review = false }, Modifier.fillMaxWidth()) { Text("Cancel") }
+    else if (price > 0L && enough && !busy) Text("Hold and release to buy, or tap twice to confirm.",
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+/**
+ * The collections, one after the other. Neighbours with a single thing here (the matching sets, one of each kind)
+ * share a heading (null), or every row would hold one card and nothing else. The website does the same (shopGroups.js).
+ */
+internal fun shopGroups(list: List<ShopItem>, together: Boolean = true): List<Pair<String?, List<ShopItem>>> {
+    val packs = list.groupBy { it.pack }.toList()
+    val out = mutableListOf<Pair<String?, List<ShopItem>>>()
+    var n = 0
+    while (n < packs.size) {
+        val alone = if (together) packs.drop(n).takeWhile { (pack, things) -> pack.isNotEmpty() && things.size == 1 } else emptyList()
+        if (alone.size > 1) { out += null to alone.flatMap { it.second }; n += alone.size }
+        else { out += packs[n]; n++ }
+    }
+    return out
 }

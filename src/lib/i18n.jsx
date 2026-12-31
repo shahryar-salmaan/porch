@@ -1284,6 +1284,8 @@ const en = {
   shopHi: 'Hi!',
   shopHello: 'Cha?',
   shopTalk1: 'Cha at 5?', shopTalk2: 'Yes! Same place as last time?', shopTalk3: "I'll bring the samosas", shopTalk4: 'Best news today', shopTalk5: 'See you there',
+  shopSets: 'Matching sets',
+  shopHoldHint: 'Hold and release to buy, or tap twice to confirm.',
   shopBuy: 'Buy for {n} coins',
   shopUse: 'Use it',
   shopTakeOff: 'Take it off',

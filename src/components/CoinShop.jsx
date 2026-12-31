@@ -1,11 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { ShopBuy, useShopTilt } from './ShopMotion.jsx';
 import ListLoading from './ListLoading.jsx';
 import { supabase } from '../supabase.js';
 import { useApp } from '../lib/live.js';
 import { useT } from '../lib/i18n.jsx';
 import { showError, toast } from '../lib/feedback.jsx';
+import { useGiftFriends } from '../lib/useGiftFriends.js';
+import { matchFriends, resultOf } from '../lib/giftRequests.js';
 import { setLook } from '../lib/looks.js';
 import { loadShop } from '../lib/shop.js';
+import { shopGroups } from '../lib/shopGroups.js';
 import { Avatar, LoadFailed, PersonName, avatarColor, CoverPhoto } from './Bits.jsx';
 import ShopEffect from './ShopEffect.jsx';
 import { BubbleWords } from './WornBubble.jsx';
@@ -19,20 +23,21 @@ export default function CoinShop() {
   const t = useT();
   const { me } = useApp();
   const [shop, setShop] = useState(null);
+  const grid = useShopTilt(Boolean(shop));
   const [error, setError] = useState(null);
   const [open, setOpen] = useState(null);
   const [busy, setBusy] = useState(false);
   const [show, setShow] = useState('frame'); // a kind, or 'mine'
   const take = useCallback((d) => { setShop(d); setLook(me.id, d.wears, d.items); }, [me.id]);
   const load = useCallback(async () => {
-    const { data, error: e } = await loadShop();
+    const { data, error: e } = await resultOf(loadShop);
     if (e) setError(e); else { take(data); setError(null); }
   }, [take]);
   useEffect(() => { load(); }, [load]);
 
   async function claim() {
     setBusy(true);
-    const { error: e } = await supabase.rpc('claim_welcome_coins');
+    const { error: e } = await resultOf(() => supabase.rpc('claim_welcome_coins'));
     setBusy(false);
     if (e) showError(e); else toast(t('shopWelcomeDone'));
     load();
@@ -43,37 +48,39 @@ export default function CoinShop() {
   const list = shop.items.filter((i) => (show === 'mine' ? i.owned : i.kind === show));
   return (
     <>
-      <div className="row shop-head">
-        <h2 className="grow">{t('shop')}</h2>
-        <a className="shop-balance" href="#/coins" aria-label={`${t('coinsYours')}: ${t.num(shop.balance)}`}><Icon name="coins" size={18} /> {t.num(shop.balance)}</a>
-      </div>
-      <Preview me={me} look={wornItems(shop)} />
-      {shop.welcome && (
-        <section className="card row shop-welcome">
-          <span className="coin-mark"><Icon name="gift" size={22} /></span>
-          <div className="grow"><strong>{t('shopWelcome')}</strong><div className="muted small">{t('shopWelcomeText')}</div></div>
-          <button type="button" className="btn primary" disabled={busy} onClick={claim}>{t('shopWelcomeGet')}</button>
+      <div className="motion-grid shop-arrive" ref={grid}>
+        <div className="row shop-head">
+          <h2 className="grow">{t('shop')}</h2>
+          <a className="shop-balance" href="#/coins" aria-label={`${t('coinsYours')}: ${t.num(shop.balance)}`}><Icon name="coins" size={18} /> {t.num(shop.balance)}</a>
+        </div>
+        <Preview me={me} look={wornItems(shop)} />
+        {shop.welcome && (
+          <section className="card row shop-welcome">
+            <span className="coin-mark"><Icon name="gift" size={22} /></span>
+            <div className="grow"><strong>{t('shopWelcome')}</strong><div className="muted small">{t('shopWelcomeText')}</div></div>
+            <button type="button" className="btn primary" disabled={busy} onClick={claim}>{t('shopWelcomeGet')}</button>
+          </section>
+        )}
+        <div className="shop-kinds" role="tablist" aria-label={t('shop')}>
+          {Object.entries(KINDS).map(([k, icon]) => <button key={k} type="button" role="tab" aria-selected={show === k} className={show === k ? 'on' : ''} onClick={() => setShow(k)}><Icon name={icon} size={20} />{t(`shop_${k}`)}</button>)}
+        </div>
+        <p className="muted small shop-kind-text">{t(`shop_${show}_text`)}</p>
+        {list.length === 0 && <p className="muted">{t('shopNothing')}</p>}
+        {shopGroups(list, show !== 'mine').map(({ pack, items }) => (
+        <section key={pack ?? items[0].id}>
+        {pack !== '' && <h3 className="shop-pack">{pack ?? t('shopSets')}</h3>}
+        <div className="shop-grid">
+          {items.map((i) => (
+            <button key={i.id} type="button" className={`shop-item ${i.on_sale || i.owned ? '' : 'hidden-item'}`} onClick={() => setOpen(i)}>
+              <ItemPicture item={i} me={me} size={64} />
+              <span className="shop-item-name">{i.name}</span>
+              <ItemState item={i} shop={shop} />
+            </button>
+          ))}
+        </div>
         </section>
-      )}
-      <div className="shop-kinds" role="tablist" aria-label={t('shop')}>
-        {Object.entries(KINDS).map(([k, icon]) => <button key={k} type="button" role="tab" aria-selected={show === k} className={show === k ? 'on' : ''} onClick={() => setShow(k)}><Icon name={icon} size={20} />{t(`shop_${k}`)}</button>)}
-      </div>
-      <p className="muted small shop-kind-text">{t(`shop_${show}_text`)}</p>
-      {list.length === 0 && <p className="muted">{t('shopNothing')}</p>}
-      {[...new Set(list.map((i) => i.pack || ''))].map((pack) => (
-      <section key={pack}>
-      {pack && <h3 className="shop-pack">{pack}</h3>}
-      <div className="shop-grid">
-        {list.filter((i) => (i.pack || '') === pack).map((i) => (
-          <button key={i.id} type="button" className={`shop-item ${i.on_sale || i.owned ? '' : 'hidden-item'}`} onClick={() => setOpen(i)}>
-            <ItemPicture item={i} me={me} size={64} />
-            <span className="shop-item-name">{i.name}</span>
-            <ItemState item={i} shop={shop} />
-          </button>
         ))}
       </div>
-      </section>
-      ))}
       {open && <ShopItemSheet item={shop.items.find((i) => i.id === open.id) || open} shop={shop} onClose={() => setOpen(null)} onShop={(d) => { if (d) take(d); else load(); }} />}
     </>
   );
@@ -86,7 +93,7 @@ export const wornItems = (shop) => Object.fromEntries(Object.entries(shop.wears)
 export function Preview({ me, look, whole = false }) {
   const t = useT();
   return (
-    <div className={`shop-preview ${look.profile ? 'themed-profile' : ''}`} style={look.profile && { '--pa': look.profile.colors[0], '--pb': look.profile.colors[1] }}>
+    <div className={`shop-preview ${look.profile ? 'themed-profile' : ''}`} data-wash={look.profile?.style} style={look.profile && { '--pa': look.profile.colors[0], '--pb': look.profile.colors[1] }}>
       <div className={`profile-cover ${me.cover_url ? '' : 'empty'}`} style={me.cover_url ? undefined : { '--tint': look.profile?.colors[0] || avatarColor(me.display_name) }}>
         {me.cover_url && <CoverPhoto url={me.cover_url} />}
       </div>
@@ -118,7 +125,7 @@ export function ItemPicture({ item, me, size }) {
   const t = useT();
   if (item.kind === 'frame') return <Avatar profile={{ ...me, id: null }} size={size} frame={item} />;
   if (item.kind === 'name' || item.kind === 'font') return <span className="shop-pic-name" style={{ height: size, fontSize: size * 0.27 }}><span><PersonName profile={me} look={{ [item.kind]: item }} big /></span></span>;
-  if (item.kind === 'profile') return <span className="shop-pic-tile shop-pic-profile" style={{ height: size, '--pa': item.colors[0], '--pb': item.colors[1] }}><i /><b /><u /><u /></span>;
+  if (item.kind === 'profile') return <span className="shop-pic-tile shop-pic-profile" data-wash={item.style} style={{ height: size, '--pa': item.colors[0], '--pb': item.colors[1] }}><i /><b /><u /><u /></span>;
   if (item.kind === 'bubble') return <span className="shop-pic-bubble" style={{ height: size }} aria-hidden="true"><BubbleWords item={item} words={t('shopHi')} small={size < 60 ? 0.6 : 0.72} /></span>;
   if (item.kind === 'effect') return <span className="shop-pic-tile dark" style={{ height: size }}><ShopEffect item={item} /></span>;
   return (
@@ -151,10 +158,10 @@ function BubbleTalk({ item }) {
 /** Buy it, use it, or give it to a friend. onShop(newShop or undefined). Also opened from a chat's themes. */
 export function ShopItemSheet({ item, shop, onClose, onShop }) {
   const t = useT();
-  const { me, rel, staff } = useApp();
+  const { me, staff } = useApp();
   const [busy, setBusy] = useState(false);
   const [giving, setGiving] = useState(false);
-  const [friends, setFriends] = useState(null);
+  const friends = useGiftFriends(giving, 'id, username, display_name, avatar_url, cover_url, is_bot');
   const [query, setQuery] = useState('');
   const [to, setTo] = useState(null);
   const [price, setPrice] = useState(String(item.price));
@@ -162,18 +169,10 @@ export function ShopItemSheet({ item, shop, onClose, onShop }) {
   const enough = shop.balance >= item.price;
   const left = shop.balance - item.price;
 
-  useEffect(() => {
-    if (!giving || friends) return;
-    const ids = [...rel.friends].slice(0, 1000);
-    if (!ids.length) { setFriends([]); return; }
-    supabase.from('profiles').select('id, username, display_name, avatar_url, cover_url, is_bot').in('id', ids).order('display_name')
-      .then(({ data, error }) => { if (error) showError(error); else setFriends(data.filter((p) => !p.is_bot)); });
-  }, [giving, friends, rel.friends]);
-
   async function run(work, done, close = true) {
     if (busy) return;
     setBusy(true);
-    const { data, error } = await work();
+    const { data, error } = await resultOf(work);
     setBusy(false);
     if (error) { showError(error); if (/shop_(price|gone|has)/.test(error.message)) onShop(); return; }
     if (done) toast(done);
@@ -190,6 +189,7 @@ export function ShopItemSheet({ item, shop, onClose, onShop }) {
   const ownerSave = (onSale) => run(() => supabase.rpc('owner_shop_item', { p_item: item.id, p_price: Number(price) || 0, p_on_sale: onSale }), t('saved'));
 
   const q = query.trim().toLowerCase().replace(/^@/, '');
+  const matches = matchFriends(friends.rows || [], q);
   const title = giving ? t('shopGiveTo') : item.name;
   return (
     <div className="sheet-backdrop" onClick={onClose}>
@@ -202,9 +202,10 @@ export function ShopItemSheet({ item, shop, onClose, onShop }) {
           <>
             <input className="input" autoFocus placeholder={t('search')} aria-label={t('search')} value={query} onChange={(e) => setQuery(e.target.value)} />
             <div className="send-list">
-              {!friends && <ListLoading />}
-              {friends?.length === 0 && <p className="muted small">{t('coinsNoFriends')}</p>}
-              {friends?.filter((p) => !q || p.display_name.toLowerCase().includes(q) || p.username.includes(q)).slice(0, 100).map((p) => (
+              {friends.error ? <LoadFailed error={friends.error} onRetry={friends.retry} />
+                : !friends.rows ? <ListLoading />
+                : !matches.length && <p className="muted small">{t(q ? 'noMatch' : 'coinsNoFriends')}</p>}
+              {matches.map((p) => (
                 <button type="button" key={p.id} className="send-row coin-pick" onClick={() => setTo(p)}>
                   <Avatar profile={p} size={42} />
                   <span className="grow send-who"><strong>{p.display_name}</strong><span className="muted small">@{p.username}</span></span>
@@ -225,7 +226,7 @@ export function ShopItemSheet({ item, shop, onClose, onShop }) {
               </>
             ) : (
               <>
-                {!item.owned && item.on_sale && <button type="button" className="btn primary" disabled={busy || !enough} onClick={() => buy(null)}>{item.price ? t('shopBuy', { n: t.num(item.price) }) : t('shopGetFree')}</button>}
+                {!item.owned && item.on_sale && <ShopBuy key={item.id + '/' + item.price} price={item.price} busy={busy} enough={enough} onBuy={() => buy(null)} />}
                 {item.owned && item.kind !== 'theme' && <button type="button" className="btn primary" disabled={busy} onClick={() => wear(!worn(item, shop))}>{t(worn(item, shop) ? 'shopTakeOff' : 'shopUse')}</button>}
                 {item.on_sale && <button type="button" className="btn" disabled={busy || !enough} onClick={() => setGiving(true)}><Icon name="gift" size={18} /> {t('shopGive')}</button>}
               </>

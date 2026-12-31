@@ -48,6 +48,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import com.porch.app.ui.components.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -198,10 +199,22 @@ internal fun Note(text: String) {
 
 @Composable
 private fun SwitchRow(title: String, text: String?, checked: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
+    val squash = remember { androidx.compose.animation.core.Animatable(0f) }
+    val previous = remember { mutableStateOf(checked) }
+    LaunchedEffect(checked) {
+        if (previous.value != checked) {
+            previous.value = checked
+            squash.animateTo(1f, androidx.compose.animation.core.tween(75))
+            squash.animateTo(0f, androidx.compose.animation.core.spring(dampingRatio = .55f, stiffness = 550f))
+        }
+    }
     ListItem(
         headlineContent = { Text(title) },
         supportingContent = text?.let { { Text(it) } },
-        trailingContent = { Switch(checked, onCheckedChange = null, enabled = enabled) },
+        trailingContent = { Switch(checked, onCheckedChange = null, enabled = enabled, modifier = Modifier.graphicsLayer {
+            scaleX = 1f + .07f * squash.value
+            scaleY = 1f - .12f * squash.value
+        }) },
         modifier = Modifier.toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onChange),
     )
 }

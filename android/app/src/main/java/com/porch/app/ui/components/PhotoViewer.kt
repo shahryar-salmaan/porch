@@ -233,7 +233,14 @@ fun BigHeart(key: Int, modifier: Modifier = Modifier) {
         s.animateTo(0f, spring(stiffness = 600f))
     }
     if (s.value <= 0.01f) return
-    val m = modifier.graphicsLayer { scaleX = s.value; scaleY = s.value; alpha = s.value.coerceIn(0f, 1f) }
+    val m = modifier.graphicsLayer {
+        val v = s.value.coerceAtLeast(0f)
+        // Stretch on the way in and squash at the spring's overshoot.
+        val stretch = ((1f - v) * .65f).coerceIn(-.17f, .24f)
+        scaleX = v * (1f - stretch)
+        scaleY = v * (1f + stretch)
+        alpha = v.coerceAtMost(1f)
+    }
     Icon(PorchIcons.HeartFull, null, tint = LikeRed, modifier = m.size(96.dp))
 }
 

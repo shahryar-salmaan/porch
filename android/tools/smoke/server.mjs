@@ -61,6 +61,10 @@ function answer(name, { host, one, eq, signIn, account, body }) {
   ];
   switch (name) {
     case 'user': return signIn;
+    case 'my_profile_bundle': {
+      const profile = account === SECOND ? nadia : me;
+      return { owned: [{ is_main: true, profile }], pages: [], active: profile.id };
+    }
     case 'profile_owners': return [{ is_main: true, profile: account === SECOND ? nadia : me }];
     case 'account_settings': return list([{ active_profile: (account === SECOND ? nadia : me).id }]);
     case 'is_banned': return false;

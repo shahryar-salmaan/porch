@@ -1,6 +1,8 @@
 package com.porch.app.ui.components
 
 import androidx.compose.ui.graphics.takeOrElse
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
@@ -204,16 +206,36 @@ fun Dot(modifier: Modifier = Modifier) =
  */
 @Composable
 fun PillTabs(labels: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier, badges: List<Int> = emptyList()) {
+    val list = androidx.compose.foundation.lazy.rememberLazyListState((selected - 1).coerceAtLeast(0))
+    val ink = MaterialTheme.colorScheme.onBackground
+    val last = remember { mutableIntStateOf(selected) }
+    val from = remember(selected) { last.intValue }
+    val slide = remember(selected) { Animatable(if (from == selected) 1f else 0f) }
+    LaunchedEffect(selected) {
+        last.intValue = selected
+        if (from != selected) slide.animateTo(1f, tween(220))
+    }
+    // Use actual measured widths, including count badges. Read offsets at draw time while scrolling.
     androidx.compose.foundation.lazy.LazyRow(
-        modifier.fillMaxWidth(),
-        state = androidx.compose.foundation.lazy.rememberLazyListState((selected - 1).coerceAtLeast(0)),   // the chosen one is in view
+        modifier.fillMaxWidth().drawBehind {
+            val layout = list.layoutInfo
+            val end = layout.visibleItemsInfo.firstOrNull { it.index == selected } ?: return@drawBehind
+            val start = layout.visibleItemsInfo.firstOrNull { it.index == from } ?: end
+            val t = slide.value
+            val width = start.size + (end.size - start.size) * t
+            val left = start.offset + (end.offset - start.offset) * t - layout.viewportStartOffset
+            val x = if (layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl) size.width - left - width else left
+            val y = 8.dp.toPx()
+            val height = (size.height - 2 * y).coerceAtLeast(0f)
+            drawRoundRect(ink, androidx.compose.ui.geometry.Offset(x, y), androidx.compose.ui.geometry.Size(width, height),
+                androidx.compose.ui.geometry.CornerRadius(height / 2))
+        },
+        state = list,
         contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 8.dp),
         horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
     ) {
         items(labels.size) { i ->
             val on = i == selected
-            val bg by androidx.compose.animation.animateColorAsState(
-                if (on) MaterialTheme.colorScheme.onBackground else MaterialTheme.colorScheme.background, tween(180), label = "bg")
             val fg by androidx.compose.animation.animateColorAsState(
                 if (on) MaterialTheme.colorScheme.background else MaterialTheme.colorScheme.onBackground, tween(180), label = "fg")
             val border by androidx.compose.animation.animateColorAsState(
@@ -223,8 +245,7 @@ fun PillTabs(labels: List<String>, selected: Int, onSelect: (Int) -> Unit, modif
             Row(
                 Modifier.scale(press)
                     .clip(RoundedCornerShape(50))
-                    .background(bg)
-                    .androidxBorder(border)
+                    .androidxBorder(if (on) androidx.compose.ui.graphics.Color.Transparent else border)
                     .clickable(interactionSource = source, indication = androidx.compose.material3.ripple(), role = Role.Tab) { onSelect(i) }
                     .semantics { this.selected = on }
                     .padding(horizontal = 16.dp, vertical = 8.dp),

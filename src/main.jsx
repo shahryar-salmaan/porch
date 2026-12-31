@@ -3,6 +3,7 @@ import App from './App.jsx';
 import { applyTheme } from './lib/theme.js';
 import { watchPhotos } from './lib/photoHost.js';
 import './styles.css';
+import './motion.css';
 
 // StrictMode is left off on purpose: in development it starts every effect
 // twice, which makes the live-status channel join twice and fail.

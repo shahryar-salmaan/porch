@@ -302,7 +302,7 @@ object AppState {
             val result = attempt {
                 // all three at once (not one after another)
                 kotlinx.coroutines.coroutineScope {
-                    val staffQ = async { runCatching { Repo.myStaff() }.getOrNull() }
+                    val staffQ = async { runCatching { Repo.myStaff() } }
                     val banQ = async { runCatching { Repo.myBan() }.getOrNull() }
                     val (profiles, activeId) = Repo.myProfiles(accountId)
                     Triple(profiles, activeId, staffQ.await() to banQ.await())
@@ -315,7 +315,10 @@ object AppState {
                     return@onSuccess
                 }
                 val active = profiles.firstOrNull { it.id == activeId } ?: profiles.first()
-                val me = Me(accountId, profiles, active, extra.first?.role, extra.second, extra.first?.permissions.orEmpty())
+                // The server didn't answer about the staff role: keep the one known, or the staff tools vanish for a while.
+                val known = this@AppState.me?.takeIf { it.accountId == accountId }
+                val staff = extra.first.getOrElse { StaffInfo(known?.staffRole, known?.staffPerms.orEmpty()) }
+                val me = Me(accountId, profiles, active, staff.role, extra.second, staff.permissions)
                 checkedOnce = true
                 saveMe(me)
                 val before = this@AppState.me

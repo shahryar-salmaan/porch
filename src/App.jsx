@@ -1,3 +1,4 @@
+import { loadProfileBundle } from './lib/profileBundle.js';
 import { Component, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { accounts, supabase, isConfigured } from './supabase.js';
 import { APP } from './config.js';
@@ -198,11 +199,9 @@ function SignedIn({ accountId }) {
   }, []);
 
   const refreshMe = useCallback(async () => {
-    const [{ data: owned, error }, { data: settings }, { data: admin }, { data: pages }] = await Promise.all([
-      supabase.from('profile_owners').select('is_main, profile:profiles(*)').eq('owner_id', accountId),
-      supabase.from('account_settings').select('active_profile').eq('owner_id', accountId).maybeSingle(),
+    const [{ owned, error, settings, pages }, { data: admin, error: staffError }] = await Promise.all([
+      loadProfileBundle(supabase, accountId, viewAs),
       supabase.rpc('my_staff'),
-      supabase.from('page_admins').select('role, page:profiles!page_admins_page_id_fkey(*)').eq('owner_id', accountId),
     ]);
     if (error) {
       // show the problem instead of loading forever
@@ -223,7 +222,8 @@ function SignedIn({ accountId }) {
     setProfiles(list);
     const active = list.find((p) => p.id === settings?.active_profile) || list.find((p) => p.is_main) || list[0];
     setActiveId(active.id);
-    setStaff(viewAs ? { role: null, permissions: [] } : { role: admin?.role || null, permissions: admin?.permissions || [] });
+    // When the server didn't answer about the role, keep the one known, or the staff tools vanish for a while.
+    if (viewAs || !staffError) setStaff(viewAs ? { role: null, permissions: [] } : { role: admin?.role || null, permissions: admin?.permissions || [] });
   }, [accountId, refreshBan]);
 
   // Switching profile: save it, then reload so every screen starts fresh.
