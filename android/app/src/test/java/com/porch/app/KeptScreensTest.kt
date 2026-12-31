@@ -39,6 +39,11 @@ class KeptScreensTest {
         assertEquals(listOf("b", "c", "d", "e"), keepScreen(listOf("a", "b", "c", "d"), "e"))
     }
 
+    /** Like Messenger's: no movement on the way back, only on the way in. */
+    @Test fun backToTheListIsAtOnce() {
+        assertEquals(true, leaves("a", BubbleActivity.LIST)); assertEquals(false, leaves(BubbleActivity.LIST, "a")); assertEquals(false, leaves("a", "b"))
+    }
+
     @Test fun goingBackToAChatDoesNotBuildItAgain() {
         val kept = mutableStateListOf("a")
         var current by mutableStateOf("a")

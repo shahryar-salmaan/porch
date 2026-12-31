@@ -25,7 +25,7 @@ class BrowserShots {
         Box(Modifier.weight(1f)) { body() }
         if (offer) FillBar(listOf(nadia, nadia.copy(name = "shop.nadia")), {}, {})
     }
-    private val acts = MenuActs({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {})
+    private val acts = MenuActs({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {})
     private fun page() = android.graphics.Bitmap.createBitmap(260, 420, android.graphics.Bitmap.Config.ARGB_8888).apply { android.graphics.Canvas(this).run { drawColor(0xFFF4EFE6.toInt()); drawRect(0f, 0f, 260f, 60f, android.graphics.Paint().apply { color = 0xFF1E6F5C.toInt() }) } }
     @Test fun start() { listOf(false, true).forEach { d -> shot("browser-start", d) { frame(BarLook(), start = true) { StartPage(false, kept, {}, {}, {}, {}, {}, GoOn("A long headline about the metro line opening in the north", "https://www.bbc.com/bengali/articles/1", page()), now = 1_100_000) } } } }
     @Test fun elsewhere() = shot("browser-start-elsewhere", true) { frame(BarLook(), start = true) { StartPage(false, kept, {}, {}, {}, {}, {}, GoOn("Some project", "https://github.com/a"), sync = SyncStage.Elsewhere, now = 1_100_000) } }
@@ -50,4 +50,5 @@ class BrowserShots {
     @Test fun saved() = shot("browser-saved", true) { SavedBody(listOf(SavedPage("1", "https://en.wikipedia.org/wiki/Ferry", "Ferry", 1, 1_400_000), SavedPage("2", "https://a.com/", "Rice pudding", 1, 90_000)), {}, {}, {}) }
     @Test fun hiding() = shot("browser-hide", true) { Column { PickBar(null, 2, {}, {}, {}, {}); PickBar(Picked("a", 3, 3), 0, {}, {}, {}, {}); ListenBar(true, 1.25f, {}, {}, {}); TextSizeRow(115) {} } }
     @Test fun noTabs() = shot("browser-no-tabs", true) { TabsBody(emptyList(), Tab(false), false, SavedTab("https://a.com/", "A"), true, {}, {}, {}, {}, {}, {}, {}) }
+    @Test fun small() = listOf(false, true).forEach { d -> shot("browser-mini", d) { Column { MiniPill(Tab(false, "https://en.wikipedia.org/wiki/Ferry", "Ferry"), {}, {}); MiniPill(Tab(true, "https://a.com/", "A"), {}, {}) } } }
 }

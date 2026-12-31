@@ -237,7 +237,7 @@ private fun RowScope.Chip(icon: ImageVector, words: String, onClick: () -> Unit)
 
 internal class MenuActs(
     val back: () -> Unit, val forward: () -> Unit, val reload: () -> Unit, val shield: () -> Unit,
-    val shareOut: () -> Unit, val mark: () -> Unit, val tool: (Tool) -> Unit, val all: () -> Unit,
+    val shareOut: () -> Unit, val mark: () -> Unit, val tool: (Tool) -> Unit, val all: () -> Unit, val small: () -> Unit,
     val newTab: () -> Unit, val newPrivate: () -> Unit, val library: () -> Unit, val downloads: () -> Unit, val settings: () -> Unit,
 )
 internal data class MenuLook(val page: Boolean, val marked: Boolean = false, val back: Boolean = false, val forward: Boolean = false, val loading: Boolean = false, val stopped: Int = 0, val blocking: Boolean = true, val apart: Boolean = true, val private: Boolean = false, val tools: List<Tool> = emptyList(), val on: Set<Tool> = emptySet())
@@ -265,6 +265,7 @@ internal fun MenuBody(look: MenuLook, act: MenuActs, close: (() -> Unit) -> Unit
         quick(PorchIcons.Share, "Share", look.page, act.shareOut)
         quick(if (look.loading) PorchIcons.Close else PorchIcons.Refresh, if (look.loading) "Stop" else "Load again", look.page || look.loading, act.reload)
     }
+    if (look.page) { line("Minimize", PorchIcons.Shrink, "Do other things in Porch and come back", what = act.small); gap() }
     line("New tab", PorchIcons.Plus, what = act.newTab)
     line("New private tab", PorchIcons.Hide, if (look.apart) null else "Needs a newer Android System WebView: update it in Google Play", on = look.apart, what = act.newPrivate)
     gap()

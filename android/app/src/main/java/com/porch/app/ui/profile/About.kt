@@ -135,8 +135,12 @@ private fun joinAnd(list: List<String>) = when (list.size) {
     0 -> ""; 1 -> list[0]; else -> list.dropLast(1).joinToString(", ") + " and " + list.last()
 }
 
+/** What each About said last, for the badges above it: a test's result shows there, not in About. */
+internal val abouts = androidx.compose.runtime.mutableStateMapOf<String, ProfileDetails?>()
+
 /** Keeps what someone's About said for next time, also when they have none yet: then Edit profile needn't wait to find that out again. */
 internal fun keepAbout(viewer: String?, profileId: String, d: ProfileDetails?) {
+    androidx.compose.runtime.snapshots.Snapshot.withMutableSnapshot { abouts["$viewer/$profileId"] = d }
     LastSeen.put("$viewer/about/$profileId", d)
     LastSeen.put("$viewer/about/$profileId/none", if (d == null) true else null)
 }
@@ -158,7 +162,7 @@ fun AboutCard(profileId: String, onOpenProfile: (String) -> Unit, onEdit: (() ->
             com.porch.app.data.attempt { Repo.profileById(id) }.onSuccess { partner = it }
         }
     }
-    // your own, still empty: only the tests are offered there
+    // your own, still empty: the box with Edit is there
     val empty = mine && d == null && LastSeen.get("${AppState.me?.id}/about/$profileId/none") == true
     (d ?: ProfileDetails(profileId).takeIf { empty })?.let { AboutBox(it, partner, onOpenProfile, onEdit, name, mine) }
 }
@@ -198,7 +202,7 @@ internal fun AboutBox(x: ProfileDetails, partner: com.porch.app.data.Profile?, o
         })
         if (x.places.isNotEmpty()) add(PorchIcons.Map to { Text("Lived in ${joinAnd(x.places)}") })
     }
-    if (rows.isEmpty() && x.links.isEmpty() && x.hobbies.isEmpty() && x.personality.isEmpty() && x.brain.isEmpty() && x.feelings.isEmpty() && !mine) return
+    if (rows.isEmpty() && x.links.isEmpty() && x.hobbies.isEmpty() && !mine) return
     // Sits inside the profile header, which already has the side padding.
     Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth().padding(bottom = Space.md)) {
         Column(Modifier.padding(start = Space.lg, end = Space.lg, top = Space.md, bottom = Space.md)) {
@@ -213,7 +217,6 @@ internal fun AboutBox(x: ProfileDetails, partner: com.porch.app.data.Profile?, o
                     }
                 }
             }
-            TestLines(x, name, mine)
             // one line more than fits isn't worth a "See all"
             val shown = if (all || rows.size <= ABOUT_LINES + 1) rows else rows.take(ABOUT_LINES)
             shown.forEach { (icon, content) ->
@@ -279,6 +282,9 @@ class AboutForm(val profileId: String) {
 
     private var saved: ProfileDetails? = null
 
+    /** As the server has it: the tests' results are saved on their own, not by Save. */
+    var shown by mutableStateOf<ProfileDetails?>(null)
+
     // The same places the About box on your profile keeps what it showed, so this opens complete and checks quietly.
     private val seen = "${com.porch.app.data.AppState.me?.id}/about/$profileId"
     private val seenPartner = "${com.porch.app.data.AppState.me?.id}/partner/$profileId"
@@ -290,6 +296,7 @@ class AboutForm(val profileId: String) {
             partner = (LastSeen.get(seenPartner) as? com.porch.app.data.Profile)?.takeIf { it.id == d?.partner }
             partnerName = partner?.displayName
             fill(d)
+            shown = d
             loaded = true
         }
     }
@@ -298,7 +305,7 @@ class AboutForm(val profileId: String) {
         failed = false
         val d = com.porch.app.data.attempt { Repo.profileDetails(profileId) }.getOrElse { failed = !loaded; return }
         keepAbout(com.porch.app.data.AppState.me?.id, profileId, d)
-        exists = d != null
+        exists = d != null; shown = d
         if (!changed) fill(d)   // already editing: what they typed stays
         loaded = true
         val partner = d?.partner?.let { runCatching { Repo.profileById(it) }.getOrNull() }
@@ -430,6 +437,7 @@ fun AboutEditor(form: AboutForm) {
                 }
             })
         }
+        if (ready) TestsRow(form)
     }
     if (ready) SettingsCard {
         PickRow("Who can see your About", PorchIcons.Eye, AUDIENCES.map { (k, n) -> Pick(k, n, icon = audienceIcon(k)) }, form.visibility,

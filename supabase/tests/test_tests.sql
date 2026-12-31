@@ -5,7 +5,7 @@ insert into auth.users (email, raw_user_meta_data) values
 select id as a from auth.users where email = 'tt_a@test' \gset
 select id as b from auth.users where email = 'tt_b@test' \gset
 select id as pa from public.profiles where username = 'tta' \gset
-select test.ok(not has_function_privilege('anon', 'public.save_test(text,text,text)', 'execute'), 'not without an account');
+select test.ok(not has_function_privilege('anon', 'public.save_test(text,text,text,boolean)', 'execute'), 'not without an account');
 set role authenticated;
 select set_config('request.jwt.claim.sub', :'a', false);
 select public.save_personality('INFP-62-75-81-56', 'everyone');
@@ -23,6 +23,31 @@ select test.ok((select brain = '4-5-3-4' and brain_for is null and feelings = ''
 select set_config('request.jwt.claim.sub', :'a', false);
 select public.save_test('brain', '');
 select test.ok((select brain = '' and feelings <> '' from public.profile_about(:'pa')), 'only that one is taken away');
+-- the history (180): each new result with its day, only for oneself
+select test.ok((select count(*) from public.test_results) = 3 and (select result from public.test_results where test = 'brain') = '4-5-3-4', 'all three are written down, also the one taken off the profile');
+select public.save_test('feelings', '72-88-60-100-0', 'everyone');
+select public.save_test('feelings', '72-88-60-100-0', 'only_me', false);
+select test.ok((select count(*) from public.test_results where test = 'feelings') = 1, 'another audience is no new result');
+select public.save_test('feelings', '80-88-60-100-0', 'only_me', true);
+select test.ok((select count(*) from public.test_results where test = 'feelings') = 2, 'a new one is');
+select public.save_test('feelings', '80-88-60-100-0', 'only_me', true);
+select test.ok((select count(*) from public.test_results where test = 'feelings') = 2, 'sent twice is one');
+reset role;
+update public.test_results set taken_at = now() - interval '1 year' where test = 'feelings';
+set role authenticated;
+select public.save_test('feelings', '80-88-60-100-0', 'only_me', true);
+select test.ok((select count(*) from public.test_results where test = 'feelings') = 3, 'the same result a year later counts');
+select test.expect_error($$insert into public.test_results (profile_id, test, result) values (public.me(), 'brain', '5-5-5-5')$$, 'permission denied');
+select test.expect_error($$update public.test_results set taken_at = now()$$, 'permission denied');
+select set_config('request.jwt.claim.sub', :'b', false);
+select test.ok((select count(*) from public.test_results) = 0, 'nobody else reads them');
+delete from public.test_results;
+select set_config('request.jwt.claim.sub', :'a', false);
+select set_config('porch.view_profile', :'pa', false);
+select test.ok((select count(*) from public.test_results) = 0, 'not in "See as them"');
+select set_config('porch.view_profile', '', false);
+delete from public.test_results where test = 'brain';
+select test.ok((select count(*) from public.test_results) = 4, 'you delete your own');
 reset role;
 select test.ok(coalesce(public.public_page('tta')::text, '') !~ 'brain|feelings', 'never on the public page');
 rollback;

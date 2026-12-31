@@ -3,91 +3,111 @@ import { createPortal } from 'react-dom';
 import { Icon } from './Icons.jsx';
 import { Emoji } from '../lib/emoji.jsx';
 import { supabase } from '../supabase.js';
+import { useApp } from '../lib/live.js';
 import { useT } from '../lib/i18n.jsx';
 import { ask, showError, toast } from '../lib/feedback.jsx';
-import { questions as personalityQuestions } from '../lib/personality.js';
-import { brain, brainResult, eq, eqResult, pickPuzzles, readBrain, readEq } from '../lib/tests.js';
+import { questions as personalityQuestions, readResult } from '../lib/personality.js';
+import { brain, brainResult, eq, eqResult, pickPuzzles, readBrain, readEq, testBadges } from '../lib/tests.js';
 import { Sheet } from './apps/Shared.jsx';
-import { Audience, PersonalityTest } from './Personality.jsx';
+import { OverTime, testDay, useTestResults } from './OverTime.jsx';
+import { BadgeArt } from './Bits.jsx';
+import { Audience, PersonalityTest, saveTest, TypePage } from './Personality.jsx';
 
 const BLUE = '#2468C8';
 const TESTS = {
-  brain: { read: readBrain, color: () => BLUE, face: '🧠', small: (t, r) => t('bt_small', { n: r.right, all: r.all }) },
-  feelings: { read: readEq, color: (r) => r.color, face: '💛', small: (t, r) => t('eq_small', { part: r.strength }) },
+  personality: { read: readResult, color: (r) => r.color },
+  brain: { read: readBrain, color: () => BLUE },
+  feelings: { read: readEq, color: (r) => r.color },
 };
 
-async function saveTest(test, result, audience) {
-  const { error } = await supabase.rpc('save_test', { p_test: test, p_result: result, p_for: audience });
-  if (error) showError(error);
-  return !error;
-}
-
-/** A result in someone's About: tap it to see more. */
-export function TestCard({ test, code, audience, mine, name, still, onChanged }) {
+/** One result, opened from its badge or in Edit profile: all of it, on your own who sees it and how you changed, and the test itself. */
+export function ResultSheet({ test, d, mine, name, onClose, onChanged }) {
   const t = useT();
-  const [open, setOpen] = useState(false);
   const [testing, setTesting] = useState(false);
-  const [who, setWho] = useState(audience || 'friends');
-  const close = useCallback(() => setTesting(false), []);
-  const { read, color, small } = TESTS[test];
-  const r = read(code);
+  const [who, setWho] = useState(d[`${test}_for`] || 'friends');
+  const r = TESTS[test].read(d[test]);
+  if (testing) return <OneTest test={test} onClose={onClose} onChanged={onChanged} />;
   if (!r) return null;
-  const inside = <><span className="pt-face"><Emoji e={r.emoji} /></span><span className="grow"><strong>{r.name}</strong><small>{small(t, r)}</small></span></>;
-  if (still) return <div className="pt-card" style={{ '--pt': color(r), cursor: 'default' }}>{inside}</div>;
   async function pick(a) {
     const before = who; setWho(a);
-    if (await saveTest(test, code, a)) onChanged?.(); else setWho(before);
+    if (await saveTest(test, d[test], a)) onChanged?.(); else setWho(before);
   }
   async function remove() {
     if (!(await ask(t('pt_removeSure'))) || !(await saveTest(test, '', who))) return;
-    setOpen(false); toast(t('pt_removed')); onChanged?.();
+    onClose(); toast(t('pt_removed')); onChanged?.();
   }
   return (
+    <Sheet title={mine ? t(`${test}_title`) : t(`${test}_theirs`, { name })} onClose={onClose}>
+      {test === 'personality' ? <TypePage type={r} /> : <ResultPage test={test} r={r} />}
+      {mine && <OverTime test={test} color={TESTS[test].color(r)} />}
+      {mine && <Audience value={who} onPick={pick} />}
+      {mine && <button type="button" className="btn danger" onClick={remove}>{t('pt_remove')}</button>}
+      <button type="button" className={`btn ${mine ? '' : 'primary'}`} onClick={() => setTesting(true)}>{t(mine ? 'pt_again' : 'pt_takeYourself')}</button>
+    </Sheet>
+  );
+}
+
+/** In Edit profile, after the About fields: the only place the tests are offered (people take them a few times). */
+export function TestsRow({ onSaved }) {
+  const t = useT();
+  const [open, setOpen] = useState(false);
+  return (
     <>
-      <button type="button" className="pt-card" style={{ '--pt': color(r) }} onClick={() => setOpen(true)}>{inside}<Icon name="right" size={18} /></button>
-      {open && (
-        <Sheet title={mine ? t(`${test}_title`) : t(`${test}_theirs`, { name })} onClose={() => setOpen(false)}>
-          <ResultPage test={test} r={r} />
-          {mine && <Audience value={who} onPick={pick} />}
-          {mine && <button type="button" className="btn danger" onClick={remove}>{t('pt_remove')}</button>}
-          <button type="button" className={`btn ${mine ? '' : 'primary'}`} onClick={() => { setOpen(false); setTesting(true); }}>{t(mine ? 'pt_again' : 'pt_takeYourself')}</button>
-        </Sheet>
-      )}
-      {testing && <OneTest test={test} onClose={close} onChanged={onChanged} />}
+      <button type="button" className="pt-card" onClick={() => setOpen(true)}>
+        <span className="pt-face"><Emoji e="🧩" /></span>
+        <span className="grow"><strong>{t('tt_title')}</strong><small>{t('tt_line')}</small></span>
+        <Icon name="right" size={18} />
+      </button>
+      {open && <Sheet title={t('tt_title')} onClose={() => setOpen(false)}><TestsBody onSaved={onSaved} /></Sheet>}
     </>
   );
 }
 
-/** On your own profile, one line for the tests you haven't taken yet. */
-export function TakeTest({ left, onChanged }) {
+function TestsBody({ onSaved }) {
   const t = useT();
-  const [open, setOpen] = useState(false);
+  const { me } = useApp();
+  const [d, setD] = useState(null);
   const [testing, setTesting] = useState(null);
-  const close = useCallback(() => setTesting(null), []);
-  if (!left.length && !testing) return null;
+  const [past, setPast] = useState(null);
+  const [seeing, setSeeing] = useState(null);
+  const [again, setAgain] = useState(0);
+  const [before] = useTestResults(again);
+  const close = useCallback(() => { setTesting(null); setSeeing(null); }, []);
+  const changed = () => { setAgain((n) => n + 1); onSaved?.(); };
+  useEffect(() => {
+    let gone = false;
+    supabase.rpc('profile_about', { p_profile: me.id }).then(({ data, error }) => {
+      if (gone) return;
+      if (error) { showError(error); return; }
+      setD((Array.isArray(data) ? data[0] : data) || {});
+    });
+    return () => { gone = true; };
+  }, [me.id, again]);
+  if (!d) return null;
   const faces = { personality: '🧩', brain: '🧠', feelings: '💛' };
   const n = { personality: personalityQuestions.length, brain: 20, feelings: eq.questions.length };
+  const mine = testBadges(d);
+  const left = Object.keys(TESTS).filter((k) => !mine.some((b) => b.test === k));
+  const line = (key, face, title, small, onClick) => (
+    <button key={key} type="button" className="pt-card" onClick={onClick}>
+      <span className="pt-face">{typeof face === 'string' ? <Emoji e={face} /> : face}</span>
+      <span className="grow"><strong>{title}</strong><small>{small}</small></span>
+      <Icon name="right" size={18} />
+    </button>
+  );
   return (
     <>
-      {left.length > 0 && (
-        <button type="button" className="pt-card" onClick={() => setOpen(true)}>
-          <span className="pt-face"><Emoji e={faces[left[0]]} /></span>
-          <span className="grow"><strong>{t('tt_take')}</strong><small>{left.map((k) => t(`${k}_short`)).join(', ')}</small></span>
-          <Icon name="right" size={18} />
-        </button>
-      )}
-      {open && (
-        <Sheet title={t('tt_take')} onClose={() => setOpen(false)}>
-          {left.map((k) => (
-            <button key={k} type="button" className="pt-card" onClick={() => { setOpen(false); setTesting(k); }}>
-              <span className="pt-face"><Emoji e={faces[k]} /></span>
-              <span className="grow"><strong>{t(`${k}_title`)}</strong><small>{t(`${k}_hint`, { n: n[k] })}</small></span>
-              <Icon name="right" size={18} />
-            </button>
-          ))}
-        </Sheet>
-      )}
-      {testing && <OneTest test={testing} onClose={close} onChanged={onChanged} />}
+      <p className="muted small">{t('tt_fun')}</p>
+      {mine.map((b) => line(b.key, <BadgeArt name={b.icon} size={40} />, b.name, t(`${b.test}_title`), () => setSeeing(b.test)))}
+      {left.map((k) => line(k, faces[k], t(`${k}_title`), t(`${k}_hint`, { n: n[k] }), () => setTesting(k)))}
+      {/* taken off the profile, but not forgotten */}
+      {left.map((k) => {
+        const last = before?.find((r) => r.test === k);
+        return last && line(`${k}-past`, <BadgeArt name={testBadges({ [k]: last.result })[0]?.icon} size={40} />, t('tt_earlier', { test: t(`${k}_title`) }), t('tt_last', { day: testDay(last.taken_at) }), () => setPast(k));
+      })}
+      {seeing && <ResultSheet test={seeing} d={d} mine onClose={close} onChanged={changed} />}
+      {past && <Sheet title={t(`${past}_title`)} onClose={() => setPast(null)}><OverTime test={past} color={BLUE} /></Sheet>}
+      {testing && <OneTest test={testing} onClose={close} onChanged={changed} />}
     </>
   );
 }
@@ -102,7 +122,7 @@ export function ResultPage({ test, r }) {
   return (
     <div className="pt-page" style={{ '--pt': TESTS[test].color(r) }}>
       <div className="pt-hero">
-        <Emoji e={r.emoji} />
+        <BadgeArt name={`test_${test}_${test === 'brain' ? r.from : r.key}`} size={104} />
         <h2>{r.name}</h2>
         {test === 'brain' ? <span className="pt-letters">{t('bt_of', { n: r.right, all: r.all })}</span> : <p>{r.line}</p>}
       </div>
@@ -170,7 +190,7 @@ function Finish({ test, code, onClose, onChanged }) {
   const [busy, setBusy] = useState(false);
   async function keep() {
     setBusy(true);
-    const ok = await saveTest(test, code, who);
+    const ok = await saveTest(test, code, who, true);
     setBusy(false);
     if (ok) { toast(t('pt_saved')); onChanged?.(); onClose(); }
   }

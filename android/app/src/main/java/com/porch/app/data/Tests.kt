@@ -26,7 +26,7 @@ class Brain(val seconds: Int, val kinds: Map<String, String>, val levels: List<L
         fun blocks(i: Int) = options[i].jsonArray.map { b -> b.jsonArray.map { it.jsonPrimitive.int } }
     }
     class Part(val name: String, val right: Int, val all: Int)
-    class Result(val name: String, val emoji: String, val right: Int, val all: Int, val parts: List<Part>)
+    class Result(val name: String, val emoji: String, val right: Int, val all: Int, val parts: List<Part>, val from: Int)   // from: where the level starts
 
     /** Twenty puzzles, easy ones first: one of each kind for each level; as places in [bank]. [random]: 0 up to 1. */
     fun pick(random: () -> Double = { Math.random() }): List<Int> = (1..LEVELS).flatMap { level ->
@@ -44,8 +44,8 @@ class Brain(val seconds: Int, val kinds: Map<String, String>, val levels: List<L
         if (!SHAPE.matches(code.orEmpty())) return null
         val each = code!!.split("-").map { it.toInt() }
         val right = each.sum()
-        val (_, name, emoji) = levels.first { right >= it[0].int }
-        return Result(name.content, emoji.content, right, kinds.size * LEVELS, kinds.values.mapIndexed { i, n -> Part(n, each[i], LEVELS) })
+        val (from, name, emoji) = levels.first { right >= it[0].int }
+        return Result(name.content, emoji.content, right, kinds.size * LEVELS, kinds.values.mapIndexed { i, n -> Part(n, each[i], LEVELS) }, from.int)
     }
 
     companion object {

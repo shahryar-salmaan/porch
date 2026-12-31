@@ -22,6 +22,8 @@ import { Avatar, BadgeArt, BadgeList, NameBadges, PersonName, StatusLine, avatar
 import { coverMoves, coverPlace, placeWords, plainCover } from '../lib/coverPlace.js';
 import { PostList, PostsOrReposts } from './Feed.jsx';
 import { About, AboutFields, profileCompletion, useAboutForm } from './ProfileAbout.jsx';
+import { ResultSheet } from './Tests.jsx';
+import { testBadges } from '../lib/tests.js';
 import { UsernameHint, USERNAME_PATTERN, cleanUsername } from './UsernameHint.jsx';
 import { PeopleLists } from './PeopleLists.jsx';
 import { ask, showError, toast } from '../lib/feedback.jsx';
@@ -129,6 +131,9 @@ export default function Profile({ username }) {
   const seen = profileMemory.get(`${me.id}/${username.toLowerCase()}`);
   const [profile, setProfile] = useState(seen ? seen.profile : undefined);
   const [badges, setBadges] = useState(seen?.badges || []);
+  const [about, setAbout] = useState(null); // someone's About, for the badges of their test results
+  const [result, setResult] = useState(null);
+  const closeResult = useCallback(() => setResult(null), []);
   const [blocked, setBlocked] = useState(seen?.blocked || false);
   const [editing, setEditing] = useState(false);
   const [repostsOf, setRepostsOf] = useState(null); // the profile whose Reposts tab is open
@@ -290,7 +295,7 @@ export default function Profile({ username }) {
           )}
           {staff?.role === 'owner' && !isMe && !profile.is_bot && !profile.is_page && <Suspense fallback={null}><OwnerGlance id={profile.id} /></Suspense>}
           {!isMe && <MutualLine profileId={profile.id} />}
-          <BadgeList badges={badges} name={profile.display_name}>
+          <BadgeList badges={badges} name={profile.display_name} tests={testBadges(aboutOf(about, profile, canSee))} onTest={setResult}>
             {isMe && <BadgeDisplay key={me.id} id={me.id} visible={badges} reload={load} />}
           </BadgeList>
           <p className="small muted joined-line"><Icon name="clock" size={15} /> {t('joined', { date: t.date(profile.created_at) })}</p>
@@ -351,7 +356,8 @@ export default function Profile({ username }) {
           <p className="muted">{t(counts.requested ? 'privateRequested' : 'privateHelp', { name: profile.display_name })}</p>
         </section>
       )}
-      {!blocked && canSee && <About profileId={profile.id} name={profile.display_name} mine={isMe && !profile.is_page && !profile.is_bot && !viewAs} />}
+      {!blocked && canSee && <About profileId={profile.id} onLoaded={setAbout} />}
+      {result && aboutOf(about, profile, canSee) && <ResultSheet key={result} test={result} d={about} mine={isMe && !viewAs} name={profile.display_name} onClose={closeResult} />}
       {staffTools && !isMe && <AdminTools profile={profile} badges={badges} onChanged={load} />}
 
       {isMe && !editing && <Composer />}
@@ -601,6 +607,9 @@ function useObjectUrl(file, saved) {
 }
 
 // Admins only: verify, remove a tick, ban or unban the person behind this profile.
+// the About that is here belongs to this profile, and may be seen
+const aboutOf = (about, profile, canSee) => (canSee && about?.profile_id === profile.id ? about : null);
+
 function AdminTools({ profile, badges, onChanged }) {
   const t = useT();
   const { can, isAdmin, staff } = useApp();

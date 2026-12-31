@@ -2845,6 +2845,10 @@ button.set-row .ms-dot { margin: 0 20px; }
 .tt-part { display: grid; grid-template-columns: 1fr auto; gap: 6px 10px; }
 .tt-part i { grid-column: 1 / -1; height: 8px; border-radius: 9px; background: color-mix(in srgb, var(--pt) 25%, transparent); overflow: hidden; }
 .tt-part em { display: block; height: 100%; border-radius: 9px; background: var(--pt); }
+.ot { display: grid; gap: 8px; } .ot h4 { margin: 6px 0 0; }
+.ot-part { display: grid; grid-template-columns: 1fr 76px minmax(96px, auto); gap: 10px; align-items: center; font-size: 14px; } .ot-part b { text-align: right; }
+.ot-part polyline { fill: none; stroke: var(--pt); stroke-width: 2; stroke-linecap: round; opacity: .6; } .ot-part circle { fill: var(--pt); }
+.ot-row { display: flex; align-items: center; gap: 8px; } .ot-row strong, .ot-row small { display: block; } .ot-row small { color: var(--muted); }
 .pt-ask.bt-ask { justify-items: center; }
 .bt-ask h2 { min-height: 0; font-size: 1.25rem; }
 .bt-ask .pt-answers { width: 100%; }

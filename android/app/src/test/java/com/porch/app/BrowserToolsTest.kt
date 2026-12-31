@@ -44,6 +44,10 @@ class BrowserToolsTest {
         assertEquals(emptyList<Tab>(), tabsToShow(listOf(blank), false)); assertEquals(listOf(page), tabsToShow(listOf(page), false)); assertEquals(listOf(home), tabsToShow(listOf(home), false))
         assertEquals(listOf(blank, page), tabsToShow(listOf(blank, page), false)); assertEquals(emptyList<Tab>(), tabsToShow(listOf(blank, page), true))
     }
+    @Test fun bubbleOnlyForAPageYouDidntGoBackFrom() {
+        val page = Tab(false, "https://a.com/", "A")
+        assertTrue(BrowserMini.waits(page, byBack = false)); assertFalse(BrowserMini.waits(page, byBack = true)); assertFalse(BrowserMini.waits(Tab(false), byBack = false))
+    }
     @Test fun names() {
         val usual = "Mozilla/5.0 (Linux; Android 16; Pixel 9; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/143.0.0.0 Mobile Safari/537.36"
         assertEquals(usual, ShowAs.Phone.name(usual)); assertFalse(ShowAs.Tablet.name(usual).contains("Mobile")); assertTrue(ShowAs.IPhone.name(usual).contains("iPhone"))

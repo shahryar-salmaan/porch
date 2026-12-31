@@ -74,18 +74,19 @@ fun BrowserScreen(onBack: () -> Unit) {
     var article by remember { mutableStateOf<Article?>(null) }
     var aloud by remember { mutableStateOf(false) }
     val tools = w.tools
+    val wentBack = remember { booleanArrayOf(false) }
     var menu by remember { mutableStateOf(false) }
     var shield by remember { mutableStateOf(false) }
     var ready by remember { mutableStateOf(false) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
 
     DisposableEffect(b) {
-        b.onScreen = true; b.dark = dark; w.context = activity ?: context
+        b.onScreen = true; b.dark = dark; w.context = activity ?: context; BrowserMini.gone()
         b.tabs.forEach { t -> t.web?.let { BrowserTabs.move(it, w.context, dark) } }
         onDispose {
             w.chooseFiles = null
             // turned on its side: this same screen comes back in a moment
-            if (activity?.isChangingConfigurations != true) { b.shoot(b.now); w.leaveFilm(); tools.end(); w.ask = null; w.offer = null; b.onScreen = false; b.sync.push(300) }
+            if (activity?.isChangingConfigurations != true) { b.shoot(b.now); w.leaveFilm(); tools.end(); w.ask = null; w.offer = null; b.onScreen = false; b.sync.push(300); BrowserMini.left(b, wentBack[0]) }
             w.context = context.applicationContext
             b.tabs.forEach { t -> t.web?.let { (it.parent as? ViewGroup)?.removeView(it); it.onPause(); BrowserTabs.move(it, w.context, dark) } }
         }
@@ -143,7 +144,7 @@ fun BrowserScreen(onBack: () -> Unit) {
                 BackStep.PageBefore -> tab.web?.goBack()
                 BackStep.OpenerTab -> b.close(tab, undo = false)
                 BackStep.Start -> { w.offer = null; b.home(tab) }
-                BackStep.Leave -> { tab.fromPorch = false; onBack() }
+                BackStep.Leave -> { tab.fromPorch = false; wentBack[0] = true; onBack() }
             }
         }
     }
@@ -169,6 +170,7 @@ fun BrowserScreen(onBack: () -> Unit) {
             AppState.toast(if (store.kept.marks.any { it.url == tab.url }) "Bookmarked" else "Bookmark removed") },
         tool = { t -> useTool(t, b, tab, me.id, context, activity, onOver = { over = it }, onFind = { finding = true }, onShield = { shield = true }, onRead = { a, listen -> aloud = listen; article = a }) },
         all = { tools.sheet = ToolSheet.All },
+        small = onBack,
         newTab = { b.add(false) }, newPrivate = { b.add(true) }, library = { over = Over.Library },
         downloads = { runCatching { context.startActivity(Intent(android.app.DownloadManager.ACTION_VIEW_DOWNLOADS)) }.onFailure { AppState.toast("Your downloads are in the phone's Files app.") } },
         settings = { over = Over.Settings },

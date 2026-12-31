@@ -105,8 +105,8 @@ export function BadgeArt({ name, size = 24, title }) {
   );
 }
 
-/** The badges on a profile in one small pill; a click shows them all with what they mean. children: a button for the owner of the profile. */
-export function BadgeList({ badges, name, children = null }) {
+/** The badges on a profile in one small pill; a click shows them all with what they mean. children: a button for the owner of the profile. tests: the badges of someone's test results; onTest opens one. */
+export function BadgeList({ badges, name, tests = [], onTest, children = null }) {
   const t = useT();
   const [catalog, setCatalog] = useState({});
   const [open, setOpen] = useState(false);
@@ -115,12 +115,12 @@ export function BadgeList({ badges, name, children = null }) {
     loadBadgeCatalog().then((c) => alive && setCatalog(c));
     return () => { alive = false; };
   }, []);
-  if (!badges?.length) return children;
+  if (!badges?.length && !tests.length) return children;
   // built-in badges have their names in i18n; staff-made ones use their own
-  const list = badges.map((b) => {
+  const list = (badges || []).map((b) => {
     const known = BADGES[b]; const c = catalog[b];
     return known || c ? { key: b, icon: c?.icon || known, name: known ? t(`b_${b}`) : c.name, about: known ? t(`b_${b}_hint`) : c.description } : null;
-  }).filter(Boolean);
+  }).filter(Boolean).concat(tests.map((b) => ({ about: t('bt_from'), ...b })));
   return (
     <div className="badge-list">
       <button type="button" className="badge-strip" aria-label={t('badges_see')} onClick={() => setOpen(true)}>
@@ -132,7 +132,7 @@ export function BadgeList({ badges, name, children = null }) {
           <div className="modal card badge-sheet" role="dialog" aria-modal="true" aria-label={t('badgesLabel')} onClick={(e) => e.stopPropagation()}>
             <h2>{name ? t('badges_of', { name }) : t('badgesLabel')}</h2>
             <div className="badge-grid">
-              {list.map((b) => <div key={b.key}><BadgeArt name={b.icon} size={52} /><strong>{b.name}</strong><span className="small muted">{b.about}</span></div>)}
+              {list.map((b) => <div key={b.key}><BadgeArt name={b.icon} size={52} /><strong>{b.name}</strong><span className="small muted">{b.about}</span>{b.test && onTest && <button type="button" className="link-btn small" onClick={() => { setOpen(false); onTest(b.test); }}>{t('bt_see')}</button>}</div>)}
             </div>
             <div className="row end"><button type="button" className="btn primary" onClick={() => setOpen(false)}>{t('done')}</button></div>
           </div>

@@ -46,5 +46,32 @@ fun badgeArt(name: String): Int = when (name) {
     "book" -> R.drawable.badge_book
     "cat" -> R.drawable.badge_cat
     "ghost" -> R.drawable.badge_ghost
+    // the tests' results
+    "test_intj" -> R.drawable.badge_test_intj
+    "test_intp" -> R.drawable.badge_test_intp
+    "test_entj" -> R.drawable.badge_test_entj
+    "test_entp" -> R.drawable.badge_test_entp
+    "test_infj" -> R.drawable.badge_test_infj
+    "test_infp" -> R.drawable.badge_test_infp
+    "test_enfj" -> R.drawable.badge_test_enfj
+    "test_enfp" -> R.drawable.badge_test_enfp
+    "test_istj" -> R.drawable.badge_test_istj
+    "test_isfj" -> R.drawable.badge_test_isfj
+    "test_estj" -> R.drawable.badge_test_estj
+    "test_esfj" -> R.drawable.badge_test_esfj
+    "test_istp" -> R.drawable.badge_test_istp
+    "test_isfp" -> R.drawable.badge_test_isfp
+    "test_estp" -> R.drawable.badge_test_estp
+    "test_esfp" -> R.drawable.badge_test_esfp
+    "test_brain_18" -> R.drawable.badge_test_brain_18
+    "test_brain_15" -> R.drawable.badge_test_brain_15
+    "test_brain_11" -> R.drawable.badge_test_brain_11
+    "test_brain_7" -> R.drawable.badge_test_brain_7
+    "test_brain_0" -> R.drawable.badge_test_brain_0
+    "test_feelings_self" -> R.drawable.badge_test_feelings_self
+    "test_feelings_calm" -> R.drawable.badge_test_feelings_calm
+    "test_feelings_read" -> R.drawable.badge_test_feelings_read
+    "test_feelings_care" -> R.drawable.badge_test_feelings_care
+    "test_feelings_bond" -> R.drawable.badge_test_feelings_bond
     else -> R.drawable.badge_star
 }

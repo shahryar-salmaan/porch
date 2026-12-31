@@ -161,15 +161,23 @@ internal fun GameSearchBubble(onOpen: (String) -> Unit) {
         }
         return
     }
+    // on the right, below the title: nothing to press is there in a chat or the feed
+    DragPiece(GameSearch.place, { GameSearch.place = it }, 0.13f) { LookingPill(now.kind, ((time - now.began) / 1000).coerceAtLeast(0), now.coins, onOpen = { onOpen(findId(now.kind, now.coins)) }, onStop = GameSearch::stop) }
+}
+
+/** Something small that floats over Porch and goes where a finger drags it; first on the right, [down] part of the way down. */
+@Composable
+internal fun DragPiece(place: Offset?, onPlace: (Offset) -> Unit, down: Float, content: @Composable () -> Unit) {
+    val put by androidx.compose.runtime.rememberUpdatedState(place)
     BoxWithConstraints(Modifier.fillMaxSize().systemBarsPadding()) {
         val room = IntSize(constraints.maxWidth, constraints.maxHeight)
         var size by remember { mutableStateOf(IntSize.Zero) }
         fun inside(o: Offset) = Offset(o.x.coerceIn(0f, (room.width - size.width).coerceAtLeast(0).toFloat()), o.y.coerceIn(0f, (room.height - size.height).coerceAtLeast(0).toFloat()))
-        // on the right, below the title: nothing to press is there in a chat or the feed
-        val at = inside(GameSearch.place ?: Offset(room.width.toFloat(), room.height * 0.13f))
+        val first = Offset(room.width.toFloat(), room.height * down)
+        val at = inside(place ?: first)
         Box(Modifier.offset { IntOffset(at.x.toInt(), at.y.toInt()) }.onSizeChanged { size = it }.pointerInput(room) {
-            detectDragGestures { change, by -> change.consume(); GameSearch.place = inside((GameSearch.place ?: Offset(room.width.toFloat(), room.height * 0.13f)).let(::inside) + by) }
-        }.padding(8.dp)) { LookingPill(now.kind, ((time - now.began) / 1000).coerceAtLeast(0), now.coins, onOpen = { onOpen(findId(now.kind, now.coins)) }, onStop = GameSearch::stop) }
+            detectDragGestures { change, by -> change.consume(); onPlace(inside(inside(put ?: first) + by)) }
+        }.padding(8.dp)) { content() }
     }
 }
 

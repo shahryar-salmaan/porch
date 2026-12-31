@@ -36,6 +36,7 @@ export const EXPORT_LISTS = [
   ['close_friends', 'close_friends', 'owner_id', 'friend_id', '*'],
   ['muted_words', 'muted_words', 'owner_id', 'word', '*'],
   ['my_stickers', 'my_stickers', 'profile_id', 'id', '*'],
+  ['test_results', 'test_results', 'profile_id', 'id', '*'],
   ['favourite_stickers', 'favourite_stickers', 'profile_id', 'sticker', '*'],
   ['coins', 'coin_ledger', 'profile_id', 'id', '*'],
   ['from_the_coin_shop', 'shop_owned', 'profile_id', 'item_id', '*'],

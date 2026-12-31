@@ -55,7 +55,7 @@ private const val IN_ROW = 6
 
 /** The badges on a profile, side by side in one small pill like a collection; a tap shows them all with what they mean. */
 @Composable
-internal fun ProfileBadges(profileId: String, name: String, preview: Boolean = false) {
+internal fun ProfileBadges(profileId: String, name: String, preview: Boolean = false, about: com.porch.app.data.ProfileDetails? = null) {
     val viewer = AppState.me?.id ?: return
     val version by AppState.version.collectAsState()
     var badges by remember(viewer, profileId) { mutableStateOf(ProfileMemory.badges(viewer, profileId)) }
@@ -66,18 +66,24 @@ internal fun ProfileBadges(profileId: String, name: String, preview: Boolean = f
         }
     }
     val mine = viewer == profileId && !preview
+    // the results of the tests stand here too, as badges that change with the result (the owner's wish)
+    val history = rememberTestHistory()
+    val tests = remember(about, history) { history.badges(about) }
+    val all = badges + tests
+    var result by remember(viewer, profileId) { mutableStateOf<String?>(null) }
+    result?.let { t -> about?.let { TestResultSheet(t, it, name, mine) { result = null } } }
     var open by remember(viewer, profileId) { mutableStateOf(false) }
     var choosing by remember(viewer, profileId) { mutableStateOf(false) }
     if (choosing) BadgeVisibility(profileId, badges) { choosing = false }
     if (open) PorchSheet(if (mine) "Your badges" else "$name's badges", onDismiss = { open = false }) { close ->
-        BadgeCollection(badges, if (mine) ({ close { choosing = true } }) else null)
+        BadgeCollection(all, if (mine && badges.isNotEmpty()) ({ close { choosing = true } }) else null) { t -> close { result = t } }
     }
     // Your own badges may all be hidden: then a line stays, so you can show them again.
     var hidden by com.porch.app.ui.components.rememberLast("hidden-badges/$profileId", false)
     LaunchedEffect(viewer, profileId, badges.isEmpty()) {
         if (mine && badges.isEmpty()) runCatching { Repo.badgeKeys(profileId) }.onSuccess { hidden = it.isNotEmpty() }
     }
-    if (badges.isNotEmpty()) BadgeStrip(badges) { if (!preview) open = true }
+    if (all.isNotEmpty()) BadgeStrip(all) { if (!preview) open = true }
     else if (mine && hidden) Row(Modifier.clip(RoundedCornerShape(6.dp)).clickable { choosing = true }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         val quiet = MaterialTheme.colorScheme.onSurfaceVariant
         Icon(PorchIcons.Hide, null, Modifier.size(15.dp), tint = quiet)
@@ -99,7 +105,7 @@ internal fun BadgeStrip(badges: List<BadgeInfo>, onOpen: () -> Unit) = Row(
 
 /** Every badge on a tile of its own; the picked one says what it stands for. Never scrolls by itself: the sheet does, and two inside each other close the app. */
 @Composable
-internal fun BadgeCollection(badges: List<BadgeInfo>, onChoose: (() -> Unit)?) = Column(Modifier.padding(horizontal = Space.lg), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+internal fun BadgeCollection(badges: List<BadgeInfo>, onChoose: (() -> Unit)?, onTest: (String) -> Unit = {}) = Column(Modifier.padding(horizontal = Space.lg), verticalArrangement = Arrangement.spacedBy(10.dp)) {
     var picked by remember(badges) { mutableStateOf(badges.firstOrNull()?.key) }
     badges.chunked(3).forEach { row ->
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -118,6 +124,7 @@ internal fun BadgeCollection(badges: List<BadgeInfo>, onChoose: (() -> Unit)?) =
     badges.firstOrNull { it.key == picked }?.takeIf { it.description.isNotBlank() }?.let {
         Text(it.description, Modifier.fillMaxWidth().padding(vertical = Space.xs), style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
+    picked?.takeIf { it.startsWith("test_") }?.let { k -> CardButton("See the result", Modifier.fillMaxWidth(), onClick = { onTest(k.removePrefix("test_")) }) }
     if (onChoose != null) CardButton("Choose what shows", Modifier.fillMaxWidth(), onClick = onChoose)
 }
 
