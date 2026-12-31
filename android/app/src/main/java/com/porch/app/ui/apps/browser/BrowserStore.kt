@@ -49,12 +49,15 @@ internal val START_MARKS = listOf(
  */
 internal class BrowserStore private constructor(private val file: AtomicFile) {
     var kept by mutableStateOf(BrowserKept()); private set
+    val icons = SiteIcons(File(file.baseFile.parentFile, file.baseFile.nameWithoutExtension + ".icons"), scope)
     @Volatile var closed = false; private set
     private var saving: Job? = null
     private val writing = Mutex()
 
     fun change(now: Boolean = false, how: (BrowserKept) -> BrowserKept) {
+        val before = kept.visits.size
         kept = how(kept)
+        if (kept.visits.size < before) icons.only((kept.marks.map { it.url } + kept.visits.map { it.url } + kept.tabs.map { it.url }).map { siteOf(it, true) }.toSet())
         saving?.cancel()
         saving = scope.launch { if (!now) delay(600); write() }
     }
@@ -65,7 +68,7 @@ internal class BrowserStore private constructor(private val file: AtomicFile) {
         val out = runCatching { file.startWrite() }.getOrNull() ?: return@withLock
         runCatching { out.write(text) }.onSuccess { file.finishWrite(out) }.onFailure { file.failWrite(out) }
     }
-    private fun close() { closed = true; saving?.cancel(); scope.launch { writing.withLock { file.delete() } } }
+    private fun close() { closed = true; saving?.cancel(); icons.clear(); scope.launch { writing.withLock { file.delete() } } }
 
     companion object {
         private val json = Json { ignoreUnknownKeys = true; coerceInputValues = true }
@@ -79,7 +82,7 @@ internal class BrowserStore private constructor(private val file: AtomicFile) {
 
         /** Signing out: what these profiles kept goes. */
         fun clear(c: Context, profiles: List<String>) = synchronized(open) {
-            profiles.forEach { p -> open.remove(p)?.close() ?: scope.launch { place(c, p).delete() } }
+            profiles.forEach { p -> open.remove(p)?.close() ?: scope.launch { place(c, p).run { File(baseFile.parentFile, baseFile.nameWithoutExtension + ".icons").deleteRecursively(); delete() } } }
         }
     }
 }

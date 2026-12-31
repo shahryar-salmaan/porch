@@ -156,14 +156,37 @@ fun BrowserScreen(onBack: () -> Unit) {
         }
     }
 
-    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    val acts = MenuActs(
+        back = ::leavePage, forward = { if (tab.ahead != null) b.goOn(tab) else tab.web?.goForward() }, shield = { shield = true },
+        reload = { if (tab.progress < 100 || tab.coming != null) { tab.web?.stopLoading(); tab.coming = null; tab.progress = 100 } else w.reload(tab) },
+        share = { ShareInto.words(withoutTracking(tab.url)) },
+        shareOut = { shareOut(context, withoutTracking(tab.url)) },
+        mark = { store.change { k -> if (k.marks.any { it.url == tab.url }) k.copy(marks = k.marks.filter { it.url != tab.url }) else k.copy(marks = k.marks + Mark(tab.url, tab.title.ifBlank { siteOf(tab.url, true) })) }
+            AppState.toast(if (store.kept.marks.any { it.url == tab.url }) "Bookmarked" else "Bookmark removed") },
+        note = { noteFrom(me.id, (tab.title + "\n" + withoutTracking(tab.url)).trim()) },
+        find = { finding = true },
+        read = { tab.web?.evaluateJavascript(READ_SCRIPT) { a -> readArticle(a)?.let { article = it } ?: AppState.toast("There is no article on this page to show.") } },
+        desktop = { tab.desktop = !tab.desktop; tab.web?.let { w.tune(tab, it); it.reload() } },
+        print = { runCatching { val name = tab.title.ifBlank { "Page" }.take(60)
+            (activity?.getSystemService(Context.PRINT_SERVICE) as android.print.PrintManager).print(name, tab.web!!.createPrintDocumentAdapter(name), null) }.onFailure { AppState.toast("This phone can't print.") } },
+        other = { openElsewhere(context, tab.url) },
+        newTab = { b.add(false) }, newPrivate = { b.add(true) }, library = { over = Over.Library },
+        downloads = { runCatching { context.startActivity(Intent(android.app.DownloadManager.ACTION_VIEW_DOWNLOADS)) }.onFailure { AppState.toast("Your downloads are in the phone's Files app.") } },
+        settings = { over = Over.Settings },
+    )
+
+    androidx.compose.runtime.CompositionLocalProvider(LocalSiteIcons provides store.icons) { Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
             when {
                 finding -> FindBar(w.foundAt, onFind = { if (it.isEmpty()) { tab.web?.clearMatches(); w.foundAt = null } else tab.web?.findAllAsync(it) }, onNext = { tab.web?.findNext(it) }, onClose = { finding = false; tab.web?.clearMatches(); w.foundAt = null })
-                else -> AddressBar(BarLook(tab.coming?.let(::siteOf) ?: siteOf(tab.troubleAt.takeIf { tab.trouble != null } ?: tab.url), secure = tab.coming == null && tab.trouble == null && tab.url.isNotEmpty(), loading = tab.progress < 100 || tab.coming != null,
-                    progress = tab.progress, private = tab.private, blocking = store.kept.block && siteOf(tab.url) !in store.kept.allowed, stopped = tab.stopped), typing, full = tab.url,
-                    onType = { typing = true }, onStopTyping = { typing = false }, onGo = ::go, onReload = { if (tab.progress < 100 || tab.coming != null) { tab.web?.stopLoading(); tab.coming = null; tab.progress = 100 } else w.reload(tab) }, onShield = { shield = true },
-                    suggest = { suggestions(it, store.kept.marks, if (tab.private) emptyList() else store.kept.visits) }, engine = SearchEngine.of(store.kept.engine).label)
+                typing -> {}
+                else -> TopBar(BarLook(tab.coming?.let(::siteOf) ?: siteOf(tab.troubleAt.takeIf { tab.trouble != null } ?: tab.url), secure = tab.coming == null && tab.trouble == null && tab.url.isNotEmpty(), loading = tab.progress < 100 || tab.coming != null,
+                    progress = tab.progress, private = tab.private), b.tabs.count { it.private == tab.private }, start = tab.empty,
+                    onHome = { w.offer = null; b.home(tab) }, onLeave = ::leavePage, onType = { typing = true }, onShield = { if (trouble(tab)) shield = true }, onNew = { b.add(tab.private) }, onTabs = { b.shoot(tab); over = Over.Tabs }, onMenu = { menu = true }) {
+                    val loading = tab.progress < 100 || tab.coming != null
+                    BrowserMenu(menu, MenuLook(page = tab.url.isNotEmpty() && tab.trouble == null, marked = store.kept.marks.any { it.url == tab.url }, desktop = tab.desktop, back = !tab.empty, forward = tab.canForward || tab.ahead != null, loading = loading,
+                        stopped = tab.stopped, blocking = store.kept.block && siteOf(tab.url) !in store.kept.allowed, apart = BrowserTabs.keepsApart), onDismiss = { menu = false }, act = acts)
+                }
             }
             Box(Modifier.weight(1f)) {
                 if (ready) PageView(tab)
@@ -171,15 +194,22 @@ fun BrowserScreen(onBack: () -> Unit) {
                 when {
                     trouble != null -> TroublePage(trouble, siteOf(tab.troubleAt), onAgain = { w.reload(tab) }, onAnyway = { tab.letThrough = siteOf(tab.troubleAt); b.open(tab, tab.troubleAt) },
                         onOther = { openElsewhere(context, tab.troubleAt) }, onLeave = ::leavePage)
-                    tab.empty -> StartPage(tab.private, store.kept, onOpen = { b.open(tab, it) }, onLibrary = { over = Over.Library }, sync = b.sync.stage, onSync = { over = Over.Phones }, onRemove = { m -> store.change { it.copy(marks = it.marks - m) }; b.sync.push() })
+                    tab.empty -> StartPage(tab.private, store.kept, onType = { typing = true }, onOpen = { b.open(tab, it) }, onLibrary = { over = Over.Library }, onRemove = { m -> store.change { it.copy(marks = it.marks - m) }; b.sync.push() },
+                        onPrivate = if (BrowserTabs.keepsApart) ({ b.add(true) }) else null, goOn = tab.ahead ?: store.kept.visits.firstOrNull()?.takeIf { !tab.private }?.let { GoOn(it.title, it.url) },
+                        onGoOn = { if (tab.ahead != null) b.goOn(tab) else store.kept.visits.firstOrNull()?.let { b.open(tab, it.url) } }, sync = b.sync.stage, onSync = { over = Over.Phones })
+                }
+                if (typing) Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).pointerInput(Unit) {}) {
+                    val clips = remember { context.getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager }
+                    // whether something was copied can be seen without reading it
+                    val has = remember { runCatching { clips?.primaryClipDescription?.hasMimeType("text/*") == true }.getOrDefault(false) }
+                    Typing(tab.url, { typing = false }, ::go, { suggestions(it, store.kept.marks, if (tab.private) emptyList() else store.kept.visits) }, SearchEngine.of(store.kept.engine).label,
+                        lately = if (tab.private) emptyList() else remember { lately(store.kept.visits) }, copied = if (has) ({ runCatching { clips?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString() }.getOrNull() }) else null)
                 }
                 article?.let { ReadingPage(it, siteOf(tab.url, true), store.kept.textSize) { article = null } }
                 if (store.kept.saveData && !tab.pictures && !tab.empty && trouble == null && article == null)
                     PicturesPill { tab.pictures = true; tab.web?.let { w.tune(tab, it) } }
             }
             w.offer?.let { site -> if (!typing && !finding && trouble(tab)) FillBar(b.vault.kept.logins.filter { it.site == site }, onPick = { w.fill(tab, it) }, onClose = { w.offer = null }) }
-            if (!typing && !finding) BottomBar(canBack = !tab.empty, canForward = tab.canForward || tab.ahead != null, tabs = b.tabs.count { it.private == tab.private }, private = tab.private,
-                onBack = ::leavePage, onForward = { val ahead = tab.ahead; if (ahead != null) b.open(tab, ahead) else tab.web?.goForward() }, onSearch = { typing = true }, onTabs = { b.shoot(tab); over = Over.Tabs }, onMenu = { menu = true })
         }
         // over the page: the empty box keeps taps from reaching it
         if (over != Over.None) Box(Modifier.fillMaxSize().imePadding().pointerInput(Unit) {}) { when (over) {
@@ -201,25 +231,9 @@ fun BrowserScreen(onBack: () -> Unit) {
             }
             AndroidView({ FrameLayout(it).apply { setBackgroundColor(android.graphics.Color.BLACK) } }, Modifier.fillMaxSize().background(Color.Black)) { box -> put(film, box) }
         }
-    }
+    } }
 
-    if (menu) MenuSheet(tab, store.kept, isMarked = store.kept.marks.any { it.url == tab.url }, onDismiss = { menu = false }, act = MenuActs(
-        share = { ShareInto.words(withoutTracking(tab.url)) },
-        shareOut = { shareOut(context, withoutTracking(tab.url)) },
-        mark = { store.change { k -> if (k.marks.any { it.url == tab.url }) k.copy(marks = k.marks.filter { it.url != tab.url }) else k.copy(marks = k.marks + Mark(tab.url, tab.title.ifBlank { siteOf(tab.url, true) })) }
-            AppState.toast(if (store.kept.marks.any { it.url == tab.url }) "Bookmarked" else "Bookmark removed") },
-        note = { noteFrom(me.id, (tab.title + "\n" + withoutTracking(tab.url)).trim()) },
-        find = { finding = true },
-        read = { tab.web?.evaluateJavascript(READ_SCRIPT) { a -> readArticle(a)?.let { article = it } ?: AppState.toast("There is no article on this page to show.") } },
-        desktop = { tab.desktop = !tab.desktop; tab.web?.let { w.tune(tab, it); it.reload() } },
-        print = { runCatching { val name = tab.title.ifBlank { "Page" }.take(60)
-            (activity?.getSystemService(Context.PRINT_SERVICE) as android.print.PrintManager).print(name, tab.web!!.createPrintDocumentAdapter(name), null) }.onFailure { AppState.toast("This phone can't print.") } },
-        other = { openElsewhere(context, tab.url) },
-        newTab = { b.add(false) }, newPrivate = { b.add(true) }, library = { over = Over.Library },
-        downloads = { runCatching { context.startActivity(Intent(android.app.DownloadManager.ACTION_VIEW_DOWNLOADS)) }.onFailure { AppState.toast("Your downloads are in the phone's Files app.") } },
-        settings = { over = Over.Settings },
-    ))
-    if (shield) ShieldSheet(siteOf(tab.url), tab.stopped, store.kept, onDismiss = { shield = false },
+    if (shield) ShieldSheet(siteOf(tab.url), tab.coming == null, tab.stopped, store.kept, onDismiss = { shield = false },
         onSite = { yes -> b.allow(siteOf(tab.url), !yes); tab.web?.reload() })
     (w.ask as? Ask.Save)?.let { a -> SaveSheet(a.login, known = b.vault.kept.logins.any { it.site == a.login.site && it.name == a.login.name }, onDismiss = { if (w.ask === a) w.ask = null },
         onNever = { b.vault.change { it.copy(never = it.never - a.login.site + a.login.site) }; b.sync.push() },

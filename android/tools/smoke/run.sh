@@ -165,11 +165,13 @@ go streaks apps/streaks "Streaks"
 go coins apps/coins "Coins"
 go trip apps/trip "Trip"
 # a page is really made here (Android's web part), also when the test phone has no internet; then its menu and a second tab
-go browser apps/browser "Search or type an address"; tap Wikipedia; sleep 6; look browser-page "Browser menu"; tap_at 917 913; look browser-menu "New private tab"
+go browser apps/browser "Search or type an address"; tap Wikipedia; sleep 6; look browser-page "Browser menu"; tap_at 929 72; look browser-menu "New private tab"
 sh_ input swipe 540 1700 540 700 300; sleep 1; look browser-menu-end "Browser settings"; tap "Browser settings"; look browser-settings "The same on all your phones"
 tap "The same on all your phones"; look browser-phones "Sign in once, on every phone"
 # Back closes this page, then goes from the web page to the start page, never straight out of the Browser
-sh_ input keyevent 4; sleep 1; sh_ input keyevent 4; look browser-back "Search or type an address"
+sh_ input keyevent 4; sleep 1; sh_ input keyevent 4; look browser-back "Continue"
+# "Continue" opens the page again, the house goes back to the start page
+tap Continue; sleep 4; look browser-again "Browser menu"; tap_at 71 72; look browser-home "Search or type an address"
 echo "== another account, there and back"
 sh_ am force-stop $PKG; sh_ am start -n $PKG/.MainActivity > /dev/null
 # sliding between the main tabs, at the top, where there are no photos that slide themselves

@@ -297,6 +297,8 @@ internal class BrowserWindow(app: Context, private val b: BrowserTabs) {
         override fun onProgressChanged(view: WebView, now: Int) { tab.progress = now }
         override fun onReceivedTitle(view: WebView, title: String?) { if (!title.isNullOrBlank() && tab.trouble == null) tab.title = title.trim().take(200) }
 
+        override fun onReceivedIcon(view: WebView, icon: android.graphics.Bitmap?) { if (icon != null && !tab.private && tab.trouble == null && siteOf(view.url) == siteOf(tab.url)) b.store.icons.keep(siteOf(tab.url, true), icon) }
+
         // A page wants a new window: only after a tap, and then it is a tab like any other, with its real address on top.
         override fun onCreateWindow(view: WebView, dialog: Boolean, touched: Boolean, result: Message): Boolean {
             if (!touched || b.tabs.size >= BrowserTabs.MOST_TABS) return false

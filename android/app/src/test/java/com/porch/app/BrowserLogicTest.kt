@@ -51,4 +51,11 @@ class BrowserLogicTest {
         assertEquals(BackStep.Leave, backStep(pageBefore = false, opener = false, empty = true, fromPorch = false))
         assertEquals(BackStep.Leave, backStep(pageBefore = false, opener = false, empty = false, fromPorch = true))   // a link from a chat
     }
+
+    @Test fun whatWasSearchedLately() {
+        assertEquals("train to sylhet", searchWords("https://www.google.com/search?client=x&q=train+to+sylhet&ie=UTF-8"))
+        assertEquals("রেল", searchWords("https://duckduckgo.com/?q=%E0%A6%B0%E0%A7%87%E0%A6%B2"))
+        assertNull(searchWords("https://www.google.com/maps?q=dhaka")); assertNull(searchWords("https://a.com/search?q=x")); assertNull(searchWords("https://www.google.com/search?q="))
+        assertEquals(listOf(Past("train"), Past("A page", "https://a.com/1")), lately(listOf(Visit("https://www.google.com/search?q=train", "train - Google Search", 3), Visit("https://a.com/1", "A page", 2), Visit("https://www.google.com/search?q=Train&start=10", "", 1))))
+    }
 }

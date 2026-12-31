@@ -8,6 +8,17 @@ export function atName(path) {
   return m ? m[1].toLowerCase() : null;
 }
 
+/** Posts in two columns that end at about the same height, the newest on top: a photo counts by its usual shape, words by how many. */
+export function inColumns(posts) {
+  const sides = [[], []], tall = [0, 0];
+  for (const p of posts) {
+    const n = p.body.length;
+    const i = tall[1] < tall[0] ? 1 : 0;
+    sides[i].push(p); tall[i] += p.image_url ? 1.15 : n <= 40 ? 0.7 : 0.6 + Math.min(n, 220) / 260;
+  }
+  return sides.filter((s) => s.length);
+}
+
 const words = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const short = (s, n) => { const w = [...s.replace(/\s+/g, ' ').trim()]; return w.length > n ? `${w.slice(0, n - 1).join('')}…` : w.join(''); };
 

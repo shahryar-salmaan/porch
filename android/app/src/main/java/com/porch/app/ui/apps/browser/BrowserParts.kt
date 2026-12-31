@@ -65,73 +65,9 @@ import com.porch.app.ui.components.Text
 import com.porch.app.ui.theme.Space
 
 /** What the address bar says. [site] is always the real site of the page, never the page's own words. */
-internal data class BarLook(val site: String = "", val secure: Boolean = false, val loading: Boolean = false, val progress: Int = 100, val private: Boolean = false, val blocking: Boolean = true, val stopped: Int = 0)
+internal data class BarLook(val site: String = "", val secure: Boolean = false, val loading: Boolean = false, val progress: Int = 100, val private: Boolean = false)
 
 internal val PrivateInk = Color(0xFF8E7CF0)
-
-@Composable
-internal fun AddressBar(
-    look: BarLook, typing: Boolean, full: String, onType: () -> Unit, onStopTyping: () -> Unit, onGo: (String) -> Unit, onReload: () -> Unit, onShield: () -> Unit,
-    suggest: (String) -> List<Mark>, engine: String,
-) {
-    val soft = MaterialTheme.colorScheme.onSurfaceVariant
-    if (typing) return Typing(full, onStopTyping, onGo, suggest, engine)
-    Column {
-        Row(Modifier.fillMaxWidth().padding(start = Space.md, end = 4.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Row(
-                Modifier.weight(1f).height(46.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                    .then(if (look.private) Modifier.border(1.5.dp, PrivateInk, CircleShape) else Modifier)
-                    .clickable(onClickLabel = "Search or type an address", onClick = onType).padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(if (look.private) PorchIcons.Hide else if (look.secure) PorchIcons.Lock else if (look.site.isEmpty()) PorchIcons.Search else PorchIcons.Globe,
-                    if (look.private) "Private tab" else if (look.secure) "Secure connection" else null, Modifier.size(18.dp), tint = if (look.private) PrivateInk else soft)
-                // a long address is cut at the front: the end of a site's name says whose it is
-                Text(if (look.site.isEmpty()) "Search or type an address" else look.site.removePrefix("www."), Modifier.weight(1f).padding(horizontal = 10.dp), maxLines = 1,
-                    overflow = if (look.site.isEmpty()) TextOverflow.Ellipsis else TextOverflow.StartEllipsis, color = if (look.site.isEmpty()) soft else MaterialTheme.colorScheme.onSurface)
-                if (look.site.isNotEmpty()) IconButton(onClick = onReload) { Icon(if (look.loading) PorchIcons.Close else PorchIcons.Refresh, if (look.loading) "Stop" else "Load again", Modifier.size(20.dp), tint = soft) }
-            }
-            if (look.site.isNotEmpty()) Row(Modifier.padding(start = 4.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onShield).heightIn(min = 46.dp).padding(horizontal = 10.dp)
-                .semantics(mergeDescendants = true) { contentDescription = if (look.blocking) "${look.stopped} ads and trackers stopped" else "Ads are let through here" }, verticalAlignment = Alignment.CenterVertically) {
-                Icon(if (look.blocking) PorchIcons.ShieldCheck else PorchIcons.Shield, null, Modifier.size(22.dp), tint = if (look.blocking) MaterialTheme.colorScheme.primary else soft)
-                if (look.blocking && look.stopped > 0) Text(if (look.stopped > 999) "999+" else "${look.stopped}", Modifier.padding(start = 4.dp), style = MaterialTheme.typography.labelLarge)
-            } else Spacer(Modifier.width(8.dp))
-        }
-        Box(Modifier.fillMaxWidth().height(2.dp)) {
-            if (look.loading && look.site.isNotEmpty()) Box(Modifier.fillMaxWidth(look.progress.coerceIn(8, 100) / 100f).height(2.dp).background(if (look.private) PrivateInk else MaterialTheme.colorScheme.primary))
-        }
-    }
-}
-
-/** The address bar while someone types: their own pages that fit stand under it. Nothing typed is sent anywhere before Go. */
-@Composable
-private fun Typing(full: String, onStop: () -> Unit, onGo: (String) -> Unit, suggest: (String) -> List<Mark>, engine: String) {
-    var words by remember { mutableStateOf(TextFieldValue(full, TextRange(0, full.length))) }
-    val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
-    val typed = words.text.trim()
-    val fits = remember(typed) { if (typed == full) emptyList() else suggest(typed) }
-    Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = Space.md, top = 6.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onStop) { Icon(PorchIcons.Back, "Back to the page") }
-            Row(Modifier.weight(1f).height(46.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.weight(1f)) {
-                    BasicTextField(words, { words = it }, Modifier.fillMaxWidth().focusRequester(focus).semantics { contentDescription = "Address" }, singleLine = true,
-                        textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface), cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go), keyboardActions = KeyboardActions { onGo(words.text) })
-                    if (words.text.isEmpty()) Text("Search or type an address", color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-                }
-                if (words.text.isNotEmpty()) IconButton(onClick = { words = TextFieldValue("") }) { Icon(PorchIcons.Close, "Clear", Modifier.size(20.dp)) } else Spacer(Modifier.width(16.dp))
-            }
-        }
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-            if (typed.isNotEmpty() && typed != full) {
-                val address = webAddress(typed)
-                PageRow(address?.let { siteOf(it) } ?: typed, if (address != null) "Open" else "Search with $engine", if (address != null) PorchIcons.Globe else PorchIcons.Search) { onGo(typed) }
-            }
-            fits.forEach { m -> PageRow(m.title, siteOf(m.url, true), null, letter = m) { onGo(m.url) } }
-        }
-    }
-}
 
 /** A page in a list: its letter (or a sign), its name and its site. */
 @Composable
@@ -148,12 +84,18 @@ internal fun PageRow(title: String, text: String, icon: ImageVector?, letter: Ma
 
 private val LetterInks = listOf(0xFF2F80ED, 0xFFE5484D, 0xFF1FA35B, 0xFF8E4EC6, 0xFFF2711C, 0xFF0E8C8C, 0xFFE0457B, 0xFF4C5BD4).map { Color(it) }
 
-/** A site's first letter in its own colour: its real picture would have to be asked for on the internet. */
+/** A site's own little picture when it was opened here before; until then its first letter in its own colour. */
 @Composable
-internal fun SiteLetter(m: Mark, size: Int) {
+internal fun SiteLetter(m: Mark, size: Int, round: Boolean = false) {
     val site = siteOf(m.url, true)
-    Box(Modifier.size(size.dp).clip(RoundedCornerShape((size * 0.32f).dp)).background(LetterInks[Math.floorMod(site.hashCode(), LetterInks.size)]), contentAlignment = Alignment.Center) {
-        Text((m.title.ifBlank { site }.firstOrNull { it.isLetterOrDigit() } ?: '?').uppercase(), color = Color.White, fontWeight = FontWeight.Bold, style = if (size > 44) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleMedium)
+    val icons = LocalSiteIcons.current
+    LaunchedEffect(icons, site) { icons?.look(site) }
+    val icon = icons?.shown(site)
+    val shape = if (round) CircleShape else RoundedCornerShape((size * 0.32f).dp)
+    Box(Modifier.size(size.dp).clip(shape).background(if (icon != null) Color.White else LetterInks[Math.floorMod(site.hashCode(), LetterInks.size)]), contentAlignment = Alignment.Center) {
+        if (icon != null) androidx.compose.foundation.Image(icon, null, Modifier.size((size * 0.62f).dp).clip(RoundedCornerShape((size * 0.12f).dp)), contentScale = ContentScale.Fit)
+        else Text((m.title.ifBlank { site }.firstOrNull { it.isLetterOrDigit() } ?: '?').uppercase(), color = Color.White, fontWeight = FontWeight.Bold,
+            style = if (size > 44) MaterialTheme.typography.titleLarge else if (size < 30) MaterialTheme.typography.labelMedium else MaterialTheme.typography.titleMedium)
     }
 }
 
@@ -173,72 +115,6 @@ internal fun FindBar(found: Pair<Int, Int>?, onFind: (String) -> Unit, onNext: (
         IconButton(onClick = { onNext(false) }) { Icon(PorchIcons.Up, "The one before") }
         IconButton(onClick = { onNext(true) }) { Icon(PorchIcons.Down, "The next one") }
     }
-}
-
-@Composable
-internal fun BottomBar(canBack: Boolean, canForward: Boolean, tabs: Int, private: Boolean, onBack: () -> Unit, onForward: () -> Unit, onSearch: () -> Unit, onTabs: () -> Unit, onMenu: () -> Unit) {
-    val ink = MaterialTheme.colorScheme.onSurface
-    Column {
-        Box(Modifier.fillMaxWidth().height(0.5.dp).background(MaterialTheme.colorScheme.outlineVariant))
-        Row(Modifier.fillMaxWidth().height(52.dp).padding(horizontal = Space.sm), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack, enabled = canBack) { Icon(PorchIcons.Left, "Page before", Modifier.size(24.dp)) }
-            IconButton(onClick = onForward, enabled = canForward) { Icon(PorchIcons.Right, "Next page", Modifier.size(24.dp)) }
-            IconButton(onClick = onSearch) { Icon(PorchIcons.Search, "Search", Modifier.size(24.dp)) }
-            IconButton(onClick = onTabs) {
-                Box(Modifier.size(24.dp).border(2.dp, if (private) PrivateInk else ink, RoundedCornerShape(7.dp)).semantics { contentDescription = if (tabs == 1) "1 tab" else "$tabs tabs" }, contentAlignment = Alignment.Center) {
-                    Text(if (tabs > 99) "∞" else "$tabs", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = if (private) PrivateInk else ink)
-                }
-            }
-            IconButton(onClick = onMenu) { Icon(PorchIcons.More, "Browser menu", Modifier.size(24.dp)) }
-        }
-    }
-}
-
-/** A new tab: your bookmarks, the pages you open often, and what the shield has done. */
-@Composable
-internal fun StartPage(private: Boolean, kept: BrowserKept, onOpen: (String) -> Unit, onLibrary: () -> Unit, onRemove: (Mark) -> Unit, sync: SyncStage = SyncStage.On, onSync: () -> Unit = {}, now: Long = System.currentTimeMillis()) {
-    val soft = MaterialTheme.colorScheme.onSurfaceVariant
-    var taking by remember { mutableStateOf<Mark?>(null) }
-    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).verticalScroll(rememberScrollState()).padding(Space.lg), verticalArrangement = Arrangement.spacedBy(Space.lg)) {
-        if (private) Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(PrivateInk.copy(alpha = 0.14f)).padding(Space.lg)) {
-            Row(verticalAlignment = Alignment.CenterVertically) { Icon(PorchIcons.Hide, null, Modifier.size(22.dp), tint = PrivateInk); Text("Private tab", Modifier.padding(start = 10.dp), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
-            Text("Pages you open here aren't kept in your history, and what sites keep on your phone is thrown away when you close the last private tab. Your internet company, and the sites themselves, can still see your visit. Files you download stay.",
-                Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodyMedium)
-        }
-        if (!private && sync == SyncStage.Elsewhere) Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(MaterialTheme.colorScheme.primaryContainer).clickable(onClick = onSync).padding(Space.lg), verticalAlignment = Alignment.CenterVertically) {
-            Icon(PorchIcons.Computer, null, Modifier.size(24.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer)
-            Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
-                Text("Bring your Browser here", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                Text("Signed in on your other phone? Be signed in here too.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
-            }
-            Icon(PorchIcons.Right, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer)
-        }
-        val marks = kept.marks.filter { it.folder.isEmpty() }.take(12)
-        val often = remember(kept.visits, kept.marks) { if (private) emptyList() else oftenOpened(kept.visits, kept.marks, now) }
-        if (marks.isNotEmpty() || often.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            (marks + often).chunked(4).forEach { four -> Row {
-                four.forEach { m -> Column(Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).combinedClickable(onClickLabel = "Open", onLongClickLabel = if (m in kept.marks) "Remove" else null, onLongClick = if (m in kept.marks) ({ taking = m }) else null) { onOpen(m.url) }.padding(vertical = 6.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally) {
-                    SiteLetter(m, 52)
-                    Text(m.title.ifBlank { siteOf(m.url, true) }, Modifier.padding(top = 6.dp, start = 2.dp, end = 2.dp), style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
-                } }
-                repeat(4 - four.size) { Spacer(Modifier.weight(1f)) }
-            } }
-        }
-        val last = if (private) emptyList() else kept.visits.distinctBy { it.url }.take(3)
-        if (last.isNotEmpty()) Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(MaterialTheme.colorScheme.surfaceContainerLow).padding(vertical = 6.dp)) {
-            last.forEach { v -> PageRow(v.title, siteOf(v.url, true), null, letter = Mark(v.url, siteOf(v.url, true))) { onOpen(v.url) } }
-        }
-        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).clickable(onClick = onLibrary).background(MaterialTheme.colorScheme.surfaceContainerLow).padding(Space.lg), verticalAlignment = Alignment.CenterVertically) {
-            Icon(PorchIcons.Bookmark, null, Modifier.size(22.dp), tint = soft)
-            Text("Bookmarks and history", Modifier.weight(1f).padding(horizontal = 14.dp)); Icon(PorchIcons.Right, null, Modifier.size(20.dp), tint = soft)
-        }
-        if (kept.block) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-            Icon(PorchIcons.ShieldCheck, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
-            Text(if (kept.stopped == 0L) "Ads and trackers are stopped" else "${java.text.NumberFormat.getIntegerInstance(java.util.Locale.ENGLISH).format(kept.stopped)} ads and trackers stopped", Modifier.padding(start = 8.dp), style = MaterialTheme.typography.bodySmall, color = soft)
-        }
-    }
-    taking?.let { m -> PorchSheet(m.title, siteOf(m.url, true), onDismiss = { taking = null }) { close -> com.porch.app.ui.settings.ItemRow("Remove bookmark", icon = PorchIcons.Trash, danger = true) { close { onRemove(m) } } } }
 }
 
 /** Why there is no page, in plain words, and what to do. Drawn by Porch, so a page can't pretend to be it. */

@@ -81,49 +81,11 @@ import com.porch.app.ui.settings.PickRow
 import com.porch.app.ui.settings.SettingsCard
 import com.porch.app.ui.settings.ToggleRow
 
-internal class MenuActs(
-    val share: () -> Unit, val shareOut: () -> Unit, val mark: () -> Unit, val note: () -> Unit, val find: () -> Unit, val read: () -> Unit, val desktop: () -> Unit, val print: () -> Unit, val other: () -> Unit,
-    val newTab: () -> Unit, val newPrivate: () -> Unit, val library: () -> Unit, val downloads: () -> Unit, val settings: () -> Unit,
-)
-
+/** The lock and the shield: how safe this page is, what was stopped here, and letting one site through. */
 @Composable
-internal fun MenuSheet(tab: Tab, kept: BrowserKept, isMarked: Boolean, onDismiss: () -> Unit, act: MenuActs) {
-    val page = tab.url.isNotEmpty() && tab.trouble == null
-    PorchSheet(if (page) tab.title.ifBlank { siteOf(tab.url, true) }.let { if (it.length > 60) it.take(58) + "…" else it } else "Browser", if (page) siteOf(tab.url, true) else null, onDismiss = onDismiss) { close ->
-        MenuBody(page, isMarked, tab.desktop, { a -> close(a) }, act)
-    }
-}
-
-@Composable
-internal fun MenuBody(page: Boolean, isMarked: Boolean, desktop: Boolean, close: (() -> Unit) -> Unit, act: MenuActs) {
-    if (page) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = Space.md, vertical = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-            Quick(PorchIcons.Share, "To Porch") { close(act.share) }
-            Quick(if (isMarked) PorchIcons.BookmarkFull else PorchIcons.Bookmark, if (isMarked) "Saved" else "Bookmark") { close(act.mark) }
-            Quick(PorchIcons.Article, "Read") { close(act.read) }
-            Quick(PorchIcons.Note, "To Notes") { close(act.note) }
-        }
-        ItemRow("Share with other apps", icon = PorchIcons.Open, arrow = false) { close(act.shareOut) }
-        ItemRow("Find on this page", icon = PorchIcons.Search, arrow = false) { close(act.find) }
-        ToggleRow("Show as on a computer", desktop, icon = PorchIcons.Computer) { close(act.desktop) }
-        ItemRow("Print or save as PDF", icon = PorchIcons.Paste, arrow = false) { close(act.print) }
-        ItemRow("Open in another browser", icon = PorchIcons.Globe, arrow = false) { close(act.other) }
-    }
-    ItemRow("New tab", icon = PorchIcons.Plus, arrow = false) { close(act.newTab) }
-    val apart = remember { BrowserTabs.keepsApart }
-    ItemRow("New private tab", if (apart) null else "Needs a newer Android System WebView: update it in Google Play", icon = PorchIcons.Hide, arrow = false, enabled = apart) { close(act.newPrivate) }
-    ItemRow("Bookmarks and history", icon = PorchIcons.History, arrow = false) { close(act.library) }
-    ItemRow("Downloads", icon = PorchIcons.Download, arrow = false) { close(act.downloads) }
-    ItemRow("Browser settings", icon = PorchIcons.Settings, arrow = false) { close(act.settings) }
-}
-
-@Composable
-private fun Quick(icon: ImageVector, label: String, onClick: () -> Unit) = com.porch.app.ui.components.QuickPlace(icon, label, onClick = onClick)
-
-/** The shield: what was stopped here, and letting one site through. */
-@Composable
-internal fun ShieldSheet(site: String, stopped: Int, kept: BrowserKept, onDismiss: () -> Unit, onSite: (Boolean) -> Unit) = PorchSheet(site.removePrefix("www."), onDismiss = onDismiss) { close ->
+internal fun ShieldSheet(site: String, secure: Boolean, stopped: Int, kept: BrowserKept, onDismiss: () -> Unit, onSite: (Boolean) -> Unit) = PorchSheet(site.removePrefix("www."), onDismiss = onDismiss) { close ->
     val on = kept.block && site !in kept.allowed
+    if (secure) ItemRow("Secure connection", "What you type here goes to this site only. That doesn't say the site itself can be trusted.", PorchIcons.Lock)
     Row(Modifier.fillMaxWidth().padding(horizontal = Space.xl, vertical = Space.sm), verticalAlignment = Alignment.CenterVertically) {
         Text("$stopped", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
         Text(if (stopped == 1) "ad or tracker stopped on this page" else "ads and trackers stopped on this page", Modifier.padding(start = 12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -210,28 +172,37 @@ internal fun TabsPage(b: BrowserTabs, onClose: () -> Unit, onNew: (Boolean) -> U
 @Composable
 internal fun TabsBody(tabs: List<Tab>, now: Tab, private: Boolean, closed: SavedTab?, canPrivate: Boolean, onSide: (Boolean) -> Unit, onClose: () -> Unit, onNew: (Boolean) -> Unit, onOpen: (Tab) -> Unit, onShut: (Tab) -> Unit, onUndo: () -> Unit, onShutAll: () -> Unit, others: List<OtherPhone> = emptyList(), onOther: (String) -> Unit = {}) {
     var sure by remember { mutableStateOf(false) }
+    var words by remember(private) { mutableStateOf("") }
+    val shown = if (words.isBlank()) tabs else tabs.filter { it.title.contains(words.trim(), true) || it.url.contains(words.trim(), true) }
+    val here = androidx.compose.foundation.lazy.grid.rememberLazyGridState(remember { tabs.indexOfFirst { it === now }.coerceAtLeast(0) })
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding().navigationBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onClose) { Icon(PorchIcons.Back, "Back to the page") }
+            Box(Modifier.padding(horizontal = 8.dp).size(46.dp).clip(RoundedCornerShape(15.dp)).background(if (private) PrivateInk else MaterialTheme.colorScheme.primary).clickable(role = Role.Button) { onNew(private) }, contentAlignment = Alignment.Center) {
+                Icon(PorchIcons.Plus, if (private) "New private tab" else "New tab", tint = if (private) Color.White else MaterialTheme.colorScheme.onPrimary) }
             Row(Modifier.weight(1f), horizontalArrangement = Arrangement.Center) { listOf(false to "Tabs", true to "Private").filter { canPrivate || !it.first }.forEach { (side, name) ->
                 Text(name, Modifier.clip(CircleShape).background(if (side == private) MaterialTheme.colorScheme.surfaceContainerHighest else Color.Transparent).clickable(role = Role.Tab) { onSide(side) }.padding(horizontal = 18.dp, vertical = 11.dp),
                     style = MaterialTheme.typography.labelLarge, color = if (side && private) PrivateInk else MaterialTheme.colorScheme.onSurface) } }
             IconButton(onClick = { sure = true }, enabled = tabs.isNotEmpty()) { Icon(PorchIcons.Trash, "Close all") }
         }
+        if (tabs.size > 4) Row(Modifier.fillMaxWidth().padding(horizontal = Space.md, vertical = 4.dp).height(48.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(start = 18.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) {
+                androidx.compose.foundation.text.BasicTextField(words, { words = it }, Modifier.fillMaxWidth().semantics { contentDescription = "Search your tabs" }, singleLine = true, textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
+                    cursorBrush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.primary), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search))
+                if (words.isEmpty()) Text("Search your tabs", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            if (words.isNotEmpty()) IconButton(onClick = { words = "" }) { Icon(PorchIcons.Close, "Clear", Modifier.size(20.dp)) }
+        }
         if (tabs.isEmpty() && (private || others.isEmpty())) Column(Modifier.weight(1f).fillMaxWidth().padding(Space.xl), Arrangement.Center, Alignment.CenterHorizontally) {
             Icon(if (private) PorchIcons.Hide else PorchIcons.Globe, null, Modifier.size(36.dp), tint = if (private) PrivateInk else MaterialTheme.colorScheme.onSurfaceVariant)
             Text(if (private) "No private tabs" else "No tabs", Modifier.padding(top = 12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-        } else LazyVerticalGrid(GridCells.Fixed(2), Modifier.weight(1f), contentPadding = PaddingValues(Space.md), horizontalArrangement = Arrangement.spacedBy(Space.md), verticalArrangement = Arrangement.spacedBy(Space.md)) {
-            items(tabs, key = { it.id }) { t -> TabCard(t, t === now, { onOpen(t) }) { onShut(t) } }
-            if (!private) others.forEach { p ->
+        } else LazyVerticalGrid(GridCells.Fixed(2), Modifier.weight(1f), here, contentPadding = PaddingValues(Space.md), horizontalArrangement = Arrangement.spacedBy(Space.md), verticalArrangement = Arrangement.spacedBy(Space.md)) {
+            items(shown, key = { it.id }) { t -> TabCard(t, t === now, { onOpen(t) }) { onShut(t) } }
+            if (!private && words.isBlank()) others.forEach { p ->
                 item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(2) }) { com.porch.app.ui.components.SheetHeading("Open on ${p.name}") }
                 items(p.tabs, span = { androidx.compose.foundation.lazy.grid.GridItemSpan(2) }) { t -> PageRow(t.title.ifBlank { siteOf(t.url, true) }, siteOf(t.url, true), null, letter = Mark(t.url, siteOf(t.url, true))) { onOther(t.url) } }
             }
         }
-        Row(Modifier.fillMaxWidth().padding(Space.md), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (closed != null && !private) DialogCancel(onUndo, Modifier.weight(1f)) { Icon(PorchIcons.Undo, null, Modifier.size(18.dp)); Text("Open last closed", Modifier.padding(start = 8.dp), maxLines = 1) }
-            DialogConfirm({ onNew(private) }, Modifier.weight(1f)) { Icon(PorchIcons.Plus, null, Modifier.size(18.dp)); Text(if (private) "New private tab" else "New tab", Modifier.padding(start = 8.dp), maxLines = 1) }
-        }
+        if (closed != null && !private) DialogCancel(onUndo, Modifier.align(Alignment.CenterHorizontally).padding(Space.md)) { Icon(PorchIcons.Undo, null, Modifier.size(18.dp)); Text("Open last closed", Modifier.padding(start = 8.dp), maxLines = 1) }
     }
     if (sure) PorchSheet(if (private) "Close all private tabs?" else "Close all tabs?", onDismiss = { sure = false }) { close -> Buttons("Close all", { close(onShutAll) }, { close {} }) }
 }
@@ -239,13 +210,15 @@ internal fun TabsBody(tabs: List<Tab>, now: Tab, private: Boolean, closed: Saved
 @Composable
 private fun TabCard(t: Tab, here: Boolean, onOpen: () -> Unit, onShut: () -> Unit) {
     val name = t.title.ifBlank { siteOf(t.url, true) }.ifBlank { "New tab" }
-    Column(Modifier.clip(RoundedCornerShape(18.dp)).border(if (here) 2.dp else 1.dp, if (here) (if (t.private) PrivateInk else MaterialTheme.colorScheme.primary) else MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(18.dp))
-        .background(MaterialTheme.colorScheme.surfaceContainerLow).clickable(onClickLabel = "Open", onClick = onOpen)) {
-        Row(Modifier.padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(name, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            IconButton(onClick = onShut) { Icon(PorchIcons.Close, "Close $name", Modifier.size(18.dp)) }
+    val back = if (!here) MaterialTheme.colorScheme.surfaceContainerHigh else if (t.private) PrivateInk else MaterialTheme.colorScheme.primary
+    val ink = if (!here) MaterialTheme.colorScheme.onSurface else if (t.private) Color.White else MaterialTheme.colorScheme.onPrimary
+    Column(Modifier.clip(RoundedCornerShape(22.dp)).background(back).clickable(onClickLabel = "Open", onClick = onOpen).padding(start = 5.dp, end = 5.dp, bottom = 5.dp)) {
+        Row(Modifier.height(46.dp).padding(start = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (t.url.isEmpty()) Icon(if (t.private) PorchIcons.Hide else PorchIcons.Home, null, Modifier.size(20.dp), tint = ink) else SiteLetter(Mark(t.url, siteOf(t.url, true)), 24)
+            Text(name, Modifier.weight(1f).padding(start = 9.dp), style = MaterialTheme.typography.labelLarge, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            IconButton(onClick = onShut) { Icon(PorchIcons.Close, "Close $name", Modifier.size(18.dp), tint = ink) }
         }
-        Box(Modifier.fillMaxWidth().height(150.dp).background(MaterialTheme.colorScheme.surfaceContainerHigh), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxWidth().height(196.dp).clip(RoundedCornerShape(18.dp)).background(MaterialTheme.colorScheme.background), contentAlignment = Alignment.Center) {
             val p = t.picture
             if (p != null) Image(p.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alignment = Alignment.TopCenter)
             else if (t.url.isEmpty()) Icon(if (t.private) PorchIcons.Hide else PorchIcons.Search, null, Modifier.size(28.dp), tint = if (t.private) PrivateInk else MaterialTheme.colorScheme.onSurfaceVariant)
