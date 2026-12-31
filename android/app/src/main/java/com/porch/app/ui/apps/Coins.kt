@@ -262,7 +262,7 @@ internal fun CoinAmount(to: PickedPerson, balance: Long?, busy: Boolean, owner: 
             leadingIcon = { CoinMark(24.dp) }, label = { Text("How many coins?") }, isError = amount > most,
             supportingText = { Text(if (owner != null) owner.has?.let { h -> if (owner.take && amount > h) "They have ${coins(h)}" else "${coins(if (owner.take) h - amount else h + amount)} after this" } ?: if (owner.take) "Taken back by Porch" else "New coins from Porch"
                 else if (balance == null) "" else if (amount > balance) "You have ${coins(balance)}" else "${coins(balance - amount)} left after this") },
-            textStyle = MaterialTheme.typography.titleLarge, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword))
+            textStyle = MaterialTheme.typography.titleLarge, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
         Row(horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
             listOf(10L, 50L, 100L, 500L).forEach { n ->
                 val can = n <= most

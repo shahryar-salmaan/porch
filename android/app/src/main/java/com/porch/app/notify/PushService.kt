@@ -38,6 +38,8 @@ class PushService : FirebaseMessagingService() {
         // A new message: any open chat (in the app or a chat head) fetches it now,
         // even if the live connection is a moment behind.
         if (d["type"] == "message" && view == null) {
+            val c = d["chat_id"]; val to = d["recipient_id"]
+            if (c != null && to != null) runCatching { com.porch.app.ui.chats.ChatCache.newPicture(applicationContext, to, c, d["sender_id"], d["sender_avatar"]) }
             com.porch.app.data.AppState.messagePushed(d["chat_id"])
             // "Delivered": tell the sender it reached this phone (needs the saved sign-in; quietly skips if not)
             kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {

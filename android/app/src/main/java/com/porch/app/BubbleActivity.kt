@@ -1,5 +1,7 @@
 package com.porch.app
 
+import androidx.compose.ui.graphics.toArgb
+import kotlinx.coroutines.flow.first
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -75,6 +77,9 @@ open class BubbleActivity : ComponentActivity() {
      */
     protected val kept = androidx.compose.runtime.mutableStateListOf<String>()
 
+    /** A chat not built yet waits until the heads have arrived: building it holds up everything that moves. */
+    protected open fun waits(id: String) = false
+
     /** False while the window is closing or put away. */
     protected open val windowOpen: Boolean get() = true
 
@@ -113,6 +118,7 @@ open class BubbleActivity : ComponentActivity() {
                     when (status) {
                         is AppStatus.SignedIn -> {
                             KeptScreens(kept, screen, windowOpen, windowSettled) { target, onScreen ->
+                                if (waits(target)) return@KeptScreens
                                 if (target == LIST) com.porch.app.ui.chats.ChatBell.Looked(here = onScreen)
                                 if (target == LIST) com.porch.app.ui.chats.ChatsScreen(
                                     onOpenChat = { openChat(it) },
@@ -222,7 +228,18 @@ class FloatingChatActivity : BubbleActivity() {
     override val windowSettled get() = shown.targetState && shown.currentState
     internal val shown = MutableTransitionState(false).apply { targetState = true }
 
+    private var later by androidx.compose.runtime.mutableStateOf<String?>(null)
+    override fun waits(id: String) = later == id
+    /** [id] opens from a chat head: build it only once the heads have arrived. */
+    private fun buildLater(id: String?) {
+        val left = com.porch.app.notify.ChatHeadService.flyingUntil - android.os.SystemClock.uptimeMillis()
+        if (id == null || id in kept || left <= 0 || !com.porch.app.notify.ChatHeadService.sheetUp.value) return
+        later = id
+        android.os.Handler(mainLooper).postDelayed({ if (later == id) later = null }, left)
+    }
+
     override fun setUpWindow() {
+        buildLater(intent?.data?.lastPathSegment)
         enableEdgeToEdge()
         onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) {
             override fun handleOnBackPressed() = back()
@@ -235,6 +252,7 @@ class FloatingChatActivity : BubbleActivity() {
     public override fun openChat(chatId: String) {
         puttingAway = false
         dropOnClose = false
+        buildLater(chatId)
         if (!shown.targetState) shown.targetState = true
         show(chatId)
         com.porch.app.notify.ChatHeadService.current?.chatShown(if (chatId == NEW) LIST else chatId)
@@ -305,11 +323,15 @@ class FloatingChatActivity : BubbleActivity() {
     override fun Frame(content: @Composable () -> Unit) {
         // Put the window away once the closing animation has played.
         WhenClosed(shown, checks, ::putAway)
+        // The chat is on the screen: the sheet that opened in its place can go.
+        LaunchedEffect(checks, later, shown.targetState) {
+            if (later == null && shown.targetState) { repeat(3) { androidx.compose.runtime.withFrameNanos { } }; com.porch.app.notify.ChatHeadService.current?.windowReady() }
+        }
         // Leave room at the top for the row of chat heads.
         val gap = if (com.porch.app.notify.ChatHeadService.current != null) 76.dp else 8.dp
         // The window grows out of the stack of heads and shrinks back into it, like Messenger.
         val heads = com.porch.app.notify.ChatHeadService.current
-        FloatingChatFrame(shown, ::close, gap, heads?.let { { it.stackMiddle() } }) {
+        FloatingChatFrame(shown, ::close, gap, heads?.let { { it.stackMiddle() } }, com.porch.app.notify.ChatHeadService.sheetUp.value, ::putAway) {
             content()
             com.porch.app.ui.components.MessagesHere(windowOpen)
         }
@@ -333,9 +355,16 @@ fun FloatingChatFrame(
     shown: MutableTransitionState<Boolean>, onClose: () -> Unit, topGap: androidx.compose.ui.unit.Dp = 8.dp,
     /** Where the stack of heads is on the screen, in pixels: the window opens from there. Null: slide up from the bottom. */
     headAt: (() -> androidx.compose.ui.geometry.Offset)? = null,
+    /** A sheet grows in the window's place already (see OpeningSheet): the window is simply there behind it. */
+    sheetUp: Boolean = false,
+    /** Closing, and as good as gone: no need to hold up the app below until the very end of the movement. */
+    onAlmostGone: () -> Unit = {},
     content: @Composable () -> Unit,
 ) {
-    val scrim by animateFloatAsState(if (shown.targetState) 0.45f else 0f, tween(if (shown.targetState) 160 else com.porch.app.notify.HEADS_MS.toInt()), label = "scrim")
+    val scrim by animateFloatAsState(if (shown.targetState && !sheetUp) 0.45f else 0f, tween(110), label = "scrim")
+    val color = MaterialTheme.colorScheme.surface
+    val context = androidx.compose.ui.platform.LocalContext.current
+    LaunchedEffect(color) { com.porch.app.notify.ChatHeads.keepColor(context, color.toArgb()) }
     // While the window closes the keyboard slides away too. The chat keeps the room the keyboard
     // had until the window is gone, so it doesn't re-arrange itself on every frame of the closing
     // animation (that made closing after typing slow and jumpy).
@@ -357,9 +386,13 @@ fun FloatingChatFrame(
         // Exactly the heads' own movement and time (Messenger's way): window and heads leave as one thing and arrive together.
         // Fast at first, so it is out of the way at once.
         val size = move.animateFloat({
-            if (headAt != null) tween(com.porch.app.notify.HEADS_MS.toInt(), easing = { com.porch.app.notify.Spring.getInterpolation(it) })
+            if (targetState && sheetUp) androidx.compose.animation.core.snap()
+            else if (headAt != null) tween(com.porch.app.notify.HEADS_MS.toInt(), easing = { com.porch.app.notify.Spring.getInterpolation(it) })
             else if (targetState) tween(240, easing = EaseOutCubic) else tween(160, easing = EaseInCubic)
         }, label = "size") { if (it) 1f else 0f }
+        LaunchedEffect(shown.targetState) {
+            if (!shown.targetState) { androidx.compose.runtime.snapshotFlow { size.value < 0.04f }.first { it }; onAlmostGone() }
+        }
         Box(Modifier.fillMaxSize().align(Alignment.BottomCenter).graphicsLayer {
             val s = size.value
             alpha = (s * 1.7f).coerceIn(0f, 1f)
@@ -427,9 +460,8 @@ internal fun KeptScreens(
     val enter = remember(current) {
         androidx.compose.animation.core.Animatable(if (from != null && from != current && windowSettled && from in kept && !leaves(from, current)) 0f else 1f)
     }
-    LaunchedEffect(current) { enter.animateTo(1f, tween(if (isList(from) || isList(current)) 240 else 130, easing = EaseOutCubic)) }
+    LaunchedEffect(current) { enter.animateTo(1f, tween(130, easing = EaseOutCubic)) }   // a short fade, no sliding: like Messenger's
     val moving by remember(current) { androidx.compose.runtime.derivedStateOf { enter.value < 1f } }
-    val side = if (isList(current)) -1f else if (isList(from)) 1f else 0f   // into a chat: from the right
     Box(Modifier.fillMaxSize()) {
         kept.forEach { id ->
             androidx.compose.runtime.key(id) {
@@ -445,7 +477,7 @@ internal fun KeptScreens(
                             else measurable.measure(limits).let { p -> layout(p.width, p.height) { p.place(0, 0) } }
                         }
                         .graphicsLayer {
-                            if (front) { alpha = enter.value; translationX = side * (1f - enter.value) * size.width / 4 }
+                            if (front) alpha = enter.value
                         }
                         .background(MaterialTheme.colorScheme.surface),
                 ) {
@@ -460,5 +492,3 @@ internal fun KeptScreens(
 
 /** Out of a chat to the list, or back from "New message": simply there, like in Messenger (the owner's wish). */
 internal fun leaves(from: String?, to: String?) = to == BubbleActivity.LIST && from != to
-
-private fun isList(id: String?) = id == BubbleActivity.LIST || id == BubbleActivity.NEW

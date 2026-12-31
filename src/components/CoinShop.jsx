@@ -150,7 +150,7 @@ function BubbleTalk({ item }) {
   const t = useT();
   return (
     <div className="shop-talk bubbles" aria-hidden="true">
-      <i>{t('shopTalk1')}</i><BubbleWords item={item} words={t('shopTalkYes')} /><BubbleWords item={item} words={t('shopTalkLong')} /><i>{t('shopTalk4')}</i>
+      <i>{t('shopTalk1')}</i><BubbleWords item={item} words={t('shopTalkYes')} last={false} /><BubbleWords item={item} words={t('shopTalkLong')} first={false} /><i>{t('shopTalk4')}</i>
     </div>
   );
 }

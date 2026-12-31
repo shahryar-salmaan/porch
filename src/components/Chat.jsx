@@ -64,6 +64,9 @@ import { CHAT_JUMP_MAX, CHAT_SEARCH_LIMIT, chatSearchPattern, liveMatches, searc
 import { QUICK_DEFAULT, THEMES, bigEmoji, messageActionTop, themeVars } from '../lib/chatStyle.js';
 import { useShopTheme, useWorn } from '../lib/looks.js';
 import { bubbleOf } from '../lib/bubbles.js';
+import { draftLine, draftOf, keepDraft } from '../lib/drafts.js';
+import { storyOver } from '../lib/storyRefs.js';
+import { newHere } from '../lib/newMessages.js';
 import WornBubble from './WornBubble.jsx';
 import { CallButton, CallLine } from './Call.jsx';
 import { callsWork, startCall } from '../lib/calls.js';
@@ -292,6 +295,7 @@ export function ChatList({ section }) {
               : said && c.last_sender_name ? `${c.last_sender_name.split(' ')[0]}: ${said}` : said;
             const unread = Number(c.unread) > 0;
             const muted = isMuted(c.muted_until);
+            const draft = draftLine(me.id, c.id);
             return (
               <a key={c.id} className={`chat-row ${unread ? 'unread' : ''} ${muted ? 'muted' : ''}`} href={`#/c/${c.id}`}>
                 <StoryPicture profile={pic} size={56} />
@@ -305,7 +309,7 @@ export function ChatList({ section }) {
                   {c.last_message_at && <span className="chat-when">{listTime(c.last_message_at)}</span>}
                   </div>
                   <div className="chat-preview">
-                    <span className="ellipsis">{c.last_kind === 'temporary' && <Icon name="timer" size={14} className="timer-sign" />}{preview || (c.kind === 'group' ? t('membersCount', { n: Number(c.member_count) }) : '')}</span>
+                    <span className="ellipsis">{draft ? <><b className="draft-sign">{t('draftSign')}</b> {plainNames(draft)}</> : c.last_kind === 'temporary' && <Icon name="timer" size={14} className="timer-sign" />}{!draft && (preview || (c.kind === 'group' ? t('membersCount', { n: Number(c.member_count) }) : ''))}</span>
                     <span className="chat-end">
                       {unread ? <span className={`unread-dot ${muted ? 'quiet' : ''}`} aria-label={t('unreadCount', { n: Number(c.unread) })} />
                         : c.last_seen && <span className="chat-seen" role="img" aria-label={t('seen')} title={t('seen')}><Avatar profile={{ ...pic, id: null }} size={16} /></span>}
@@ -512,6 +516,9 @@ function OneChat({ chatId }) {
   const other = chat?.kind === 'direct' ? others[0]?.profile : null;
   const streaks = useStreaks();
 
+  // What was read before this chat was opened (loadMembers' first answer): the line above the new messages stays until you leave.
+  const [since, setSince] = useState(null);
+  const sawLine = useCallback(() => setSince((s) => ({ ...s, seen: true })), []);
   const loadMembers = useCallback(async () => {
     const base = `role, last_read_id, profile:profiles(${PROFILE_FIELDS})`;
     let { data, error } = await supabase.from('chat_members').select(`${base}, nickname, muted_until, cleared_id, last_delivered_id, request_state`).eq('chat_id', chatId);
@@ -524,6 +531,7 @@ function OneChat({ chatId }) {
         .filter((m) => m.profile)
         .map((m) => ({ ...m, profile: { ...m.profile, real_name: m.profile.display_name, display_name: m.nickname || m.profile.display_name } })),
     );
+    return data || [];
   }, [chatId]);
 
   // Phone keyboards cover the page without shrinking it: size the chat to the part
@@ -601,7 +609,7 @@ function OneChat({ chatId }) {
     (async () => {
       // Paint from memory, then reconcile edits, removals and membership as well as inserts.
       // The three asks go together, and the chat shows once all are here: no nameless, empty chat first.
-      const [row, , got] = await Promise.all([
+      const [row, people, got] = await Promise.all([
         loadChatRow(chatId),
         loadMembers(),
         supabase.from('messages').select('*').eq('chat_id', chatId).order('id', { ascending: false }).limit(PAGE),
@@ -611,6 +619,7 @@ function OneChat({ chatId }) {
       setFailed(error || null);
       if (error) return; // no internet: keep what is on screen
       const newestFirst = got.data || [];
+      setSince((s) => s || { readTo: people.find((m) => m.profile?.id === me.id)?.last_read_id || 0, newest: newestFirst[0]?.id || 0, seen: false });
       // one that arrived live while these were on their way stays
       setMessages((list) => [...[...newestFirst].reverse(), ...list.filter((m) => m.id > (newestFirst[0]?.id || 0))]);
       setHasMore(newestFirst.length === PAGE);
@@ -618,7 +627,7 @@ function OneChat({ chatId }) {
       setReady(true);
     })();
     return () => { active = false; };
-  }, [chatId, loadMembers, retry]);
+  }, [chatId, loadMembers, retry, me.id]);
 
   // Reactions on the messages on screen; reloaded when someone reacts.
   useEffect(() => {
@@ -1161,7 +1170,9 @@ function OneChat({ chatId }) {
       reply_to: o.reply_to, created_at: o.created_at, sending: !o.failed, failed: o.failed,
     })),
     ...soon.filter((e) => !messages.some((m) => m.kind === 'system' && m.id > e.after && m.body === e.body)),
-  ];
+  ];  const fresh = since && !viewAs ? newHere(shown, since.readTo, since.newest, me.id, !hasMore) : null;
+  const freshFirst = fresh?.first;
+
   // The person whose message is the last one is typing more: the dots join it and take over the picture.
   const dotsJoin = dotsFollow(shown[shown.length - 1], typers.map((p) => p.id), Date.now());
   const typingText = typingWords(typers.map((p) => p.display_name), t);
@@ -1241,12 +1252,13 @@ function OneChat({ chatId }) {
           const fromMe = m.sender_id === me.id;
           const sender = memberById[m.sender_id]?.profile;
           // Messages from one person within a few minutes sit together, like the app.
-          const firstOfRun = Boolean(timeLine) || !sameRun(prev, m);
-          const lastOfRun = (!sameRun(m, next) && !(dotsJoin && !next)) || (next && needsTimeLine(m, next));
+          const firstOfRun = Boolean(timeLine) || m.id === freshFirst || !sameRun(prev, m);
+          const lastOfRun = (!sameRun(m, next) && !(dotsJoin && !next)) || (next && (next.id === freshFirst || needsTimeLine(m, next)));
           const seen = seenAt[m.id];
           return (
             <Fragment key={sentAs(m)?.key || m.id}>
               {timeLine}
+              {m.id === freshFirst && <NewLine onSeen={sawLine} />}
               <Message
                 removes={mayRemove(m)}
                 flash={flash === m.id}
@@ -1296,6 +1308,11 @@ function OneChat({ chatId }) {
         )}
         </div>
       </div>
+      {fresh && !since.seen && (
+        <button className="new-pill" onClick={() => { sawLine(); jumpTo(fresh.first || since.readTo); }}>
+          <Icon name="up" size={16} /> {t('newMessagesCount', { n: `${fresh.count}${fresh.more ? '+' : ''}` })}
+        </button>
+      )}
       {away && (
         <button className="jump-newest" onClick={goBottom} aria-label={t('jumpNewest')}>
           <Icon name="down" size={20} />
@@ -1318,7 +1335,8 @@ function OneChat({ chatId }) {
         <p className="muted center">{t('limitedChat')} <a className="link" href="#/">{t('suspendedSeeWhy')}</a></p>
       ) : (
         <Composer
-          key={editing?.id || 'new'}
+          key={editing?.id || chatId}
+          draftKey={editing ? null : [me.id, chatId, !chat.disappearing_seconds]}
           members={members.filter((x) => x.profile.id !== me.id).map((x) => x.profile)}
           replyTo={replyTo}
           replySender={replyTo ? memberById[replyTo.sender_id]?.profile : null}
@@ -1492,7 +1510,7 @@ function Message({ m: msg, removes = false, onJump = null, flash = false, canPin
   const onPerson = inGroup ? (e) => { if (e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); onAction('person', m); } : undefined;
 
   // their bubble from the shop, or yours; pictures, cards and big emoji have a look of their own
-  const worn = bubbleOf(useWorn(m.sender_id, 'bubble'));
+  const worn = bubbleOf(useWorn(m.sender_id, 'bubble'), first, last);
   const plain = deleted || m.poll || m.coins || m.call || m.image_url || sharedPostId(m.body) || sharedProfileName(m.body) || (!replied && (bigEmoji(m.body) || (!m.audio_url && isOnlyLink(m.body))));
   const bubble = plain ? null : worn;
 
@@ -1528,7 +1546,7 @@ function Message({ m: msg, removes = false, onJump = null, flash = false, canPin
                 ? t(fromMe ? 'storyReactedThem' : 'storyReactedYou')
                 : t(fromMe ? 'storyRepliedThem' : 'storyRepliedYou')}
             </span>
-            <StoryThumb storyRef={m.story_ref} meId={meId} />
+            <StoryThumb storyRef={m.story_ref} sent={m.created_at} meId={meId} />
           </div>
         )}
         {m.forwarded && !deleted && <span className="fwd-label"><Icon name="reply" size={13} /> {t('forwardedLabel')}</span>}
@@ -1650,8 +1668,9 @@ function Message({ m: msg, removes = false, onJump = null, flash = false, canPin
 
 // Search this chat's messages; tap a result to jump to it.
 /** The small picture of a story a message replied to. Tapping it opens the story while it is still up. */
-function StoryThumb({ storyRef, meId }) {
+function StoryThumb({ storyRef, sent, meId }) {
   const t = useT();
+  const over = storyOver(storyRef, sent);
   const [open, setOpen] = useState(null);
   const [busy, setBusy] = useState(false);
   const show = async () => {
@@ -1669,10 +1688,11 @@ function StoryThumb({ storyRef, meId }) {
   };
   return (
     <>
-      <button type="button" className={`story-thumb ${busy ? 'busy' : ''}`} aria-label={t('openStory')} onClick={show}
+      {over !== null ? <button type="button" className={`story-over ${busy ? 'busy' : ''}`} onClick={show}><Icon name="clock" size={14} /><span className="ellipsis">{over || t('storyEnded')}</span></button>
+        : <button type="button" className={`story-thumb ${busy ? 'busy' : ''}`} aria-label={t('openStory')} onClick={show}
         style={storyRef.image_url ? undefined : { background: storyRef.bg || '#333' }}>
         {storyRef.image_url ? <img src={storyRef.image_url} alt="" loading="lazy" /> : <span>{storyRef.text}</span>}
-      </button>
+      </button>}
       {open && createPortal(<StoryViewer groups={[open]} start={0} startStory={storyRef.id} onClose={() => setOpen(null)} />, document.body)}
     </>
   );
@@ -1693,6 +1713,25 @@ function ChatSearch({ chatId, clearedId, members, onPick, onClose }) {
         {...{ chatId, clearedId, pattern, members, onPick, q }} />}
     </div>
   );
+}
+
+/** The line above the first new message; says when it has been in sight. */
+function NewLine({ onSeen }) {
+  const t = useT();
+  const ref = useRef(null);
+  useEffect(() => {
+    const eye = new window.IntersectionObserver((seen) => { if (seen.some((x) => x.isIntersecting)) onSeen(); });
+    const later = setTimeout(() => { if (ref.current) eye.observe(ref.current); }, 300);   // once the chat stands at its newest message
+    return () => { clearTimeout(later); eye.disconnect(); };
+  }, [onSeen]);
+  return <p className="new-line" ref={ref}><span>{t('newMessagesLine')}</span></p>;
+}
+
+/** The words looked for, in bold. */
+function markWords(text, q) {
+  const words = q.trim().replace(/\s+/g, ' ');
+  const at = text.toLowerCase().indexOf(words.toLowerCase());
+  return at < 0 || !words ? text : <>{text.slice(0, at)}<b>{text.slice(at, at + words.length)}</b>{text.slice(at + words.length)}</>;
 }
 
 function ChatMatches({ chatId, clearedId, pattern, members, onPick, q }) {
@@ -1745,7 +1784,7 @@ function ChatMatches({ chatId, clearedId, pattern, members, onPick, q }) {
         <button key={m.id} type="button" className="chat-search-row" onClick={() => { if (!messageExpired(m)) onPick(m.id); }}>
           <strong className="small">{members[m.sender_id]?.profile?.display_name || t('deletedUser')}</strong>
           <span className="muted small"> · {t.ago(m.created_at)}</span>
-          <span className="ellipsis">{searchSnippet(m.body, q)}</span>
+          <span className="ellipsis">{markWords(searchSnippet(m.body, q), q)}</span>
         </button>
       ))}
     </div>
@@ -1889,9 +1928,11 @@ function TrayPhoto({ file, onRemove }) {
   );
 }
 
-function Composer({ members, replyTo, replySender, editing, onCancel, onTyping, onSend, quick, textOnly, timer, onTimer, allowEveryone, onPoll, onEditLast, typeAgain }) {
+function Composer({ members, replyTo, replySender, editing, onCancel, onTyping, onSend, quick, textOnly, timer, onTimer, allowEveryone, onPoll, onEditLast, typeAgain, draftKey }) {
   const t = useT();
-  const [text, setText] = useState(editing?.body || '');
+  const [text, setText] = useState(() => editing?.body || (draftKey?.[2] ? draftOf(...draftKey) : ''));
+  const [draftMe, draftChat, keepsDraft] = draftKey || [];
+  useEffect(() => { if (draftChat) keepDraft(draftMe, draftChat, keepsDraft ? text : ''); }, [draftMe, draftChat, keepsDraft, text]);
   const [files, setFiles] = useState([]); // photos waiting to be sent, up to ten in one message
   const pick = (more) => {
     const { files: next, tooMany } = addPhotos(files, more, MAX_PHOTOS);

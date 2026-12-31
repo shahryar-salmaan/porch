@@ -19,8 +19,8 @@ export default function WornBubble({ b }) {
 }
 
 /** Some words in a bubble, for the shop. */
-export function BubbleWords({ item, words, small = 1 }) {
-  const b = useMemo(() => bubbleOf(item), [item]);
+export function BubbleWords({ item, words, small = 1, first = true, last = true }) {
+  const b = useMemo(() => bubbleOf(item, first, last), [item, first, last]);
   if (!b) return null;
   return <span className="worn-bubble in-shop" style={{ ...b.css, zoom: small }}><WornBubble b={b} />{words}</span>;
 }

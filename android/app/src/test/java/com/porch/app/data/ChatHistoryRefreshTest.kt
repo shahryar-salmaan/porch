@@ -65,4 +65,17 @@ class ChatHistoryRefreshTest {
         assertEquals("no hidden hole", listOf(90L, 91L), ids(keepNewer(m(1, 2, 3), m(90, 91))))
         assertEquals(listOf(5L), ids(keepNewer(emptyList(), m(5)))); assertEquals(listOf(5L), ids(keepNewer(m(5), emptyList())))
     }
+
+    @org.junit.Test fun aNewPictureComesWithTheMessage() {
+        fun m(id: String, url: String?) = com.porch.app.data.ChatMember(profileId = id, profile = com.porch.app.data.MiniProfile(id, avatarUrl = url))
+        val old = listOf(m("a", "1.jpg"), m("b", null))
+        org.junit.Assert.assertEquals(listOf("2.jpg", null), com.porch.app.data.withPicture(old, "a", "2.jpg")!!.map { it.profile?.avatarUrl })
+        org.junit.Assert.assertEquals("3.jpg", com.porch.app.data.withPicture(old, "b", "3.jpg")!![1].profile?.avatarUrl)
+        listOf("a" to "1.jpg", "a" to null, "a" to "", "x" to "2.jpg", null to "2.jpg").forEach { (who, url) -> org.junit.Assert.assertNull(com.porch.app.data.withPicture(old, who, url)) }
+    }
+
+    @org.junit.Test fun chatHeadsAndConversationsShareOnePicture() {
+        org.junit.Assert.assertEquals("still:u", com.porch.app.ui.components.faceKey("u", still = true))
+        org.junit.Assert.assertNotEquals(com.porch.app.ui.components.faceKey("u", true), com.porch.app.ui.components.faceKey("u", false))
+    }
 }

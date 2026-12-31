@@ -160,7 +160,7 @@ internal fun TwoStepCheck(
         val id = factor ?: setup?.first
         if (id != null) {
             OutlinedTextField(code, { code = it.filter(Char::isDigit).take(6) }, label = { Text("6-digit code") }, singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword))
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
             Button(enabled = !busy && code.length == 6, onClick = {
                 busy = true
                 scope.launch {

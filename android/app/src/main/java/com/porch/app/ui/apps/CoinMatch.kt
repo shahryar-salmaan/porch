@@ -79,7 +79,7 @@ internal fun MatchAmount(info: CoinMatchInfo, text: String, label: String = "Coi
     val n = text.toLongOrNull() ?: 0
     OutlinedTextField(text, { v -> onText(v.filter { it in '0'..'9' }.take(10).trimStart('0')) }, Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(16.dp),
         leadingIcon = { CoinMark(24.dp) }, label = { Text(label) }, isError = n > top, textStyle = MaterialTheme.typography.titleLarge,
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
         supportingText = { Text(when {
             n > info.balance -> "You have ${coins(info.balance)}"
             n > info.most -> "At most ${coins(info.most.toLong())}"

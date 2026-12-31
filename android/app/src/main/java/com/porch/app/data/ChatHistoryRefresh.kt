@@ -29,6 +29,13 @@ data class ChatHistoryMark(val version: Int = 0, val edits: Int = 0) {
     operator fun plus(o: ChatHistoryMark) = ChatHistoryMark(version + o.version, edits + o.edits)
 }
 
+/** The people of a chat with [person]'s new picture, as a message just brought it; null when it is the one we have. Nothing known: nothing changes. */
+internal fun withPicture(members: List<ChatMember>, person: String?, url: String?): List<ChatMember>? {
+    val p = members.firstOrNull { it.profileId == person }?.profile ?: return null
+    if (url.isNullOrBlank() || p.avatarUrl == url) return null
+    return members.map { if (it.profileId == person) it.copy(profile = p.copy(avatarUrl = url)) else it }
+}
+
 /** Key for changes whose chat isn't known: every chat counts them (as edits, so it checks fully). */
 internal const val ANY_CHAT = "*"
 
