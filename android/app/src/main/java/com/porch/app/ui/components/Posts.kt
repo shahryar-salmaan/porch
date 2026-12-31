@@ -1013,10 +1013,11 @@ private fun PostPhotos(post: Long, photos: List<String>, video: com.porch.app.da
     }
     val pager = rememberPagerState { photos.size }
     val scope = rememberCoroutineScope()
+    var first by remember(photos.first()) { mutableStateOf(com.porch.app.ui.chats.PhotoShapes.of(photos.first())) }
     Box {
         HorizontalPager(pager, key = { photos[it] }) { index ->
             Box(contentAlignment = Alignment.Center) {
-                PostPhoto(photos[index], fixedRatio = 1f, onOpen = { viewing = photos[index] }, onLove = { heart++; onLove() })
+                PostPhoto(photos[index], fixedRatio = postPhotoShape(first, several = true), onShape = { if (index == 0) first = it }, onOpen = { viewing = photos[index] }, onLove = { heart++; onLove() })
                 if (pager.currentPage == index) BigHeart(heart)
             }
         }
@@ -1048,8 +1049,15 @@ private fun FullPhotos(photos: List<String>, first: String, author: String, reac
     }
 }
 
+/**
+ * The shape a photo has in a post (its width for a height of 1). One photo shows whole up to 2:3, so 3:4 drawings and photos
+ * aren't cut; longer ones (screenshots) are, until they are opened. Several stand in one frame, in the shape of the first.
+ */
+internal fun postPhotoShape(own: Float?, several: Boolean): Float =
+    if (several) (own ?: 1f).coerceIn(0.75f, 1.5f) else (own ?: 1.33f).coerceIn(0.66f, 2.4f)
+
 @Composable
-private fun PostPhoto(url: String, fixedRatio: Float? = null, onOpen: () -> Unit, onLove: () -> Unit) {
+private fun PostPhoto(url: String, fixedRatio: Float? = null, onShape: (Float) -> Unit = {}, onOpen: () -> Unit, onLove: () -> Unit) {
     var shape by remember(url) { mutableStateOf(com.porch.app.ui.chats.PhotoShapes.of(url)) }
     SaverImage(
         url = url,
@@ -1057,13 +1065,14 @@ private fun PostPhoto(url: String, fixedRatio: Float? = null, onOpen: () -> Unit
         contentScale = ContentScale.Crop,
         onSuccess = { state ->
             val size = state.painter.intrinsicSize
-            if (fixedRatio == null && size.width > 0f && size.height > 0f) {
+            if (size.width > 0f && size.height > 0f) {
                 val ratio = size.width / size.height
                 com.porch.app.ui.chats.PhotoShapes.remember(url, ratio)
                 shape = ratio
+                onShape(ratio)
             }
         },
-        modifier = Modifier.fillMaxWidth().aspectRatio(fixedRatio ?: (shape ?: 1.33f).coerceIn(0.8f, 2.4f))
+        modifier = Modifier.fillMaxWidth().aspectRatio(fixedRatio ?: postPhotoShape(shape, several = false))
             .clip(MaterialTheme.shapes.medium)
             .background(MaterialTheme.colorScheme.surfaceContainerHigh),
         onOpen = onOpen,
