@@ -5,6 +5,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import com.porch.app.data.MiniApps
@@ -79,6 +80,19 @@ class WalletLookTest {
         rule.onNodeWithContentDescription("Hide amounts").performClick(); rule.waitForIdle(); save("wallet-hidden")
         rule.onNodeWithText("You owe ৳••• on cards").assertExists()
         rule.onNodeWithContentDescription("Show amounts").performClick()
+    }
+
+    /** On a small phone, and with a move's extra rows, Save can still be pressed. */
+    @Test @Config(sdk = [35], qualifiers = "w360dp-h640dp-xhdpi") fun saveInSightOnSmallPhones() {
+        start()
+        rule.onNodeWithContentDescription("Add money in or out").performClick(); rule.waitForIdle()
+        listOf("7", "000").forEach { rule.onAllNodesWithText(it).onLast().performClick() }
+        save("wallet-small"); rule.onNodeWithText("Save").assertIsDisplayed()
+        rule.onNodeWithText("Moved").performClick(); rule.waitForIdle(); save("wallet-small-move")
+        val screen = 640f; val at = rule.onNodeWithText("Save").fetchSemanticsNode().boundsInWindow
+        org.junit.Assert.assertTrue("Save ends at ${at.bottom / 2}", at.bottom / 2 <= screen && at.height / 2 >= 16)
+        rule.onNodeWithText("Save").performClick(); rule.waitForIdle()
+        assertEquals("transfer", entries().first { it.amount == 7000.0 }.kind)
     }
 
     /** A card that must be paid soon stands under Coming up; Pay moves what is owed into it. */

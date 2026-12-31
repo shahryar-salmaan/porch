@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -552,7 +553,7 @@ internal fun EntrySheet(start: WalletEntry, accounts: List<WalletAccount>, cats:
     val ok = value != null && value > 0 && value < 1e12 && (e.kind != "transfer" || e.toAccountId != null && e.toAccountId != e.accountId && (other == null || arrived != null && arrived > 0 && arrived < 1e12))
     val usual = remember(entries, e.kind) { if (exists) emptyList() else usuals(entries, e.kind, LocalDate.now(), accounts.map { it.id }.toSet()) }
     fun ready() = e.copy(amount = cents(value!!), category = if (e.kind == "transfer") "" else e.category.ifBlank { "Other" }, toAccountId = if (e.kind == "transfer") e.toAccountId else null, toAmount = if (other != null) arrived else null, note = e.note.trim())
-    PorchSheet(if (exists) "Entry" else "New entry", onDismiss = onDismiss) { close ->
+    PorchSheet(if (exists) "Entry" else "New entry", scroll = false, onDismiss = onDismiss) { close ->
         Column(Modifier.padding(horizontal = Space.lg).onFocusChanged { typing = it.hasFocus }, verticalArrangement = Arrangement.spacedBy(Space.sm)) {
             if (start.planId == null) SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                 listOf("expense" to "Spent", "income" to "Got", "transfer" to "Moved").forEachIndexed { i, (k, l) ->
@@ -560,37 +561,40 @@ internal fun EntrySheet(start: WalletEntry, accounts: List<WalletAccount>, cats:
                         SegmentedButtonDefaults.itemShape(i, 3)) { Text(l) }
                 }
             }
-            if (usual.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                usual.forEach { u -> AssistChip({ e = e.copy(category = u.category, note = u.note, accountId = u.accountId); amount = money(u.amount).replace(",", "") },
-                    { Text("${categoryEmoji(u.category, cats)} ${u.note.ifBlank { u.category }.take(24)} · ${money(u.amount)}") }) }
-            }
             BigAmount(amount, symbol(currency), { focus.clearFocus() }) { amount = it }
-            if (e.kind == "transfer") Text("From", style = MaterialTheme.typography.labelLarge)
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                accounts.forEach { a -> FilterChip(e.accountId == a.id, {
-                    e = e.copy(accountId = a.id, toAccountId = if (e.kind != "transfer") null else e.toAccountId?.takeIf { t -> t != a.id }
-                        ?: accounts.filter { it.id != a.id }.maxByOrNull { it.currency == a.currency }?.id)
-                }, { Text(a.name) }, leadingIcon = { Icon(kindIcon(a.kind), null, Modifier.size(16.dp)) }) }
-            }
-            if (e.kind == "transfer") {
-                Text("To", style = MaterialTheme.typography.labelLarge)
+            // only this part scrolls: the pad and Save are always in sight, on small phones too
+            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
+                if (usual.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    usual.forEach { u -> AssistChip({ e = e.copy(category = u.category, note = u.note, accountId = u.accountId); amount = money(u.amount).replace(",", "") },
+                        { Text("${categoryEmoji(u.category, cats)} ${u.note.ifBlank { u.category }.take(24)} · ${money(u.amount)}") }) }
+                }
+                if (e.kind == "transfer") Text("From", style = MaterialTheme.typography.labelLarge)
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    targets.forEach { a -> FilterChip(e.toAccountId == a.id, { e = e.copy(toAccountId = a.id) }, { Text(a.name) }) }
+                    accounts.forEach { a -> FilterChip(e.accountId == a.id, {
+                        e = e.copy(accountId = a.id, toAccountId = if (e.kind != "transfer") null else e.toAccountId?.takeIf { t -> t != a.id }
+                            ?: accounts.filter { it.id != a.id }.maxByOrNull { it.currency == a.currency }?.id)
+                    }, { Text(a.name) }, leadingIcon = { Icon(kindIcon(a.kind), null, Modifier.size(16.dp)) }) }
                 }
-                if (other != null) AmountField(arrives, symbol(other), { arrives = it }, label = "How much arrives there?")
-                if (targets.isEmpty()) Text("Add a second account to move money between them.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            } else {
-                val list = remember(e.kind, cats) {
-                    val every = walletCategories(e.kind, cats); val byName = every.associateBy { it.name }
-                    usedFirst(every.map { it.name }, entries, e.kind, LocalDate.now()).mapNotNull { byName[it] }
+                if (e.kind == "transfer") {
+                    Text("To", style = MaterialTheme.typography.labelLarge)
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        targets.forEach { a -> FilterChip(e.toAccountId == a.id, { e = e.copy(toAccountId = a.id) }, { Text(a.name) }) }
+                    }
+                    if (other != null) AmountField(arrives, symbol(other), { arrives = it }, label = "How much arrives there?")
+                    if (targets.isEmpty()) Text("Add a second account to move money between them.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else {
+                    val list = remember(e.kind, cats) {
+                        val every = walletCategories(e.kind, cats); val byName = every.associateBy { it.name }
+                        usedFirst(every.map { it.name }, entries, e.kind, LocalDate.now()).mapNotNull { byName[it] }
+                    }
+                    CategoryGrid(list, e.category, cats, { newCategory = true }) { e = e.copy(category = it) }
                 }
-                CategoryGrid(list, e.category, cats, { newCategory = true }) { e = e.copy(category = it) }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(true, { picking = true }, { Text(dayLabel(LocalDate.parse(e.happenedOn))) }, leadingIcon = { Icon(PorchIcons.Calendar, null, Modifier.size(16.dp)) })
+                    OutlinedTextField(e.note, { e = e.copy(note = it.take(300)) }, Modifier.weight(1f), singleLine = true, placeholder = { Text(if (e.kind == "transfer") "Note" else "What for?") })
+                }
+                if (e.kind == "transfer" && !exists) AmountField(fee, symbol(currency), { fee = it }, label = "Fee, if it cost something")
             }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(true, { picking = true }, { Text(dayLabel(LocalDate.parse(e.happenedOn))) }, leadingIcon = { Icon(PorchIcons.Calendar, null, Modifier.size(16.dp)) })
-                OutlinedTextField(e.note, { e = e.copy(note = it.take(300)) }, Modifier.weight(1f), singleLine = true, placeholder = { Text(if (e.kind == "transfer") "Note" else "What for?") })
-            }
-            if (e.kind == "transfer" && !exists) AmountField(fee, symbol(currency), { fee = it }, label = "Fee, if it cost something")
             if (!typing) NumberPad(amount) { amount = it }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (exists) {
