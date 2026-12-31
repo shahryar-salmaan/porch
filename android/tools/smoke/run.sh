@@ -60,12 +60,14 @@ sh_ "logcat -b crash -c"
 
 # what the screen says now (one line)
 words() { sh_ "uiautomator dump $TMP/ui.xml > /dev/null 2>&1 && cat $TMP/ui.xml" 2>/dev/null | grep -oE '(text|content-desc)="[^"]+"' | cut -d'"' -f2 | tr '\n' '|' || true; }
-# presses the button with these words
+# where the thing with these words is: left, top, right, bottom
 # (Android sometimes says 0,0 for a picture on a button: then the button around it, the next line, is pressed)
+place() { sh_ "cat $TMP/ui.xml" | tr '>' '\n' | grep -A1 -E "(text|content-desc)=\"$1\"" | grep -oE 'bounds="\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]"' | grep -v '"\[0,0\]\[0,0\]"' | head -1 | grep -oE '[0-9]+' | tr '\n' ' ' || true; }
+# presses the button with these words
 tap() {
   local at='' n
   for n in 1 2 3 4 5; do
-    at=$(sh_ "cat $TMP/ui.xml" | tr '>' '\n' | grep -A1 -E "(text|content-desc)=\"$1\"" | grep -oE 'bounds="\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]"' | grep -v '"\[0,0\]\[0,0\]"' | head -1 | grep -oE '[0-9]+' | tr '\n' ' ' || true)
+    at=$(place "$1")
     [ -z "$at" ] || break
     sleep 1; case $(words) in *"Not now"*) sh_ input keyevent 4; sleep 1; words > /dev/null;; esac   # the welcome sheet can open at any moment
   done
@@ -166,23 +168,27 @@ go streaks apps/streaks "Streaks"
 go coins apps/coins "Coins"
 go trip apps/trip "Trip"
 # a page is really made here (Android's web part), also when the test phone has no internet; then its menu and a second tab
-go browser apps/browser "Search or type an address"; tap Wikipedia; sleep 6; look browser-page "Browser menu"; tap_at 929 96; look browser-menu "New private tab"
+go browser apps/browser "Search or type an address"
+# the row of buttons on top: how far down it is depends on this test phone's status bar, which isn't always the same height
+# shellcheck disable=SC2046
+set -- $(place "Browser menu"); BAR=96; [ $# -lt 4 ] || BAR=$((($2 + $4) * 500 / $(sh_ wm size | tail -1 | grep -oE '[0-9]+$' || echo 2340))); echo "    (the Browser's buttons are at $BAR)"
+tap Wikipedia; sleep 6; look browser-page "Browser menu"; tap_at 929 $BAR; look browser-menu "New private tab"
 sh_ input swipe 540 1700 540 700 300; sleep 1; look browser-menu-end "Browser settings"; tap "Browser settings"; look browser-settings "The same on all your phones"
 tap "The same on all your phones"; look browser-phones "Sign in once, on every phone"
 # the tools: the list, a page's source and log, saving it and reading what was saved
 sh_ input keyevent 4; sleep 1
-tool() { tap_at 929 96; sleep 1; sh_ input swipe 540 1700 540 700 300; sleep 1; look browser-dots "All tools"; tap "All tools"; look browser-tools "Reading view"; [ -z "${3:-}" ] || { sh_ input swipe 540 1900 540 700 300; sleep 1; words > /dev/null; }; tap "$1"; look "browser-$2" "$4"; }
-tool "Save page" save "" "Page saved"; tap Show; look browser-saved "Saved pages"; tap_at 400 160; sleep 3; look browser-saved-page "Open the page itself"
+tool() { tap_at 929 $BAR; sleep 1; sh_ input swipe 540 1700 540 700 300; sleep 1; look browser-dots "All tools"; tap "All tools"; look browser-tools "Reading view"; [ -z "${3:-}" ] || { sh_ input swipe 540 1900 540 700 300; sleep 1; words > /dev/null; }; tap "$1"; look "browser-$2" "$4"; }
+tool "Save page" save "" "Page saved"; tap Show; look browser-saved "Saved pages"; tap_at 400 $((BAR + 64)); sleep 3; look browser-saved-page "Open the page itself"
 sh_ input keyevent 4; sleep 1; sh_ input keyevent 4; sleep 1
 tool "Page source" source end "Search in the source"; sh_ input keyevent 4; sleep 1
 tool "Network log" log end "things asked for"; sh_ input keyevent 4; sleep 1
 tool "Hide an ad" hide end "Tap what you want to hide"; tap_at 500 400; look browser-hide-picked "Take more"; sh_ input keyevent 4; sleep 1
 # made small: the bubble floats over Porch, and goes back to the same page
-tap_at 929 96; look browser-small-menu "Minimize"; tap Minimize; look browser-small "Hide the bubble"; tap "en.wikipedia.org"; sleep 2; look browser-again "Browser menu"
+tap_at 929 $BAR; look browser-small-menu "Minimize"; tap Minimize; look browser-small "Hide the bubble"; tap "en.wikipedia.org"; sleep 2; look browser-again "Browser menu"
 # Back goes from the web page to the start page, never straight out of the Browser
 sh_ input keyevent 4; look browser-back "Continue"
 # "Continue" opens the page again, the house goes back to the start page
-tap Continue; sleep 4; look browser-again "Browser menu"; tap_at 71 96; look browser-home "Search or type an address"
+tap Continue; sleep 4; look browser-again "Browser menu"; tap_at 71 $BAR; look browser-home "Search or type an address"
 echo "== another account, there and back"
 sh_ am force-stop $PKG; sh_ am start -n $PKG/.MainActivity > /dev/null
 # sliding between the main tabs, at the top, where there are no photos that slide themselves
