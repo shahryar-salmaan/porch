@@ -6,7 +6,7 @@ import { changed, readAll } from './rows.js';
 
 // The mini apps' rows (updates 063, 071 and 077), shared with the Android app. Nothing is kept in the browser:
 // a shared computer shouldn't remember anyone's notes or money. A change shows at once and is saved behind it.
-const APP_OF = { mini_notes: 'notes', mini_tasks: 'tasks', mini_events: 'calendar', wallet_accounts: 'wallet', wallet_entries: 'wallet', wallet_categories: 'wallet' };
+const APP_OF = { mini_notes: 'notes', mini_tasks: 'tasks', mini_events: 'calendar', wallet_accounts: 'wallet', wallet_entries: 'wallet', wallet_categories: 'wallet', wallet_plans: 'wallet' };
 const STALE = 20000;
 const tables = new Map();
 

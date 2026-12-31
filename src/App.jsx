@@ -7,6 +7,7 @@ import { AppContext, useLiveVersion, usePresence } from './lib/live.js';
 import { startScrollMemory } from './lib/scrollMemory.js';
 import { startTabSwipe } from './lib/tabSwipe.js';
 import { CallCorner } from './components/Call.jsx';
+import { useStatusClock } from './lib/myStatus.js';
 import { useBrowserNotifications } from './lib/browserNotify.js';
 import { forgetChatFiles } from './lib/attachment.js';
 import { fetchFriendships, forgetChats, friendlyError, loadMyChats } from './lib/util.js';
@@ -239,6 +240,7 @@ function SignedIn({ accountId }) {
     // When the server didn't answer about the role, keep the one known, or the staff tools vanish for a while.
     if (viewAs || !staffError) setStaff(viewAs ? { role: null, permissions: [] } : { role: admin?.role || null, permissions: admin?.permissions || [] });
   }, [accountId, refreshBan]);
+  useStatusClock(supabase, me, refreshMe, viewAs);
 
   // Switching profile: save it, then reload so every screen starts fresh.
   const switchProfile = useCallback(async (profileId) => {

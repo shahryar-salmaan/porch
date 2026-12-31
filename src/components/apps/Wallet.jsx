@@ -1,14 +1,15 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useApp } from '../../lib/live.js';
 import { useT } from '../../lib/i18n.jsx';
-import { ask, toastAction } from '../../lib/feedback.jsx';
+import { ask, toast, toastAction } from '../../lib/feedback.jsx';
 import { viewAs } from '../../lib/viewAs.js';
 import { newId, save, useRows } from '../../lib/apps/store.js';
 import { addMonths, dayLabel, isoDay, monthName, showDay } from '../../lib/apps/dates.js';
-import { ACCOUNT_KINDS, CURRENCIES, balance, categoriesOf, categoryEmoji, entryMatches, money, monthSums, paceOf, parseMoney, round2, shortMoney, spentByMonth, symbol, usuals, withOlderAccounts } from '../../lib/apps/wallet.js';
+import { ACCOUNT_KINDS, CURRENCIES, balance, billAfter, billEntry, calc, categoriesOf, categoryEmoji, debtLeft, entryMatches, money, monthSums, paceOf, parseMoney, round2, shortMoney, spentByMonth, symbol, usuals, withOlderAccounts, withoutDebts } from '../../lib/apps/wallet.js';
 import { startsHere } from '../../lib/apps/start.js';
 import { Icon } from '../Icons.jsx';
 import { AppHead, Chips, Empty, MonthBar, Sheet, Waiting } from './Shared.jsx';
+import { Amount, BudgetLine, ComingUp, PlanSheet, PlansPage, ReportsPage } from './WalletPlans.jsx';
 
 const KIND_ICON = { cash: 'cash', mobile: 'phone', bank: 'bank', card: 'card', savings: 'savings', other: 'wallet' };
 const PICKS = ['🏷️', '☕', '🍔', '🚌', '⛽', '🏍️', '✈️', '🏥', '💄', '👕', '🎮', '📱', '🐄', '🌾', '🕌', '🧾', '🐟', '🍼', '🎓', '💰'];
@@ -18,8 +19,11 @@ const newAccount = (name = '', kind = 'cash') => ({ id: newId(), name, kind, cur
 export default function Wallet() {
   const t = useT();
   const { me } = useApp();
-  const acc = useRows('wallet_accounts', me.id), ent = useRows('wallet_entries', me.id), cat = useRows('wallet_categories', me.id);
-  const ready = acc.ready && ent.ready && cat.ready;
+  const acc = useRows('wallet_accounts', me.id), ent = useRows('wallet_entries', me.id), cat = useRows('wallet_categories', me.id), plan = useRows('wallet_plans', me.id);
+  const ready = acc.ready && ent.ready && cat.ready && plan.ready;
+  const [page, setPage] = useState('money');
+  const [editPlan, setEditPlan] = useState(null);
+  const [paying, setPaying] = useState(null);
   const [month, setMonth] = useState(() => isoDay().slice(0, 7));
   const [only, setOnly] = useState(null);
   const [category, setCategory] = useState(null);
@@ -29,7 +33,7 @@ export default function Wallet() {
   const [cats, setCats] = useState(false);
   const [allCats, setAllCats] = useState(false);
   const [showHidden, setShowHidden] = useState(false);
-  const closeEntry = useCallback(() => setEntry(null), []), closeAccount = useCallback(() => setAccount(null), []), closeCats = useCallback(() => setCats(false), []);
+  const closePlan = useCallback(() => setEditPlan(null), []), closeEntry = useCallback(() => { setEntry(null); setPaying(null); }, []), closeAccount = useCallback(() => setAccount(null), []), closeCats = useCallback(() => setCats(false), []);
 
   const accounts = (viewAs ? withOlderAccounts(acc.rows, ent.rows, t('ma_olderAccount')) : [...acc.rows]).sort((a, b) => ((a.created_at || '') < (b.created_at || '') ? -1 : 1));
   const live = accounts.filter((a) => !a.archived), hidden = accounts.length - live.length;
@@ -38,31 +42,66 @@ export default function Wallet() {
   // Money of different currencies is never added together: the month shows one at a time.
   const main = only ? byId[only]?.currency : currencies.length === 1 || !currencies.includes('BDT') ? currencies[0] || 'BDT' : 'BDT';
   const inMain = ent.rows.filter((e) => (byId[e.account_id]?.currency || 'BDT') === main || (e.to_account_id && e.to_account_id === only));
-  const { rows, spent, earned, byCategory } = monthSums(inMain, month, only);
+  // lent, borrowed and paid back isn't spending or earning
+  const flows = withoutDebts(inMain, plan.rows);
+  const { rows } = monthSums(inMain, month, only), { rows: flowed, spent, earned, byCategory } = monthSums(flows, month, only);
   const others = only ? 0 : monthSums(ent.rows, month).rows.length - rows.length;
   const budgets = Object.fromEntries(categoriesOf('expense', cat.rows, true).map((c) => [c.name.toLowerCase(), c.budget]));
   const names = Object.fromEntries(accounts.map((a) => [a.id, a.name]));
   const finding = Boolean(query.trim());
   const picked = byCategory.some(([n]) => n === category) ? category : null;
-  const listed = finding ? ent.rows.filter((e) => entryMatches(e, query, names)) : picked ? rows.filter((e) => e.kind === 'expense' && (e.category || 'Other') === picked) : rows;
+  const listed = finding ? ent.rows.filter((e) => entryMatches(e, query, names)) : picked ? flowed.filter((e) => e.kind === 'expense' && (e.category || 'Other') === picked) : rows;
   const thisMonth = isoDay().slice(0, 7);
   const ahead = addMonths(month, 5);
-  const bars = spentByMonth(inMain.filter((e) => !only || e.account_id === only), ahead < thisMonth ? ahead : thisMonth > month ? thisMonth : month);
+  const bars = spentByMonth(flows.filter((e) => !only || e.account_id === only), ahead < thisMonth ? ahead : thisMonth > month ? thisMonth : month);
   const most = Math.max(1, ...bars.map(([, v]) => v));
-  const pace = month === thisMonth ? paceOf(inMain.filter((e) => !only || e.account_id === only), isoDay()) : null;
+  const pace = month === thisMonth ? paceOf(flows.filter((e) => !only || e.account_id === only), isoDay()) : null;
   const diff = pace && round2(pace[0] - pace[1]);
   const days = [...new Set(listed.map((e) => e.happened_on))].sort().reverse();
   const sign = symbol(main);
 
   const blank = () => setEntry({ id: newId(), account_id: only || live[0].id, kind: 'expense', amount: null, to_account_id: null, category: '', note: '', happened_on: isoDay() });
+  const newPlan = (kind) => setEditPlan({ id: newId(), kind, name: '', emoji: '', amount: null, currency: main, flow: 'expense', account_id: null, category: '', repeats: kind === 'bill' ? 'month' : 'none', day: null, next_on: null, auto: false, remind: true, saved: 0, note: '', done: false, position: 0 });
+  function pay(p) {
+    const same = live.filter((a) => a.currency === p.currency);
+    const last = ent.rows.filter((e) => same.some((a) => a.id === e.account_id)).reduce((m, e) => (!m || (e.created_at || '9') > (m.created_at || '9') ? e : m), null);
+    const a = same.find((x) => x.id === p.account_id) || same.find((x) => x.id === last?.account_id) || same[0];
+    if (!a) { toast(t('wp_needAccount', { c: p.currency })); return; }
+    const today = isoDay(), lent = p.kind === 'lent';
+    setPaying(p);
+    setEntry(p.kind === 'bill' ? billEntry(p, p.next_on || today, a.id, today)
+      : { id: newId(), account_id: a.id, kind: lent ? 'income' : 'expense', amount: debtLeft(p, ent.rows), to_account_id: null, category: lent ? 'Lent' : 'Borrowed', note: p.name, happened_on: today, plan_id: p.id });
+  }
+  /** After the entry of a bill or debt was saved. */
+  function paid(e) {
+    if (!paying) return;
+    if (paying.kind === 'bill') save('wallet_plans', billAfter(paying));
+    else if (debtLeft(paying, [...ent.rows.filter((x) => x.id !== e.id), e]) === 0) { save('wallet_plans', { ...paying, done: true }); toast(t('wp_settled', { name: paying.name })); }
+  }
+  // bills that write themselves down, on their day
+  useEffect(() => {
+    if (!ready || viewAs) return;
+    const today = isoDay();
+    for (const start of plan.rows) {
+      if (start.kind !== 'bill' || !start.auto || start.done || !acc.rows.some((a) => a.id === start.account_id && a.currency === start.currency)) continue;
+      let p = start;
+      for (let n = 0; n < 60 && !p.done && p.next_on && p.next_on <= today; n++) {
+        const e = billEntry(p, p.next_on, p.account_id);
+        if (!ent.rows.some((x) => x.id === e.id)) save('wallet_entries', e);
+        p = billAfter(p);
+      }
+      if (p !== start) save('wallet_plans', p);
+    }
+  }, [ready, plan.rows, acc.rows]); // eslint-disable-line react-hooks/exhaustive-deps
+  const budget = plan.rows.find((p) => p.kind === 'budget' && !p.done && p.currency === main);
   useEffect(() => { if (ready && startsHere('wallet') && live.length) blank(); });
 
-  if (!ready) return <><AppHead title={t('ma_wallet')} /><Waiting of={[acc, ent, cat]} /></>;
+  if (!ready) return <><AppHead title={t('ma_wallet')} /><Waiting of={[acc, ent, cat, plan]} /></>;
   return (
     <>
       <AppHead title={t('ma_wallet')}>
         {accounts.length > 0 && <button type="button" className="icon-btn" aria-label={t('ma_categories')} title={t('ma_categories')} onClick={() => setCats(true)}><Icon name="shapes" size={22} /></button>}
-        {live.length > 0 && !viewAs && <button type="button" className="btn primary" onClick={blank}><Icon name="plus" size={18} /> {t('ma_add')}</button>}
+        {live.length > 0 && !viewAs && page === 'money' && <button type="button" className="btn primary" onClick={blank}><Icon name="plus" size={18} /> {t('ma_add')}</button>}
       </AppHead>
       {accounts.length === 0 ? (viewAs ? <p className="muted center">{t('ma_theirWalletEmpty')}</p> : (
         <Empty icon="wallet" tint="#1fa35b" title={t('ma_walletStart')}>
@@ -71,11 +110,17 @@ export default function Wallet() {
         </Empty>
       )) : (
         <>
+          <Chips label={t('ma_wallet')} value={page} onPick={setPage} options={['money', 'plans', 'reports'].map((k) => [k, t(`wp_p_${k}`)])} />
+          {page === 'plans' && <PlansPage plans={plan.rows} entries={ent.rows} accounts={accounts} cats={cat.rows} main={main} spent={monthSums(flows, thisMonth, only).spent} onNew={newPlan} onOpen={setEditPlan} onPay={pay} />}
+          {page === 'reports' && <><MonthBar month={month} onMonth={setMonth} max={thisMonth} /><ReportsPage month={month} flows={flows.filter((e) => !only || e.account_id === only)} entries={ent.rows} accounts={accounts.filter((a) => (only ? a.id === only : a.currency === main))} byId={byId} cats={cat.rows} sign={sign} /></>}
+          {page === 'money' && <>
           <section className="wallet-card">
             <span className="small">{t('ma_total')}</span>
             {(currencies.length ? currencies : ['BDT']).map((c) => <div key={c} className="wallet-total">{symbol(c)}{money(round2(live.filter((a) => a.currency === c).reduce((n, a) => n + balance(a, ent.rows), 0)))}</div>)}
             <div className="ma-two"><span><span className="small">{t('ma_inMonth')}</span><strong>+{sign}{money(earned)}</strong></span><span><span className="small">{t('ma_outMonth')}</span><strong>−{sign}{money(spent)}</strong></span></div>
           </section>
+          {budget && !only && month === thisMonth && <BudgetLine budget={Number(budget.amount)} spent={spent} sign={sign} onOpen={() => setEditPlan(budget)} />}
+          <ComingUp plans={plan.rows} cats={cat.rows} onPay={pay} onOpen={setEditPlan} />
           <div className="wallet-accounts">
             {(showHidden ? accounts : live).map((a) => (
               <div key={a.id} className={`wallet-account ${only === a.id ? 'on' : ''}`}>
@@ -139,9 +184,11 @@ export default function Wallet() {
             );
           })}
           {!finding && others > 0 && <p className="muted small">{t('ma_otherCurrency', { n: others })}</p>}
+          </>}
         </>
       )}
-      {entry && <EntrySheet start={entry} isNew={!ent.rows.some((e) => e.id === entry.id)} accounts={live.length ? live : accounts} byId={byId} cats={cat.rows} entries={ent.rows} onClose={closeEntry} />}
+      {entry && <EntrySheet start={entry} isNew={!ent.rows.some((e) => e.id === entry.id)} accounts={live.length ? live : accounts} byId={byId} cats={cat.rows} entries={ent.rows} onClose={closeEntry} onSaved={paid} />}
+      {editPlan && <PlanSheet start={editPlan} isNew={!plan.rows.some((p) => p.id === editPlan.id)} accounts={live} cats={cat.rows} entries={ent.rows} onClose={closePlan} />}
       {account && <AccountSheet start={account} isNew={!acc.rows.some((a) => a.id === account.id)} entries={ent.rows} onClose={closeAccount} />}
       {cats && <CategoriesSheet cats={cat.rows} onClose={closeCats} />}
     </>
@@ -150,29 +197,33 @@ export default function Wallet() {
 
 const typed = (v, minus = false) => v.replace(minus ? /[^\d.-]/g : /[^\d.]/g, '').slice(0, 14);
 
-function EntrySheet({ start, isNew, accounts, byId, cats, entries, onClose }) {
+function EntrySheet({ start, isNew, accounts, byId, cats, entries, onClose, onSaved }) {
   const t = useT();
+  const [arrives, setArrives] = useState(start.to_amount ? String(Number(start.to_amount)) : '');
   const [e, setE] = useState(start);
   const [amount, setAmount] = useState(start.amount ? String(Number(start.amount)) : '');
   const [adding, setAdding] = useState(false);
   const set = (x) => setE((s) => ({ ...s, ...x }));
-  const value = parseMoney(amount);
+  const value = calc(amount);
   const list = [...accounts, ...[e.account_id, e.to_account_id].filter((id) => id && !accounts.some((a) => a.id === id)).map((id) => byId[id]).filter(Boolean)];
   const cur = byId[e.account_id]?.currency || 'BDT';
-  // one amount can't stand for two currencies
-  const targets = list.filter((a) => a.id !== e.account_id && a.currency === cur);
-  const ok = value && round2(value) > 0 && value < 1e12 && e.happened_on && (e.kind !== 'transfer' || targets.some((a) => a.id === e.to_account_id));
+  const targets = list.filter((a) => a.id !== e.account_id).sort((a, b) => (b.currency === cur) - (a.currency === cur));
+  // one amount can't stand for two currencies: then both are written down
+  const to = e.kind === 'transfer' ? byId[e.to_account_id]?.currency : null, other = to && to !== cur ? to : null, arrived = calc(arrives);
+  const ok = value && round2(value) > 0 && value < 1e12 && e.happened_on && (e.kind !== 'transfer' || (targets.some((a) => a.id === e.to_account_id) && (!other || (arrived > 0 && arrived < 1e12))));
   const choices = categoriesOf(e.kind, cats);
   const usual = isNew ? usuals(entries, e.kind, isoDay(), accounts.map((a) => a.id)) : [];
-  const ready = () => { const move = e.kind === 'transfer'; return { ...e, amount: round2(value), category: move ? '' : e.category || 'Other', to_account_id: move ? e.to_account_id : null, note: e.note.trim() }; };
+  const ready = () => { const move = e.kind === 'transfer'; return { ...e, amount: round2(value), category: move ? '' : e.category || 'Other', to_account_id: move ? e.to_account_id : null, to_amount: other ? arrived : null, note: e.note.trim() }; };
   function done(ev) {
     ev.preventDefault();
     if (!ok) return;
-    save('wallet_entries', ready());
+    const row = ready();
+    save('wallet_entries', row);
+    if (isNew) onSaved(row);
     onClose();
   }
   function again() { // the same thing once more, today
-    const next = { ...ready(), id: newId(), happened_on: isoDay() };
+    const next = { ...ready(), id: newId(), plan_id: null, happened_on: isoDay() };
     delete next.created_at;
     delete next.updated_at;
     save('wallet_entries', next);
@@ -183,15 +234,16 @@ function EntrySheet({ start, isNew, accounts, byId, cats, entries, onClose }) {
   return (
     <Sheet title={t(isNew ? 'ma_newEntry' : 'ma_entry')} onClose={onClose}>
       <form onSubmit={done} className="ma-form">
-        <Chips label={t('ma_entry')} value={e.kind} onPick={(kind) => set({ kind, category: '', to_account_id: kind === 'transfer' ? targets[0]?.id || null : null })} options={['expense', 'income', 'transfer'].map((k) => [k, t(`ma_${k}`)])} />
+        {!start.plan_id && <Chips label={t('ma_entry')} value={e.kind} onPick={(kind) => set({ kind, category: '', to_account_id: kind === 'transfer' ? targets[0]?.id || null : null })} options={['expense', 'income', 'transfer'].map((k) => [k, t(`ma_${k}`)])} />}
         {usual.length > 0 && <div className="chip-row ma-chips">{usual.map((u) => <button key={u.id} type="button" className="chip" onClick={() => { set({ category: u.category, note: u.note, account_id: u.account_id }); setAmount(String(Number(u.amount))); }}>{categoryEmoji(u.category, cats)} {u.note || u.category} · {money(u.amount)}</button>)}</div>}
-        <div className="wallet-amount"><span>{symbol(cur)}</span><input inputMode="decimal" autoFocus={isNew} placeholder="0" aria-label={t('ma_amount')} value={amount} onChange={(x) => setAmount(typed(x.target.value))} /></div>
+        <Amount value={amount} sign={symbol(cur)} onChange={setAmount} focus={isNew} />
         <span className="ma-field">{t(e.kind === 'transfer' ? 'ma_fromAccount' : 'ma_account')}</span>
-        <Chips label={t('ma_account')} value={e.account_id} onPick={(id) => set({ account_id: id, to_account_id: e.kind === 'transfer' ? list.find((a) => a.id !== id && a.currency === byId[id].currency)?.id || null : null })} options={list.map((a) => [a.id, a.name, KIND_ICON[a.kind]])} />
+        <Chips label={t('ma_account')} value={e.account_id} onPick={(id) => set({ account_id: id, to_account_id: e.kind === 'transfer' ? (list.find((a) => a.id !== id && a.currency === byId[id].currency) || list.find((a) => a.id !== id))?.id || null : null })} options={list.map((a) => [a.id, a.name, KIND_ICON[a.kind]])} />
         {e.kind === 'transfer' ? (
           <>
             <span className="ma-field">{t('ma_toWord')}</span>
             {targets.length ? <Chips label={t('ma_toWord')} value={e.to_account_id} onPick={(id) => set({ to_account_id: id })} options={targets.map((a) => [a.id, a.name, KIND_ICON[a.kind]])} /> : <p className="muted small">{t('ma_needTwo')}</p>}
+            {other && <><span className="ma-field">{t('wp_arrives')}</span><Amount value={arrives} sign={symbol(other)} onChange={setArrives} label={t('wp_arrives')} /></>}
           </>
         ) : (
           <>

@@ -64,10 +64,34 @@ class TripServiceTest {
     @Test fun thePhoneEndedIt() {
         TripAlarm.start(app, trip); TripAlarm.now.value = null
         val s = Robolectric.buildService(TripService::class.java).create(); s.get().onStartCommand(null, 0, 1)
-        assertNotNull(nm.getNotification("trip", 7004)); assertNull(TripAlarm.going(app))
+        if (android.os.Build.VERSION.SDK_INT < 29) { assertNotNull(TripAlarm.now.value); TripAlarm.stop(app); s.destroy(); return }   // goes on by itself there
+        assertNotNull(nm.getNotification("trip", 7004)); assertNotNull(TripAlarm.going(app)); s.destroy()
+        // opening Porch goes on with it
+        assertTrue(TripAlarm.goOn(app, "open")); assertEquals("open", generateSequence { shadowOf(app).nextStartedService }.last().action)
+        TripAlarm.stop(app)
         // after a restart with no trip on: nothing
         nm.setNotificationsEnabled(true); app.getSystemService(NotificationManager::class.java).cancelAll()
         TripReceiver().onReceive(app, Intent(Intent.ACTION_BOOT_COMPLETED)); assertNull(nm.getNotification("trip", 7004))
+    }
+
+    @Test fun itGoesOnWhereItWas() {
+        shadowOf(app).grantPermissions(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+        TripAlarm.start(app, trip); val s = service("start"); s.startCommand(0, 1); go(24.5); s.destroy(); TripAlarm.now.value = null   // the phone closed Porch
+        TripReceiver().onReceive(app, Intent("guard"))
+        assertEquals("back", generateSequence { shadowOf(app).nextStartedService }.last().action)
+        val b = service("back"); b.startCommand(0, 1)
+        assertEquals(44_000.0, TripAlarm.now.value!!.metres!!, 1_000.0); assertNull(nm.getNotification("trip", 7004))
+        go(24.89); assertEquals(TripRing.Near, TripAlarm.now.value!!.ringing)
+        TripAlarm.stop(app); b.destroy()
+    }
+
+    @Test fun ringsAtTheSetTime() {
+        TripAlarm.start(app, trip, System.currentTimeMillis() + 60_000); val s = service("start"); s.startCommand(0, 1); go(24.5)
+        assertNotNull(shadowOf(app.getSystemService(android.app.AlarmManager::class.java)).scheduledAlarms.firstOrNull { it.alarmClockInfo != null })
+        TripAlarm.now.value = TripAlarm.now.value!!.copy(latest = System.currentTimeMillis())
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(21)); assertEquals(TripRing.Time, TripAlarm.now.value!!.ringing)
+        s.get().onStartCommand(Intent().setAction("keep"), 0, 2); go(24.89); assertEquals(TripRing.Near, TripAlarm.now.value!!.ringing)
+        TripAlarm.stop(app); s.destroy()
     }
 
     @Test fun hearingItFirst() {

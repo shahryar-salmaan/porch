@@ -22,6 +22,8 @@ import com.porch.app.ui.theme.PorchTheme
 import io.github.jan.supabase.auth.handleDeeplinks
 
 class MainActivity : ComponentActivity() {
+    override fun onStart() { super.onStart(); com.porch.app.notify.TripAlarm.goOn(this, "open") }   // a trip the phone had closed
+
     override fun onCreate(savedInstanceState: Bundle?) {
         val splash = installSplashScreen()
         super.onCreate(savedInstanceState)

@@ -191,6 +191,7 @@ export async function nameNow(username) {
 export function friendlyError(err) {
   if (!err) return '';
   const msg = String(err?.message || err?.error_description || err);
+  if (msg === 'call_off' && err?.hint === 'dnd') return translate('err_call_dnd');
   if (err?.code === '23505') return translate('err_duplicate');
   if (err?.code === '23514' || err?.code === '22001') return translate('err_invalid');
   for (const [re, key] of errorRules) if (re.test(msg) || re.test(String(err?.code || ''))) return translate(key);

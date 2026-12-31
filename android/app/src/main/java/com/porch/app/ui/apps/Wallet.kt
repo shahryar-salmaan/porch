@@ -74,8 +74,8 @@ import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 
-private val WalletGreen = Color(0xFF1FA35B)
-private val SpendRed = Color(0xFFE5484D)
+internal val WalletGreen = Color(0xFF1FA35B)
+internal val SpendRed = Color(0xFFE5484D)
 
 /** Categories, with an emoji so the list is quick to read. */
 val expenseCategories = listOf(
@@ -130,23 +130,28 @@ fun balance(account: WalletAccount, entries: List<WalletEntry>): Double {
             e.kind == "income" && e.accountId == account.id -> b += e.amount
             e.kind == "expense" && e.accountId == account.id -> b -= e.amount
             e.kind == "transfer" && e.accountId == account.id -> b -= e.amount
-            e.kind == "transfer" && e.toAccountId == account.id -> b += e.amount
+            e.kind == "transfer" && e.toAccountId == account.id -> b += e.toAmount ?: e.amount
         }
     }
     return Math.round(b * 100) / 100.0
 }
 
-private fun symbol(currency: String) = when (currency) { "BDT" -> "৳"; "USD" -> "$"; "EUR" -> "€"; "GBP" -> "£"; "INR" -> "₹"; "SAR" -> "SAR "; "AED" -> "AED "; "MYR" -> "RM"; else -> "$currency " }
+internal fun symbol(currency: String) = when (currency) { "BDT" -> "৳"; "USD" -> "$"; "EUR" -> "€"; "GBP" -> "£"; "INR" -> "₹"; "SAR" -> "SAR "; "AED" -> "AED "; "MYR" -> "RM"; else -> "$currency " }
 private val walletCurrencies = listOf("BDT", "USD", "EUR", "GBP", "INR", "SAR", "AED", "MYR", "SGD", "CAD", "AUD", "JPY")
 
 /** Your money: accounts, what came in and went out, where it went, how months compare, and search. */
 @Composable
 fun WalletScreen(onBack: () -> Unit) {
     val me = AppState.me ?: return
-    LaunchedEffect(me.id) { MiniApps.accounts.open(me.id); MiniApps.entries.open(me.id); MiniApps.categories.open(me.id) }
+    LaunchedEffect(me.id) { MiniApps.accounts.open(me.id); MiniApps.entries.open(me.id); MiniApps.categories.open(me.id); MiniApps.plans.open(me.id) }
     val cats by MiniApps.categories.rows.collectAsState()
     val accounts by MiniApps.accounts.rows.collectAsState()
     val entries by MiniApps.entries.rows.collectAsState()
+    val plans by MiniApps.plans.rows.collectAsState()
+    var page by rememberSaveable { mutableStateOf("money") }
+    var editingPlan by remember { mutableStateOf<com.porch.app.data.WalletPlan?>(null) }
+    var paying by remember { mutableStateOf<com.porch.app.data.WalletPlan?>(null) }
+    val context = androidx.compose.ui.platform.LocalContext.current
     var managing by remember { mutableStateOf(false) }
     var month by rememberSaveable { mutableStateOf(YearMonth.now().toString()) }
     var adding by remember { mutableStateOf<WalletEntry?>(null) }
@@ -170,21 +175,47 @@ fun WalletScreen(onBack: () -> Unit) {
         entries.filter { (byId[it.accountId]?.currency ?: "BDT") == main && (accountFilter == null || it.accountId == accountFilter || it.toAccountId == accountFilter) || accountFilter != null && it.toAccountId == accountFilter }
     }
     val inMonth = remember(counted, month) { counted.filter { it.happenedOn.startsWith(month) } }
-    val spent = remember(inMonth) { cents(inMonth.filter { it.kind == "expense" }.sumOf { it.amount }) }
-    val earned = remember(inMonth) { cents(inMonth.filter { it.kind == "income" }.sumOf { it.amount }) }
-    val byCategory = remember(inMonth) {
-        inMonth.filter { it.kind == "expense" }.groupBy { it.category.ifBlank { "Other" } }.mapValues { (_, v) -> cents(v.sumOf { it.amount }) }.entries.sortedByDescending { it.value }.map { it.key to it.value }
+    // lent, borrowed and paid back isn't spending or earning
+    val flows = remember(counted, plans) { withoutDebts(counted, plans) }
+    val flowed = remember(flows, month) { flows.filter { it.happenedOn.startsWith(month) } }
+    val spent = remember(flowed) { cents(flowed.filter { it.kind == "expense" }.sumOf { it.amount }) }
+    val earned = remember(flowed) { cents(flowed.filter { it.kind == "income" }.sumOf { it.amount }) }
+    val byCategory = remember(flowed) {
+        flowed.filter { it.kind == "expense" }.groupBy { it.category.ifBlank { "Other" } }.mapValues { (_, v) -> cents(v.sumOf { it.amount }) }.entries.sortedByDescending { it.value }.map { it.key to it.value }
     }
     if (category != null && byCategory.none { it.first == category }) category = null
     val finding = searching && query.isNotBlank()
-    val shown = remember(inMonth, category, finding, query, entries) {
-        (if (finding) entries.filter { entryMatches(it, query, names) } else if (category != null) inMonth.filter { it.kind == "expense" && it.category.ifBlank { "Other" } == category } else inMonth)
+    val shown = remember(inMonth, flowed, category, finding, query, entries) {
+        (if (finding) entries.filter { entryMatches(it, query, names) } else if (category != null) flowed.filter { it.kind == "expense" && it.category.ifBlank { "Other" } == category } else inMonth)
             .sortedWith(compareByDescending<WalletEntry> { it.happenedOn }.thenByDescending { it.createdAt ?: "9" }).take(if (finding) 200 else Int.MAX_VALUE).groupBy { it.happenedOn }
     }
     fun newEntry() = WalletEntry(MiniApps.newId(), me.id, accountFilter?.takeIf { id -> live.any { it.id == id } }
         ?: entries.maxByOrNull { it.createdAt ?: "9" }?.accountId?.takeIf { id -> live.any { it.id == id } } ?: live.first().id,   // where you last added something
         "expense", 0.0, happenedOn = LocalDate.now().toString())
     LaunchedEffect(Unit) { if (MiniStart.take(MiniApp.Wallet)) { kotlinx.coroutines.delay(260); if (live.isNotEmpty()) adding = newEntry() } }
+    // bills that write themselves down, once accounts and bills are both here
+    LaunchedEffect(plans, accounts) {
+        if (com.porch.app.data.ViewAs.on || accounts.isEmpty() || MiniApps.entries.openFor != me.id) return@LaunchedEffect
+        val (due, after) = writeAutoBills(plans, accounts, LocalDate.now()) { MiniApps.entries.get(it) != null }
+        if (due.isNotEmpty()) MiniApps.entries.putAll(due)
+        if (after.isNotEmpty()) MiniApps.plans.putAll(after)
+    }
+    fun newPlan(kind: String) { editingPlan = com.porch.app.data.WalletPlan(MiniApps.newId(), me.id, kind, amount = 0.0, currency = main, repeats = if (kind == "bill") "month" else "none") }
+    fun pay(p: com.porch.app.data.WalletPlan) {
+        val a = accountFor(p, live, entries)
+        if (a == null) { AppState.toast("Add an account in ${p.currency} first"); return }
+        val today = LocalDate.now()
+        paying = p
+        adding = if (p.kind == "bill") billEntry(p, p.due() ?: today, a.id, today)
+            else WalletEntry(MiniApps.newId(), me.id, a.id, if (p.kind == "lent") "income" else "expense", debtLeft(p, entries), category = if (p.kind == "lent") "Lent" else "Borrowed", note = p.name, happenedOn = today.toString(), planId = p.id)
+    }
+    /** After the entry of a bill or debt was saved. */
+    fun paid(e: WalletEntry) {
+        val p = paying ?: return
+        if (p.kind == "bill") MiniApps.plans.put(billAfter(p))
+        else if (debtLeft(p, entries.filter { it.id != e.id } + e) == 0.0) { MiniApps.plans.put(p.copy(done = true)); AppState.toast("All settled with ${p.name}") }
+    }
+    val budget = plans.firstOrNull { it.kind == "budget" && !it.done && it.currency == main }
     fun stopSearch() { searching = false; query = "" }
     androidx.activity.compose.BackHandler(searching) { stopSearch() }
 
@@ -205,7 +236,7 @@ fun WalletScreen(onBack: () -> Unit) {
             )
         },
         floatingActionButton = {
-            if (live.isNotEmpty() && !searching) FloatingActionButton(onClick = { adding = newEntry() }) { Icon(PorchIcons.Plus, "Add money in or out") }
+            if (live.isNotEmpty() && !searching && page == "money") FloatingActionButton(onClick = { adding = newEntry() }) { Icon(PorchIcons.Plus, "Add money in or out") }
         },
     ) { pad ->
         LazyColumn(Modifier.padding(pad).fillMaxSize(), contentPadding = PaddingValues(bottom = 120.dp)) {
@@ -215,6 +246,26 @@ fun WalletScreen(onBack: () -> Unit) {
             }
             if (accounts.isEmpty()) {
                 item { FirstAccount(onPick = { name, kind -> editingAccount = WalletAccount(MiniApps.newId(), me.id, name, kind) }) }
+                return@LazyColumn
+            }
+            if (!searching) item(key = "pages") {
+                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = Space.lg, vertical = 4.dp)) {
+                    listOf("money" to "Money", "plans" to "Plans", "reports" to "Reports").forEachIndexed { i, (k, l) -> SegmentedButton(page == k, { page = k }, SegmentedButtonDefaults.itemShape(i, 3)) { Text(l) } }
+                }
+            }
+            if (!searching && page == "plans") {
+                item(key = "plans") {
+                    val spentNow = remember(entries, plans, main) { val m = YearMonth.now().toString(); cents(withoutDebts(entries, plans).filter { it.kind == "expense" && it.happenedOn.startsWith(m) && (byId[it.accountId]?.currency ?: "BDT") == main }.sumOf { it.amount }) }
+                    PlansPage(plans, entries, now, cats, main, spentNow, ::newPlan, { editingPlan = it }, ::pay, MiniApps.plans::put)
+                }
+                return@LazyColumn
+            }
+            if (!searching && page == "reports") {
+                item(key = "reportMonth") { MonthTitle(ym, canGoOn = ym < YearMonth.now()) { n -> month = ym.plusMonths(n.toLong()).toString(); category = null } }
+                item(key = "reports") {
+                    val same = remember(accounts, main, accountFilter) { accounts.filter { it.currency == main && (accountFilter == null || it.id == accountFilter) } }
+                    ReportsPage(ym, flows, entries, same, cats, symbol(main)) { shareCsv(context, entries, byId) }
+                }
                 return@LazyColumn
             }
             if (!searching) {
@@ -243,6 +294,8 @@ fun WalletScreen(onBack: () -> Unit) {
                         }
                     }
                 }
+                if (budget != null && accountFilter == null && ym == YearMonth.now()) item(key = "budget") { BudgetLine(budget.amount, spent, symbol(main)) { editingPlan = budget } }
+                item(key = "soon") { ComingUp(plans, cats, ::pay) { editingPlan = it } }
                 item(key = "accounts") {
                     Row(Modifier.fillMaxWidth().padding(start = Space.lg, end = Space.sm), verticalAlignment = Alignment.CenterVertically) {
                         Text("Accounts", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
@@ -263,9 +316,9 @@ fun WalletScreen(onBack: () -> Unit) {
                 }
                 item(key = "months") {
                     val last = remember(month) { maxOf(ym, minOf(YearMonth.now(), ym.plusMonths(5))) }
-                    val bars = remember(counted, last) { spentByMonth(counted, last) }
+                    val bars = remember(flows, last) { spentByMonth(flows, last) }
                     if (bars.count { it.second > 0 } > 1) MonthBars(bars, ym, symbol(main)) { month = it.toString(); category = null }
-                    if (ym == YearMonth.now()) remember(counted, month) { paceOf(counted, LocalDate.now()) }?.let { (a, b) -> Pace(a, b, symbol(main)) }
+                    if (ym == YearMonth.now()) remember(flows, month) { paceOf(flows, LocalDate.now()) }?.let { (a, b) -> Pace(a, b, symbol(main)) }
                 }
                 if (byCategory.isNotEmpty()) item(key = "where") {
                     WhereItWent(byCategory, cats, spent, symbol(main), category) { category = if (category == it) null else it }
@@ -299,7 +352,8 @@ fun WalletScreen(onBack: () -> Unit) {
             }
         }
     }
-    adding?.let { e -> EntrySheet(e, live.ifEmpty { accounts }, cats, entries, onDismiss = { adding = null }) }
+    adding?.let { e -> EntrySheet(e, live.ifEmpty { accounts }, cats, entries, onDismiss = { adding = null; paying = null }, onSaved = ::paid) }
+    editingPlan?.let { p -> PlanSheet(p, live, cats, entries, onDismiss = { editingPlan = null }) }
     if (managing) CategoriesSheet(me.id, cats, onDismiss = { managing = false })
     editingAccount?.let { a -> AccountSheet(a, entries, onDismiss = { editingAccount = null }) }
 }
@@ -456,22 +510,25 @@ private fun EntryRow(e: WalletEntry, names: Map<String, String>, cats: List<com.
 }
 
 @Composable
-private fun EntrySheet(start: WalletEntry, accounts: List<WalletAccount>, cats: List<com.porch.app.data.WalletCategory>, entries: List<WalletEntry>, onDismiss: () -> Unit) {
+private fun EntrySheet(start: WalletEntry, accounts: List<WalletAccount>, cats: List<com.porch.app.data.WalletCategory>, entries: List<WalletEntry>, onDismiss: () -> Unit, onSaved: (WalletEntry) -> Unit = {}) {
     var newCategory by remember { mutableStateOf(false) }
     var e by remember { mutableStateOf(start) }
     var amount by remember { mutableStateOf(if (start.amount > 0) money(start.amount).replace(",", "") else "") }
     var picking by remember { mutableStateOf(false) }
     val exists = remember { MiniApps.entries.get(start.id) != null }
-    val value = amount.toDoubleOrNull()
+    val value = calc(amount)
+    var arrives by remember { mutableStateOf(start.toAmount?.let { money(it).replace(",", "") } ?: "") }
     val currency = accounts.firstOrNull { it.id == e.accountId }?.currency ?: MiniApps.accounts.get(e.accountId)?.currency ?: "BDT"
-    // one amount can't stand for two currencies
-    val targets = accounts.filter { it.id != e.accountId && it.currency == currency }
-    val ok = value != null && value > 0 && value < 1e12 && (e.kind != "transfer" || e.toAccountId != null && e.toAccountId != e.accountId)
+    val targets = accounts.filter { it.id != e.accountId }.sortedByDescending { it.currency == currency }
+    // one amount can't stand for two currencies: then both are written down
+    val other = if (e.kind == "transfer") (accounts.firstOrNull { it.id == e.toAccountId } ?: e.toAccountId?.let { MiniApps.accounts.get(it) })?.currency?.takeIf { it != currency } else null
+    val arrived = calc(arrives)
+    val ok = value != null && value > 0 && value < 1e12 && (e.kind != "transfer" || e.toAccountId != null && e.toAccountId != e.accountId && (other == null || arrived != null && arrived > 0 && arrived < 1e12))
     val usual = remember(entries, e.kind) { if (exists) emptyList() else usuals(entries, e.kind, LocalDate.now(), accounts.map { it.id }.toSet()) }
-    fun ready() = e.copy(amount = cents(value!!), category = if (e.kind == "transfer") "" else e.category.ifBlank { "Other" }, toAccountId = if (e.kind == "transfer") e.toAccountId else null, note = e.note.trim())
+    fun ready() = e.copy(amount = cents(value!!), category = if (e.kind == "transfer") "" else e.category.ifBlank { "Other" }, toAccountId = if (e.kind == "transfer") e.toAccountId else null, toAmount = if (other != null) arrived else null, note = e.note.trim())
     PorchSheet(if (exists) "Entry" else "New entry", onDismiss = onDismiss) { close ->
         Column(Modifier.padding(horizontal = Space.lg), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+            if (start.planId == null) SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                 listOf("expense" to "Spent", "income" to "Got", "transfer" to "Moved").forEachIndexed { i, (k, l) ->
                     SegmentedButton(e.kind == k, { if (e.kind != k) e = e.copy(kind = k, category = "", toAccountId = if (k == "transfer") targets.firstOrNull()?.id else null) },
                         SegmentedButtonDefaults.itemShape(i, 3)) { Text(l) }
@@ -481,15 +538,12 @@ private fun EntrySheet(start: WalletEntry, accounts: List<WalletAccount>, cats: 
                 usual.forEach { u -> AssistChip({ e = e.copy(category = u.category, note = u.note, accountId = u.accountId); amount = money(u.amount).replace(",", "") },
                     { Text("${categoryEmoji(u.category, cats)} ${u.note.ifBlank { u.category }.take(24)} · ${money(u.amount)}") }) }
             }
-            OutlinedTextField(amount, { v -> amount = v.filter { it.isDigit() || it == '.' }.take(14) }, Modifier.fillMaxWidth(),
-                textStyle = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
-                prefix = { Text(symbol(currency) + " ", style = MaterialTheme.typography.headlineMedium) }, placeholder = { Text("0", style = MaterialTheme.typography.headlineMedium) },
-                singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+            AmountField(amount, symbol(currency), { amount = it }, big = true)
             Text(if (e.kind == "transfer") "From" else "Account", style = MaterialTheme.typography.labelLarge)
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 accounts.forEach { a -> FilterChip(e.accountId == a.id, {
-                    e = e.copy(accountId = a.id, toAccountId = if (e.kind != "transfer") null else e.toAccountId?.takeIf { t -> t != a.id && accounts.any { it.id == t && it.currency == a.currency } }
-                        ?: accounts.firstOrNull { it.id != a.id && it.currency == a.currency }?.id)
+                    e = e.copy(accountId = a.id, toAccountId = if (e.kind != "transfer") null else e.toAccountId?.takeIf { t -> t != a.id }
+                        ?: accounts.filter { it.id != a.id }.maxByOrNull { it.currency == a.currency }?.id)
                 }, { Text(a.name) }, leadingIcon = { Icon(kindIcon(a.kind), null, Modifier.size(16.dp)) }) }
             }
             if (e.kind == "transfer") {
@@ -497,7 +551,8 @@ private fun EntrySheet(start: WalletEntry, accounts: List<WalletAccount>, cats: 
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     targets.forEach { a -> FilterChip(e.toAccountId == a.id, { e = e.copy(toAccountId = a.id) }, { Text(a.name) }) }
                 }
-                if (targets.isEmpty()) Text("Add a second account in the same currency to move money between them.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (other != null) AmountField(arrives, symbol(other), { arrives = it }, label = "How much arrives there?")
+                if (targets.isEmpty()) Text("Add a second account to move money between them.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             } else {
                 Text("Category", style = MaterialTheme.typography.labelLarge)
                 val list = remember(e.kind, cats) { walletCategories(e.kind, cats) }
@@ -518,12 +573,12 @@ private fun EntrySheet(start: WalletEntry, accounts: List<WalletAccount>, cats: 
                     TextButton(onClick = { close { removeEntry(start) } }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
                     // the same thing once more, today
                     TextButton(enabled = ok, onClick = {
-                        val again = ready().copy(id = MiniApps.newId(), happenedOn = LocalDate.now().toString(), createdAt = null, updatedAt = null)
+                        val again = ready().copy(id = MiniApps.newId(), planId = null, happenedOn = LocalDate.now().toString(), createdAt = null, updatedAt = null)
                         close { MiniApps.entries.put(again); if (!com.porch.app.data.ViewAs.on) AppState.toast("Added again for today", "Undo") { MiniApps.entries.put(again.copy(deleted = true)) } }
                     }) { Text("Add again") }
                 }
                 Spacer(Modifier.weight(1f))
-                Button(onClick = { val row = ready(); close { MiniApps.entries.put(row) } }, enabled = ok) { Text("Save") }
+                Button(onClick = { val row = ready(); close { MiniApps.entries.put(row); if (!exists) onSaved(row) } }, enabled = ok) { Text("Save") }
             }
         }
     }

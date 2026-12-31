@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { addMonths, clock, dayLabel, monthGrid } from '../src/lib/apps/dates.js';
 import { birthdaysOn, happensOn, nextDue, noteEmpty, parseQuick, taskGroup, taskOrder, ticked } from '../src/lib/apps/planner.js';
-import { balance, categoriesOf, entryMatches, monthSums, money, paceOf, parseMoney, shortMoney, spentByMonth, usuals, withOlderAccounts } from '../src/lib/apps/wallet.js';
+import { balance, billAfter, billEntry, billsUntil, budgetLeft, calc, categoriesOf, debtLeft, goalEachMonth, nextTime, reportOf, walletCsv, withoutDebts, worthByMonth, entryMatches, monthSums, money, paceOf, parseMoney, shortMoney, spentByMonth, usuals, withOlderAccounts } from '../src/lib/apps/wallet.js';
 import * as S from '../src/lib/apps/streaks.js';
 import { CITIES, avoidTimes, currentWaqt, nextPrayer, timesOf, wallClock, waqts } from '../src/lib/apps/prayer.js';
 import { changed, readAll } from '../src/lib/apps/rows.js';
@@ -73,6 +73,31 @@ test('wallet: months, pace, usual entries and search', () => {
   assert.deepEqual(usuals(tea, 'expense', '2026-12-24', ['a']).map((x) => x.happened_on), ['2026-12-03']);
   assert.ok(entryMatches(tea[0], 'TEA', {}) && entryMatches(tea[0], '10', {}) && !entryMatches(tea[0], '9', {}));
   assert.deepEqual([950, 1200, 45000, 1300000].map(shortMoney), ['950', '1.2k', '45k', '1.3m']);
+});
+
+test('wallet: bills, debts, goals and reports (the Android app has the same examples)', () => {
+  assert.deepEqual(['120+45*2', '(1,000−200)÷4', '-5+10', '.5×3'].map(calc), [210, 200, 5, 1.5]);
+  assert.deepEqual(['', '12+', '1/0', '1.2.3', '5)', 'abc'].map(calc), [null, null, null, null, null, null]);
+  assert.deepEqual([nextTime('2027-01-31', 'month', 31), nextTime('2027-02-28', 'month', 31), nextTime('2026-12-31', 'week'), nextTime('2026-11-30', 'quarter', 30), nextTime('2028-02-29', 'year', 29), nextTime('2027-01-01', 'none')],
+    ['2027-02-28', '2027-03-31', '2027-01-07', '2027-02-28', '2029-02-28', null]);
+  const id = '11112222-3333-4444-5555-666677778888';
+  const rent = { id, kind: 'bill', name: 'Rent', amount: '9000', flow: 'expense', category: 'Rent', repeats: 'month', day: 31, next_on: '2026-12-31', saved: 0 };
+  assert.deepEqual(billsUntil([rent, { ...rent, id: 'x', name: 'Gym', repeats: 'week', next_on: '2027-01-20' }], '2027-01-31').map(([p, d]) => p.name + d), ['Rent2026-12-31', 'Gym2027-01-20', 'Gym2027-01-27', 'Rent2027-01-31']);
+  const paid = billEntry(rent, '2026-12-31', 'a');
+  assert.deepEqual([paid.id, paid.amount, paid.plan_id, paid.category], ['11112222-3333-4444-5555-666620261231', 9000, id, 'Rent']);
+  assert.equal(billAfter(rent).next_on, '2027-01-31'); assert.ok(billAfter({ ...rent, repeats: 'none' }).done);
+  const e = (kind, amount, happened_on, plan_id = null, category = 'Food') => ({ account_id: 'a', kind, amount, category, note: '', happened_on, plan_id });
+  const lent = { id: 'd', kind: 'lent', amount: 500, saved: 100 };
+  const list = [e('expense', 500, '2026-12-01', 'd', 'Lent'), e('income', 150, '2026-12-05', 'd', 'Lent'), e('expense', 310, '2026-12-10'), e('expense', 200, '2026-11-10'), e('expense', 60, '2026-11-11', null, 'Fun'), e('income', 1000, '2026-12-02', null, 'Salary')];
+  assert.equal(debtLeft(lent, list), 250); assert.equal(withoutDebts(list, [lent]).length, 4);
+  const r = reportOf(withoutDebts(list, [lent]), '2026-12', '2026-12-31');
+  assert.deepEqual([r.spent, r.earned, r.aDay, r.biggest.amount, r.changes], [310, 1000, 10, 310, [['Food', 310, 200], ['Fun', 0, 60]]]);
+  assert.deepEqual(budgetLeft(3100, 1000, '2026-12-11'), [2100, 100]); assert.deepEqual(budgetLeft(100, 150, '2026-12-11'), [-50, 0]);
+  assert.equal(goalEachMonth({ amount: 12000, next_on: '2027-06-01' }, 2000, '2026-12-31'), 1666.67); assert.equal(goalEachMonth({ amount: 5, next_on: '2027-06-01' }, 5, '2026-12-31'), null);
+  const all = [...list, { ...e('transfer', 1220, '2026-12-20'), to_account_id: 'usd', to_amount: 10 }];
+  assert.equal(balance({ id: 'usd', opening: 1 }, all), 11);
+  assert.deepEqual(worthByMonth([{ id: 'a', opening: 2000 }], all, '2026-12', 3), [['2026-10', 2000], ['2026-11', 1740], ['2026-12', 860]]);
+  assert.equal(walletCsv([{ ...e('expense', 12.5, '2026-12-01'), note: '=1+1, "tea"' }], { a: { name: 'Cash', currency: 'BDT' } }), '\uFEFFDate,Type,Amount,Currency,Account,To,Category,Note\r\n2026-12-01,Spent,12.50,BDT,Cash,,Food,"\'=1+1, ""tea"""\r\n');
 });
 
 test('streaks', () => {

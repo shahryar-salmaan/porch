@@ -27,6 +27,7 @@ import { pastedPictures } from '../lib/pasted.js';
 import { uploadPhoto, loadMyChats } from '../lib/util.js';
 import { Avatar, NameBadges, PersonName, LoadFailed, StillPictures } from './Bits.jsx';
 import ActiveStrip from './ActiveStrip.jsx';
+import { QuietLine } from './MyStatus.jsx';
 import { ask, showError, toast, toastAction } from '../lib/feedback.jsx';
 import { Icon } from './Icons.jsx';
 import { MentionList } from './Mentions.jsx';
@@ -246,6 +247,7 @@ export function ChatList({ section }) {
       </div>
 
       {mainInbox && <>
+        <QuietLine />
         <ActiveStrip />
         <div className="pill-tabs inbox-filters" role="group" aria-label={t('chatInboxFilters')}>
           {INBOX_FILTERS.map(([key, label]) => (
@@ -1864,7 +1866,7 @@ function LastSeen({ profile, live }) {
     return () => { active = false; };
   }, [profile.id, profile.is_bot, away]);
   const on = live && (live.state === 'online' || live.state === 'playing');
-  return <span className="ellipsis">{on ? t('activeNow') : !live && at ? lastSeenText(at, t) : `@${profile.username}`}</span>;
+  return <span className="ellipsis">{on ? t('activeNow') : live?.state === 'dnd' ? t('ms_dnd') : !live && at ? lastSeenText(at, t) : `@${profile.username}`}</span>;
 }
 
 const MAX_PHOTOS = 10;

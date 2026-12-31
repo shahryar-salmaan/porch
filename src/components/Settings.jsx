@@ -3,6 +3,7 @@ import { files, myPhotoNames } from '../lib/files.js';
 import { deleteMyIds } from '../lib/verification.js';
 import CloseFriendsEditor from './CloseFriends.jsx';
 import { addMutedWord, cleanMutedWord, removeMutedWord, useMutedWords } from '../lib/mutedWords.js';
+import { StatusChoices } from './MyStatus.jsx';
 import { Icon } from './Icons.jsx';
 import { useEffect, useState } from 'react';
 import { browserNotifyOn, browserNotifySupported, setBrowserNotify } from '../lib/browserNotify.js';
@@ -115,21 +116,13 @@ function AccountCategory() {
 function ProfileCategory() {
   const { me, refreshMe } = useApp();
   const t = useT();
-  const CHOICES = [
-    { value: 'auto', label: t('mode_auto'), hint: t('mode_auto_hint') },
-    { value: 'away', label: t('st_away'), hint: t('mode_idle_hint') },
-    { value: 'dnd', label: t('st_dnd'), hint: t('mode_dnd_hint') },
-    { value: 'playing', label: t('st_playing'), hint: t('mode_playing_hint') },
-    { value: 'invisible', label: t('st_invisible'), hint: t('mode_invisible_hint') },
-  ];
-  const [status, setStatus] = useState(me.status);
   const [activity, setActivity] = useState(me.activity);
 
   async function saveStatus(e) {
     e.preventDefault();
     const { error } = await supabase
       .from('profiles')
-      .update({ status, activity: activity.trim().slice(0, 60) })
+      .update({ activity: activity.trim().slice(0, 60) })
       .eq('id', me.id);
     if (error) return showError(error);
     await refreshMe();
@@ -145,15 +138,7 @@ function ProfileCategory() {
       <ProfilesSection />
       <form className="card form" onSubmit={saveStatus}>
         <h3>{t('yourStatus')}</h3>
-        {CHOICES.map((c) => (
-          <label key={c.value} className="radio">
-            <input type="radio" name="status" checked={status === c.value} onChange={() => setStatus(c.value)} />
-            <span>
-              <strong>{c.label}</strong>
-              <span className="muted small"> · {c.hint}</span>
-            </span>
-          </label>
-        ))}
+        <StatusChoices />
         <label>
           {t('activityLabel')} <span className="muted small">{t('activityHint')}</span>
           <input value={activity} onChange={(e) => setActivity(e.target.value)} maxLength={60} />

@@ -675,6 +675,7 @@ fun MeScreen(
                     onCountsChanged = { scope.launch { refreshCounts() } },
                     corner = { val context = LocalContext.current; OwnProfileButtons(onEditProfile, rememberStyle(onOpenShop)) { shareProfile(context, p) } },
                     actions = {
+                    com.porch.app.ui.settings.StatusPill(p, Modifier.padding(bottom = Space.md))
                     Row(Modifier.fillMaxWidth().padding(bottom = Space.md), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
                         ProfileButton("Groups", onOpenGroups, Modifier.weight(1f), icon = PorchIcons.People)
                         // (not in the owner's read-only view)

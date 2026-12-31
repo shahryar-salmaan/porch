@@ -64,6 +64,7 @@ object Errors {
         if ("file_too_big" in raw) return "That file is too big. Try a smaller one."
         if ("call_way" in raw) return "The call couldn't be connected. Check your internet and try again."
         if ("call_cant" in raw) return "You can't call this person."
+        if ("call_off" in raw && (t as? io.github.jan.supabase.postgrest.exception.PostgrestRestException)?.hint == "dnd") return "They have Do not disturb on right now. You can send a message instead."
         if ("call_off" in raw) return "This person doesn't take calls on Porch."
         if ("file_day_limit" in raw) return "You have sent a lot of photos today. Please try again tomorrow."
         if ("file_no_room" in raw) return "Porch has no room for new photos right now. Please try again later."

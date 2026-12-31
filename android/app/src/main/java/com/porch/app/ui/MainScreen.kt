@@ -234,6 +234,7 @@ fun MainScreen() {
     val meId = AppState.me?.id
     LaunchedEffect(meId) {
         if (meId != null) { com.porch.app.data.MiniApps.tasks.open(meId, com.porch.app.data.MiniTable.AWHILE); com.porch.app.data.MiniApps.events.open(meId, com.porch.app.data.MiniTable.AWHILE); com.porch.app.data.MiniApps.notes.open(meId, com.porch.app.data.MiniTable.AWHILE)
+            com.porch.app.data.MiniApps.plans.open(meId, com.porch.app.data.MiniTable.AWHILE)
             com.porch.app.data.MiniApps.streaks.open(meId, com.porch.app.data.MiniTable.AWHILE); com.porch.app.data.MiniApps.streakLogs.open(meId, com.porch.app.data.MiniTable.AWHILE) }
     }
     val scope = rememberCoroutineScope()
@@ -268,6 +269,7 @@ fun MainScreen() {
     }
     LaunchedEffect(Unit) { AppState.quoteRequests.collect { write(ComposeRoute(quoteOf = it)) } }
     com.porch.app.ui.home.PostToStory()
+    com.porch.app.ui.settings.StatusClock()
     LaunchedEffect(Unit) { AppState.composeRequests.collect { write(ComposeRoute()) } }
 
     // Push: save this phone's address, and ask for permission once, after sign-in (not at first launch).
