@@ -73,6 +73,11 @@ tap() {
   # shellcheck disable=SC2086
   set -- $at; sh_ input tap $((($1 + $3) / 2)) $((($2 + $4) / 2)) || true
 }
+# presses a place on the screen, in thousandths of its width and height: over a web page Android says 0,0 for our own buttons
+tap_at() {
+  local size; size=$(sh_ wm size | tail -1 | grep -oE '[0-9]+x[0-9]+')
+  sh_ input tap $((${size%x*} * $1 / 1000)) $((${size#*x} * $2 / 1000)) || true
+}
 crashed() { sh_ "logcat -d -b crash" > crash.txt 2>/dev/null || true; grep -qE "Process: $PKG|>>> $PKG" crash.txt; }
 # look <name> <words that must be there>: waits for the screen, takes a picture; a crash ends everything
 look() {
@@ -159,7 +164,7 @@ go streaks apps/streaks "Streaks"
 go coins apps/coins "Coins"
 go trip apps/trip "Trip"
 # a page is really made here (Android's web part), also when the test phone has no internet; then its menu and a second tab
-go browser apps/browser "Search or type an address"; tap Wikipedia; sleep 6; look browser-page "Browser menu"; tap "Browser menu"; look browser-menu "New private tab"; tap "Browser settings"; look browser-settings "The same on all your phones"
+go browser apps/browser "Search or type an address"; tap Wikipedia; sleep 6; look browser-page "Browser menu"; tap_at 917 913; look browser-menu "New private tab"; tap "Browser settings"; look browser-settings "The same on all your phones"
 tap "The same on all your phones"; look browser-phones "Sign in once, on every phone"
 echo "== another account, there and back"
 sh_ am force-stop $PKG; sh_ am start -n $PKG/.MainActivity > /dev/null

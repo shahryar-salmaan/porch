@@ -68,6 +68,7 @@ function answer(name, { host, one, eq, signIn, account, body }) {
     case 'profile_owners': return [{ is_main: true, profile: account === SECOND ? nadia : me }];
     case 'account_settings': return list([{ active_profile: (account === SECOND ? nadia : me).id }]);
     case 'is_banned': return false;
+    case 'my_limits': return [];
     case 'my_staff': case 'my_ban': case 'im_here': return null;
     case 'feed_posts_with_photos': case 'feed_posts': case 'tag_posts': case 'saved_posts': return body.p_post ? posts.filter((p) => p.id === body.p_post) : posts;
     case 'posts': return list(eq('id') ? posts.filter((p) => String(p.id) === eq('id')) : posts);

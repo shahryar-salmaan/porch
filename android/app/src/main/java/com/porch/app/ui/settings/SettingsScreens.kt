@@ -496,6 +496,7 @@ private fun StaffSection(onOpenProfile: (String) -> Unit) {
         if (me.can("stats.view")) "Overview" else null,
         if (me.can("users.view")) "People" else null,
         if (me.can("reports.view")) "Reports" else null,
+        if (listOf("users.restrict", "users.suspend", "users.ban").any { me.can(it) }) "Appeals" else null,
         if (me.can("verification.review")) "Verification" else null,
         if (me.can("content.remove")) "Posts" else null,
         if (me.can("announce.send") || me.can("platform.config")) "Announce" else null,
@@ -515,6 +516,7 @@ private fun StaffSection(onOpenProfile: (String) -> Unit) {
     if (tabs.size > 1 && !(home && tab == 0)) com.porch.app.ui.components.PillTabs(tabs, tab, { tab = it })
     when (tabs.getOrNull(tab)) {
         "Verification" -> VerificationTab(onOpenProfile)
+        "Appeals" -> AppealsTab(onOpenProfile)
         "Problems" -> ProblemsTab(onOpenProfile)
         "Bots" -> BotsTab(onOpenProfile, onRules = tabs.indexOf("Rules").takeIf { it >= 0 && me.can("platform.config") }?.let { at -> { tab = at } })
         "Overview" -> OwnerParts("Now", "Who uses Porch", { InsightsTab() }) { AdminDashboard(tools = tabs - "Overview", onOpenTab = { name -> tabs.indexOf(name).takeIf { it >= 0 }?.let { tab = it } }, onOpenProfile = onOpenProfile) }

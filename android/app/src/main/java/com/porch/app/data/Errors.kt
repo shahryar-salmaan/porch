@@ -172,6 +172,13 @@ object Errors {
             raw.contains("coins_friends_only") -> "You can send coins only to your friends."
             raw.contains("coins_own_post") -> "This post is yours, so you can't give it coins."
             raw.contains("bad_amount") -> "Type how many coins, from 1 up."
+            limitStopped(raw) != null -> limitStopped(raw).orEmpty()
+            raw.contains("appeal_words") -> "Please write a little more, at least 10 letters."
+            raw.contains("appeal_sent") -> "You already sent an appeal about this."
+            raw.contains("appeal_over") -> "It is already over."
+            raw.contains("appeal_own") -> "You decided this one, so someone else has to look again."
+            raw.contains("appeal_done") -> "Somebody answered this one already."
+            raw.contains("reason_needed") -> "Please write a reason. They will see it."
             raw.contains("rate_limited") -> "You're doing that too fast. Please wait a little and try again."
             raw.contains("banned") -> "Your account is restricted, so you can't do this right now."
             raw.contains("not_allowed") || raw.contains("row-level security") || code == "42501" ->

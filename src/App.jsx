@@ -182,8 +182,10 @@ function SignedIn({ accountId }) {
   const [unread, setUnread] = useState(0);
   const { version, chatVersion, feedVersion } = useLiveVersion(activeId);
   const [chatUnread, setChatUnread] = useState(0);
-  const [banned, setBanned] = useState(false);
-  const [ban, setBan] = useState(null); // why, and until when
+  const [limits, setLimits] = useState([]);   // a ban, a suspension or limits on some things (database update 178)
+  const ban = limits.find((l) => l.kind !== 'limit') || null;
+  const banned = Boolean(ban);
+  const limited = limits.some((l) => l.messages) ? 'messages' : '';
   const route = useHashRoute();
   const t = useT();
 
@@ -204,13 +206,9 @@ function SignedIn({ accountId }) {
   const banAsked = useRef(0);
   const refreshBan = useCallback(async () => {
     banAsked.current = Date.now();
-    const { data, error } = await supabase.rpc('is_banned');
-    if (error) return;
-    if (data && !viewAs) {
-      const { data: rows } = await supabase.rpc('my_ban');
-      if (rows) setBan(rows[0] || null);
-    }
-    setBanned(Boolean(data));
+    if (viewAs) return;
+    const { data, error } = await supabase.rpc('my_limits');
+    if (!error) setLimits((old) => (JSON.stringify(old) === JSON.stringify(data) ? old : data || []));
   }, []);
 
   const refreshMe = useCallback(async () => {
@@ -326,10 +324,10 @@ function SignedIn({ accountId }) {
 
   const ctx = useMemo(
     () => ({
-      me, profiles, accountId, isAdmin, staff, can, switchProfile, banned, ban,
+      me, profiles, accountId, isAdmin, staff, can, switchProfile, banned, ban, limited,
       refreshMe, rel, refreshRel, version, feedVersion, chatVersion, chatUnread, updateChatUnread, statusOf, unread, refreshUnread,
     }),
-    [me, profiles, accountId, isAdmin, staff, can, switchProfile, banned, ban, refreshMe, rel, refreshRel, version, feedVersion, chatVersion, chatUnread, updateChatUnread,
+    [me, profiles, accountId, isAdmin, staff, can, switchProfile, banned, ban, limited, refreshMe, rel, refreshRel, version, feedVersion, chatVersion, chatUnread, updateChatUnread,
      statusOf, unread, refreshUnread],
   );
 
@@ -389,7 +387,7 @@ function SignedIn({ accountId }) {
       {!viewAs && <CallCorner me={me} />}
       <Header page={route.page} />
       <main className={`container ${route.page === 'c' ? 'chat-page' : ''} ${route.page === 'admin' ? 'admin-page' : ''}`}>
-        {banned && (route.page === 'feed' || route.page === 'settings') && <SuspendedLine ban={ban} />}
+        {(route.page === 'feed' || route.page === 'settings') && limits.map((l) => <SuspendedLine key={`${l.kind}${l.profile}`} item={l} onChanged={refreshBan} />)}
         {route.page !== 'c' && route.page !== 'admin' && <SiteAnnouncement />}
         {route.page === 'feed' && <GetAppBar />}
         <Suspense fallback={route.page === 'c' ? <ChatSkeleton label={t('loading')} /> : <p className="muted center">{t('loading')}</p>}>{page}</Suspense>

@@ -283,8 +283,11 @@ object AppState {
         if (ViewAs.on || me == null || soon && now - banCheck < 15_000) return
         banCheck = now
         scope.launch {
-            attempt { Repo.myBan() }.onSuccess { ban ->
-                val at = me ?: return@onSuccess
+            val account = me?.accountId ?: return@launch
+            attempt { Limits.mine() }.onSuccess { all ->
+                val at = me?.takeIf { it.accountId == account } ?: return@onSuccess
+                Limits.now.value = account to all
+                val ban = all.firstNotNullOfOrNull { it.asBan() }
                 if (!ViewAs.on && at.ban != ban) { val n = at.copy(ban = ban); saveMe(n); publishStatus(AppStatus.SignedIn(n)) }
             }
         }

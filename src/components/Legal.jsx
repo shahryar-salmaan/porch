@@ -58,7 +58,7 @@ export function Terms({ signedIn }) {
 
       <h2>4. Keeping {app} safe</h2>
       <p>
-        We can remove content, limit features, suspend or ban accounts that break these terms or the law, or that put people at
+        We can remove content, limit features (messages, comments or posts), suspend or ban accounts that break these terms or the law, or that put people at
         risk. Where we can, we tell you why.
       </p>
       <p>
@@ -161,6 +161,7 @@ export function Privacy({ signedIn }) {
         <li><strong>Roughly where you are:</strong> the country, region and city that your internet connection seems to come from, checked about once a week. It is a guess and can be wrong. It never comes from your phone's position (GPS), and we don't keep the internet address for this. Only the latest one is kept.</li>
         <li><strong>Gender:</strong> only if you tell us, and you can choose "Prefer not to say", change it or take it away in Edit profile, where you also choose who sees it. If you told us before it could be on a profile, that answer is only counted in our totals.</li>
         <li><strong>Totals:</strong> we count things like country, city, age group, gender, language, app and what people use, to understand who {app} is for and make it better. The owner of {app} sees these as numbers, not as a list of people.</li>
+        <li><strong>Limits and appeals:</strong> if we limit, suspend or ban an account, we keep what was decided, why and by whom, and your appeal with our answer. You see the reason and can appeal once for each decision, from the line at the top of Home. Only staff who take such decisions can read appeals. They are deleted with your account.</li>
         <li><strong>Problem reports:</strong> what you write in "Report a problem", the screenshots you add, and your app version and device. Only you, the owner and the staff who answer reports can see them. They are kept until we delete the report or you delete your account.</li>
         <li><strong>Removed posts and comments:</strong> when our team removes one, a copy is kept for 30 days, only so the owner of {app} can put it back if it was a mistake.</li>
         <li><strong>Technical:</strong> a notification token for your phone, the app version, the kind of phone or browser and its language, and basic logs needed to keep the service secure.</li>

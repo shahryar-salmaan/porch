@@ -436,7 +436,7 @@ export function ChatView(props) {
 }
 
 function OneChat({ chatId }) {
-  const { me, staff, chatVersion, banned, ban, statusOf } = useApp();
+  const { me, staff, chatVersion, banned, ban, limited, statusOf } = useApp();
   useMentionNames();
   const t = useT();
   const memKey = `${me.id}:${chatId}`;
@@ -1314,6 +1314,8 @@ function OneChat({ chatId }) {
         <p className="muted center">{t('viewAsChatNote')}</p>
       ) : banned ? (
         <p className="muted center">{t(ban?.until ? 'suspendedChat' : 'bannedNotice')}</p>
+      ) : limited === 'messages' ? (
+        <p className="muted center">{t('limitedChat')} <a className="link" href="#/">{t('suspendedSeeWhy')}</a></p>
       ) : (
         <Composer
           key={editing?.id || 'new'}

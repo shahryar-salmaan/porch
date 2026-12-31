@@ -108,7 +108,7 @@ fun AdminDashboard(tools: List<String>, onOpenTab: (String) -> Unit, onOpenProfi
     fun n(k: String) = d[k]?.jsonPrimitive?.intOrNull ?: 0
     Column(Modifier.padding(horizontal = Space.lg, vertical = Space.sm), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (me?.can("users.view") == true) FindPerson { onOpenTab("People") }
-        ToolGrid(tools, mapOf("Reports" to n("open_reports"), "Verification" to n("pending_verification"), "Bots" to bots), onOpenTab)
+        ToolGrid(tools, mapOf("Reports" to n("open_reports"), "Appeals" to n("open_appeals"), "Verification" to n("pending_verification"), "Bots" to bots), onOpenTab)
         active?.let { ActiveNow(it, people, onOpenProfile) }
         if (days.size >= 2) TodayCard(days.last(), days[days.size - 2])
         if (me?.staffRole == "owner") TopPeople(onOpenProfile)
@@ -152,7 +152,7 @@ internal fun FindPerson(onClick: () -> Unit) {
 }
 
 private val TOOL_ICONS = mapOf("People" to PorchIcons.People, "Reports" to PorchIcons.Flag, "Verification" to PorchIcons.Verified, "Posts" to PorchIcons.Edit, "Announce" to PorchIcons.Bell,
-    "Staff" to PorchIcons.Shield, "Videos" to PorchIcons.Video, "Bots" to PorchIcons.Bot, "Problems" to PorchIcons.Alert, "Rules" to PorchIcons.Settings, "Audit log" to PorchIcons.History)
+    "Staff" to PorchIcons.Shield, "Videos" to PorchIcons.Video, "Bots" to PorchIcons.Bot, "Problems" to PorchIcons.Alert, "Appeals" to PorchIcons.Undo, "Rules" to PorchIcons.Settings, "Audit log" to PorchIcons.History)
 
 /** Every staff tool in view at once, four in a row; a red number says how many things wait there. */
 @Composable

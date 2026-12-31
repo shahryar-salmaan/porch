@@ -1,4 +1,5 @@
 import { withChanges } from './changedChats.js';
+import { limitStopped } from './limits.js';
 import { files, publicUrl } from './files.js';
 import { supabase } from '../supabase.js';
 import { translate } from './i18n.jsx';
@@ -161,6 +162,12 @@ const errorRules = [
   [/username_taken|err_taken|duplicate key value.*username/i, 'err_taken'],
   [/bad_username/i, 'err_bad_username'],
   [/Database error saving new user/i, 'err_signup'],
+  [/appeal_words/i, 'err_appeal_words'],
+  [/appeal_sent/i, 'err_appeal_sent'],
+  [/appeal_over/i, 'err_appeal_over'],
+  [/appeal_own/i, 'appeal_notYou'],
+  [/appeal_done/i, 'err_appeal_done'],
+  [/reason_needed/i, 'err_reason_needed'],
   [/account_banned|banned/i, 'err_banned'],
   [/use_id_badge/i, 'err_use_id_badge'],
   [/link_required/i, 'err_link_required'],
@@ -192,6 +199,8 @@ export function friendlyError(err) {
   if (!err) return '';
   const msg = String(err?.message || err?.error_description || err);
   if (msg === 'call_off' && err?.hint === 'dnd') return translate('err_call_dnd');
+  const limit = limitStopped(msg);
+  if (limit) return limit;
   if (err?.code === '23505') return translate('err_duplicate');
   if (err?.code === '23514' || err?.code === '22001') return translate('err_invalid');
   for (const [re, key] of errorRules) if (re.test(msg) || re.test(String(err?.code || ''))) return translate(key);

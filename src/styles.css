@@ -2835,3 +2835,7 @@ button.set-row .ms-dot { margin: 0 20px; }
 @media (hover: hover) { .pt-answers button:not(.on):hover { background: var(--soft); } }
 .pt-answers button.on { background: var(--ink); color: var(--bg); border-color: var(--ink); }
 .pt-result { display: grid; gap: 14px; }
+.appeal-box { display: grid; gap: 8px; margin: 0 0 14px; padding: 14px; border-radius: 16px; background: var(--soft); }
+.appeal-box p { margin: 0; overflow-wrap: anywhere; }
+.appeal-box textarea { width: 100%; margin-top: 8px; }
+.appeal-box .btn { justify-self: start; }

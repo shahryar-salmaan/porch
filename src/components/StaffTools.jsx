@@ -27,7 +27,7 @@ export function RestrictTools({ profile }) {
       no_comments: !!active?.no_comments,
       no_posts: !!active?.no_posts,
       days: '',
-      reason: active?.reason || '',
+      reason: active?.told || '',
     });
   }, [profile.id]);
   useEffect(() => { load(); }, [load]);
@@ -35,7 +35,7 @@ export function RestrictTools({ profile }) {
   async function save() {
     setBusy(true);
     const days = parseInt(form.days, 10);
-    const { error } = await supabase.rpc('set_restrictions', {
+    const { error } = await supabase.rpc('limit_person', {
       p_profile: profile.id,
       p_messages: form.no_messages,
       p_comments: form.no_comments,
@@ -80,6 +80,7 @@ export function RestrictTools({ profile }) {
           onChange={(e) => setForm({ ...form, reason: e.target.value })} style={{ flex: 1, minWidth: 180 }} />
         <button className="btn small" disabled={busy} onClick={save}>{t('saveRestrictions')}</button>
       </div>
+      <p className="muted small">{t('restrictBan')}</p>
     </div>
   );
 }

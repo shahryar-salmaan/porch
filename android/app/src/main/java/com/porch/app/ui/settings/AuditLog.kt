@@ -120,6 +120,8 @@ internal val AUDIT_KINDS: Map<String, AuditKind> = mapOf(
     "announcement.set" to AuditKind("app", PorchIcons.Bell, "Put up the banner"),
     "announcement.cleared" to AuditKind("app", PorchIcons.Bell, "Took the banner down"),
     "broadcast.sent" to AuditKind("app", PorchIcons.Bell, "Sent a message to everyone"),
+    "appeal.accepted" to AuditKind("people", PorchIcons.Undo, "Looked again and lifted what held for {who}"),
+    "appeal.declined" to AuditKind("people", PorchIcons.Undo, "Looked again and kept what holds for {who}"),
     "problem.new" to AuditKind("people", PorchIcons.Mail, "Opened {who}'s problem report again"),
     "problem.doing" to AuditKind("people", PorchIcons.Mail, "Is looking into {who}'s problem report"),
     "problem.done" to AuditKind("people", PorchIcons.Mail, "Finished {who}'s problem report"),

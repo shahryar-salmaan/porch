@@ -13,6 +13,7 @@ import { spent } from '../lib/spent.js';
 import { PersonNumbers, usePersonStats } from './PersonNumbers.jsx';
 import { LINK_KINDS, deleteIds, deleteLeftoverIds, openIds } from '../lib/verification.js';
 import { AuditFilter, Investigate, OwnerCheck, OwnerEditGroup, TopPeople, auditFold, auditGroup } from './OwnerTools.jsx';
+import { AppealsAdmin } from './AppealsAdmin.jsx';
 import { InsightsPanel, ProblemsAdmin, StaffWork } from './Insights.jsx';
 import { canUndo } from '../lib/insights.js';
 import { VideosAdmin } from './VideosAdmin.jsx';
@@ -29,6 +30,7 @@ const TABS = [
   ['overview', 'stats.view', 'home'],
   ['users', 'users.view', 'people'],
   ['reports', 'reports.view', 'shield'],
+  ['appeals', 'appeals', 'undo'],
   ['content', 'content.remove', 'page'],
   ['groups', 'content.remove', 'friends'],
   ['verification', 'verification.review', 'verified'],
@@ -68,7 +70,7 @@ export default function Admin({ tab: wanted }) {
   const t = useT();
   const { can, staff, version } = useApp();
   // Announcements: the banner is the owner's; messages to everyone are for admins too.
-  const allowed = (perm) => (perm === 'announce' ? can('platform.config') || can('announce.send') : perm === 'videos' ? staff.role === 'owner' : can(perm));
+  const allowed = (perm) => (perm === 'announce' ? can('platform.config') || can('announce.send') : perm === 'appeals' ? can('users.restrict') || can('users.suspend') || can('users.ban') : perm === 'videos' ? staff.role === 'owner' : can(perm));
   const tabs = TABS.filter(([, perm]) => allowed(perm));
   // The open tab lives in the address (#/admin/verification), so Back from a
   // profile opened here returns to the same tab, at the same place.
@@ -123,6 +125,7 @@ export default function Admin({ tab: wanted }) {
         {tab === 'announce' && <Announcement />}
         {tab === 'badges' && <BadgeManager />}
         {tab === 'staff' && <OwnerParts key="staff" words={['work_team', 'work_did']} second={<StaffWork Log={Audit} />}><Staff openPerson={setPerson} /></OwnerParts>}
+        {tab === 'appeals' && <><Head title={t('adm_tab_appeals')} /><AppealsAdmin /></>}
         {tab === 'problems' && <><Head title={t('adm_tab_problems')} /><ProblemsAdmin /></>}
         {tab === 'videos' && <><Head title={t('adm_tab_videos')} /><VideosAdmin /></>}
         {tab === 'rules' && <Rules />}
@@ -210,9 +213,10 @@ function Overview({ go, counts, openPerson }) {
 
   const waiting = [
     ['reports', counts.reports, 'adm_wait_reports', 'shield'],
+    ['appeals', s.open_appeals || 0, 'adm_wait_appeals', 'undo'],
     ['verification', counts.verification, 'adm_wait_verification', 'verified'],
     ['bots', counts.bots, 'adm_wait_bots', 'bot'],
-  ].filter(([key]) => TABS.find(([k, p]) => k === key && p !== 'announce' && can(p)));
+  ].filter(([key, n]) => TABS.find(([k, p]) => k === key && p !== 'announce' && (can(p) || k === 'appeals' && n > 0)));
   const tiles = [
     ['accounts', s.accounts, `+${s.new_accounts_7d} ${t('adm_this_week')}`, 'people'],
     ['active_7d', s.active_7d, null, 'people'],
