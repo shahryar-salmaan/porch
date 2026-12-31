@@ -8,6 +8,8 @@ import com.porch.app.ui.components.PorchIcons
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -263,7 +265,7 @@ fun WalletScreen(onBack: () -> Unit) {
         },
     ) { pad ->
         val list = if (opened == null) homeList else remember(opened.id) { androidx.compose.foundation.lazy.LazyListState() }
-        LazyColumn(Modifier.padding(pad).fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = 120.dp)) {
+        LazyColumn(Modifier.padding(pad).consumeWindowInsets(pad).imePadding().fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = 120.dp)) {
             if (accounts.isEmpty() && com.porch.app.data.ViewAs.on) {
                 item { Text("Nothing to show in their wallet.", Modifier.padding(Space.xl), color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 return@LazyColumn
