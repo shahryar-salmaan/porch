@@ -118,6 +118,22 @@ sh_ am start -n $PKG/.MainActivity > /dev/null
 look home "Rain on the roof"
 go() { sh_ am start -n $PKG/.MainActivity -a android.intent.action.VIEW -d "porch://$2" > /dev/null 2>&1; look "$1" "$3"; }
 go chat c/cccccccc-cccc-4ccc-8ccc-cccccccccccc "Bring the blue umbrella"
+echo "== chat heads"
+# up over the phone's home screen, opened, closed, held, dragged and put away
+still_there() { sleep "$2"; adb exec-out screencap -p > "$OUT/$1.png"; ! crashed || { grep -v '^-----' crash.txt | cut -c1-400 | head -40 | tee "$OUT/crash.txt"; fail "The finished app closes by itself ($1)."; }; echo "ok  $1"; }
+sh_ appops set $PKG SYSTEM_ALERT_WINDOW allow
+D=$(sh_ wm density | tail -1 | grep -oE '[0-9]+$'); W_=$(sh_ wm size | tail -1 | grep -oE '[0-9]+x' | tr -d x); HX=$((W_ - 30 * D / 160)); HY=$((194 * D / 160))
+go heads-chats chats "Open chat heads"; tap "Open chat heads"; sleep 2; sh_ input keyevent 3; still_there heads-up 2
+sh_ input tap $HX $HY; look heads-list "Nadia Rahman"; tap "[^\"]*Bring the blue umbrella"; sleep 3; look heads-chat "Bring the blue umbrella"
+sh_ input keyevent 4; sleep 1; sh_ input keyevent 4; still_there heads-closed 2
+sh_ input tap $HX $HY; look heads-again "Bring the blue umbrella"; sh_ input keyevent 3; sleep 2
+sh_ input swipe $HX $HY $HX $HY 2500 & sleep 1; still_there heads-held 0; wait $! || true
+sh_ input keyevent 3; sleep 2; sh_ input swipe $HX $HY 120 $((HY + 700)) 900; still_there heads-moved 1
+# Android draws a layer over other apps weaker when it lets touches through the plain way (since Android 12)
+[ "$(sh_ getprop ro.build.version.sdk | tr -d '\r')" -lt 33 ] || ! sh_ logcat -d | grep -F "App $PKG has a system alert window" || fail "Android draws the chat heads' layer at 80%."
+go heads-off chats "Close chat heads"; tap "Close chat heads"; sleep 1; sh_ appops set $PKG SYSTEM_ALERT_WINDOW default
+[ "${TEST_ANDROID:-30}" = 30 ] || { echo "The chat heads work on Android $TEST_ANDROID."; exit 0; }
+go chat-after-heads c/cccccccc-cccc-4ccc-8ccc-cccccccccccc "Bring the blue umbrella"
 # files go through the helper: a chat's photo and voice message get their link there, a sticker is saved there
 asked() { local end=$((SECONDS + ${PATIENCE:-25} * SLOW)); until grep -qE -- "$1" "$W/requests.log"; do [ $SECONDS -lt $end ] || { tail -20 "$W/requests.log"; if crashed; then grep -v '^-----' crash.txt | cut -c1-400 | head -40; fi; fail "The app never asked for this: $1"; }; sleep 1; done; echo "ok  $1"; }
 asked "200 POST porch-photos[^ ]*/sign"; asked "200 GET porch-photos[^ ]*/object/sign/chat-media"
@@ -129,21 +145,6 @@ sh_ pm grant $PKG android.permission.READ_EXTERNAL_STORAGE
 sh_ "mkdir -p /sdcard/Pictures; screencap -p /sdcard/Pictures/smoke.png; am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Pictures/smoke.png" > /dev/null
 go chat-again c/cccccccc-cccc-4ccc-8ccc-cccccccccccc "Bring the blue umbrella"; sleep 1; words > /dev/null
 tap "Add photos or a video"; look gallery "Other apps"; sh_ input keyevent 4
-echo "== chat heads"
-# up over the phone's home screen, opened, closed, held, dragged and put away
-still_there() { sleep "$2"; adb exec-out screencap -p > "$OUT/$1.png"; ! crashed || { grep -v '^-----' crash.txt | cut -c1-400 | head -40 | tee "$OUT/crash.txt"; fail "The finished app closes by itself ($1)."; }; echo "ok  $1"; }
-sh_ appops set $PKG SYSTEM_ALERT_WINDOW allow
-D=$(sh_ wm density | tail -1 | grep -oE '[0-9]+$'); W_=$(sh_ wm size | tail -1 | grep -oE '[0-9]+x' | tr -d x); HX=$((W_ - 30 * D / 160)); HY=$((194 * D / 160))
-go heads-chats chats "Open chat heads"; tap "Open chat heads"; sleep 2; sh_ input keyevent 3; still_there heads-up 2
-sh_ input tap $HX $HY; look heads-list "Nadia Rahman"; tap "Nadia Rahman"; look heads-chat "Bring the blue umbrella"
-sh_ input keyevent 4; sleep 1; sh_ input keyevent 4; still_there heads-closed 2
-sh_ input tap $HX $HY; look heads-again "Bring the blue umbrella"; sh_ input keyevent 3; sleep 2
-sh_ input swipe $HX $HY $HX $HY 2500 & sleep 1; still_there heads-held 0; wait $! || true
-sh_ input keyevent 3; sleep 2; sh_ input swipe $HX $HY 120 $((HY + 700)) 900; still_there heads-moved 1
-# Android draws a layer over other apps weaker when it lets touches through the plain way (since Android 12)
-[ "$(sh_ getprop ro.build.version.sdk | tr -d '\r')" -lt 33 ] || ! sh_ logcat -d | grep -F "App $PKG has a system alert window" || fail "Android draws the chat heads' layer at 80%."
-go heads-off chats "Close chat heads"; tap "Close chat heads"; sleep 1; sh_ appops set $PKG SYSTEM_ALERT_WINDOW default
-[ "${TEST_ANDROID:-30}" = 30 ] || { echo "The chat heads work on Android $TEST_ANDROID."; exit 0; }
 go post p/1 "The light in this one"
 sh_ input swipe 540 1300 540 900 400; look comments "3 reactions, see who"; tap "3 reactions, see who"; look who-reacted "All 3"; sh_ input keyevent 4; look post-again "The light in this one"
 tap Photo; look photo "1 of 3"
