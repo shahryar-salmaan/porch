@@ -60,6 +60,15 @@ object Repo {
     private suspend fun rpcText(name: String, params: JsonObject): String =
         db.rpc(name, params).data.trim().trim('"')
 
+    // ---- the Browser on all your phones (176): only locked things go through here
+    suspend fun browserGet(after: Long): JsonObject = db.rpc("browser_sync_get", buildJsonObject { put("p_after", after) }).decodeAs()
+    suspend fun browserStart(lock: String): JsonObject = db.rpc("browser_sync_start", buildJsonObject { put("p_lock", lock) }).decodeAs()
+    suspend fun browserPut(key: String, items: List<Triple<String, String, Long>>): JsonObject = db.rpc("browser_sync_put", buildJsonObject {
+        put("p_key", key)
+        putJsonArray("p_items") { items.forEach { (id, data, rev) -> add(buildJsonObject { put("id", id); put("data", data); put("rev", rev) }) } }
+    }).decodeAs()
+    suspend fun browserStop() { db.rpc("browser_sync_stop") }
+
     // ------------------------------------------------------------ auth
 
     suspend fun signIn(email: String, password: String) {

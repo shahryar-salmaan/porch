@@ -165,6 +165,8 @@ dependencies {
     implementation(libs.androidx.work)
     implementation(libs.androidx.datastore)
     implementation(libs.androidx.splashscreen)
+    // the Browser: private tabs and dark pages, on phones that can do them
+    implementation(libs.androidx.webkit)
 
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)

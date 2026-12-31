@@ -157,6 +157,9 @@ tap "Dhaka  ·  change"; look prayer-city "All countries"; tap Afghanistan; look
 go streaks apps/streaks "Streaks"
 go coins apps/coins "Coins"
 go trip apps/trip "Trip"
+# a page is really made here (Android's web part), also when the test phone has no internet; then its menu and a second tab
+go browser apps/browser "Search or type an address"; tap Wikipedia; sleep 6; look browser-page "Browser menu"; tap "Browser menu"; look browser-menu "New private tab"; tap "Browser settings"; look browser-settings "The same on all your phones"
+tap "The same on all your phones"; look browser-phones "Sign in once, on every phone"
 echo "== another account, there and back"
 sh_ am force-stop $PKG; sh_ am start -n $PKG/.MainActivity > /dev/null
 # sliding between the main tabs, at the top, where there are no photos that slide themselves

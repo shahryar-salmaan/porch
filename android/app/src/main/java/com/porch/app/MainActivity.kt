@@ -40,7 +40,7 @@ class MainActivity : ComponentActivity() {
                     else SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
                 enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
             }
-            PorchTheme(settings.theme, settings.dynamicColor) { com.porch.app.calls.WithCallBar { PorchRoot() }; com.porch.app.calls.CallFirstDialog(); CrashReportPrompt() }
+            PorchTheme(settings.theme, settings.dynamicColor) { WithLinks { com.porch.app.calls.WithCallBar { PorchRoot() } }; com.porch.app.calls.CallFirstDialog(); CrashReportPrompt() }
         }
     }
 
@@ -71,4 +71,13 @@ class MainActivity : ComponentActivity() {
         com.porch.app.data.ViewAs.leave()   // a link or notification from outside is for you, not for the person being viewed
         PendingLink.uri.value = uri
     }
+}
+
+/** Every link in Porch goes through here (see PorchLinks). */
+@androidx.compose.runtime.Composable
+private fun WithLinks(content: @androidx.compose.runtime.Composable () -> Unit) {
+    val usual = androidx.compose.ui.platform.LocalUriHandler.current
+    val here = androidx.compose.ui.platform.LocalContext.current
+    val links = androidx.compose.runtime.remember(usual, here) { com.porch.app.ui.apps.browser.PorchUriHandler(here, usual) }
+    androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalUriHandler provides links, content = content)
 }

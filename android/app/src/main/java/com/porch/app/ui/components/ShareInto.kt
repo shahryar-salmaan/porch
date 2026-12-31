@@ -53,6 +53,8 @@ internal object ShareInto {
     var got by mutableStateOf<Shared?>(null)
     /** What the page for a new post starts with; taken once. */
     private var forPost: Shared? = null
+    /** Something from inside Porch (a page in the Browser): the same places to put it. */
+    fun words(text: String) { got = Shared(text.take(4000), emptyList(), video = false) }
     fun toPost(s: Shared) { forPost = s }
     fun takeForPost(): Shared? = forPost.also { forPost = null }
 

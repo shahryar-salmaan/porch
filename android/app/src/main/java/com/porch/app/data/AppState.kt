@@ -414,6 +414,7 @@ object AppState {
             (me?.takeIf { it.accountId != who.accountId }?.profiles?.map { it.id }.orEmpty())   // a page two accounts run
         val ids = who.profiles.map { it.id } - shared.toSet()
         Outbox.clear(ids); BackSends.clear(ids); com.porch.app.ui.chats.ChatBell.clear(ids)
+        com.porch.app.ui.apps.browser.BrowserTabs.clear(app, ids)
         ids.forEach {
             OfflineStore.clear(app, it)
             com.porch.app.ui.chats.Drafts.clear(app, it)

@@ -125,3 +125,34 @@ Drawn by Colin M.L. Burnett (Cburnett) and Rfc1394 for Wikimedia Commons
 (https://github.com/shaack/cm-chessboard). Licensed under Creative Commons Attribution-ShareAlike 3.0 Unported
 (https://creativecommons.org/licenses/by-sa/3.0/). Porch changed the colours a little; the changed pieces,
 in ChessPieces.kt, are under the same licence.
+
+## List of ad and tracker sites — Browser in the Android app
+Put together and shortened by Porch (android/tools/adblock.py) from the lists collected in
+https://github.com/StevenBlack/hosts:
+- StevenBlack/hosts, hosts.extras by FadeMind (UncheckyAds, add.2o7Net, add.Dead, add.Risk, add.Spam) and
+  hostsVN by bigdargon: MIT License.
+- AdAway default blocklist by Kicelo, Dominik Schuermann and contributors (https://adaway.org):
+  Creative Commons Attribution 3.0 (https://creativecommons.org/licenses/by/3.0/).
+- tiuxo/hosts (https://github.com/tiuxo/hosts): Creative Commons Attribution 4.0
+  (https://creativecommons.org/licenses/by/4.0/).
+
+The MIT License (MIT)
+
+Copyright © 2026 Steven Black
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of
+this software and associated documentation files (the “Software”), to deal in
+the Software without restriction, including without limitation the rights to
+use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies
+of the Software, and to permit persons to whom the Software is furnished to do
+so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS
+FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
+COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
+IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
+CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.

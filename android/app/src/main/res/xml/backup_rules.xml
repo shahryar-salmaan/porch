@@ -2,4 +2,6 @@
 <!-- Sign-in details are not backed up to the cloud or moved to a new phone: people sign in again. -->
 <full-backup-content>
     <exclude domain="sharedpref" path="." />
+    <!-- what sites keep in the Browser (their sign-ins too) stays on this phone -->
+    <exclude domain="root" path="app_webview" />
 </full-backup-content>
