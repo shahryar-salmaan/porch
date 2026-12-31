@@ -235,7 +235,8 @@ fun MainScreen() {
     LaunchedEffect(meId) {
         if (meId != null) { com.porch.app.data.MiniApps.tasks.open(meId, com.porch.app.data.MiniTable.AWHILE); com.porch.app.data.MiniApps.events.open(meId, com.porch.app.data.MiniTable.AWHILE); com.porch.app.data.MiniApps.notes.open(meId, com.porch.app.data.MiniTable.AWHILE)
             com.porch.app.data.MiniApps.plans.open(meId, com.porch.app.data.MiniTable.AWHILE)
-            com.porch.app.data.MiniApps.streaks.open(meId, com.porch.app.data.MiniTable.AWHILE); com.porch.app.data.MiniApps.streakLogs.open(meId, com.porch.app.data.MiniTable.AWHILE) }
+            com.porch.app.data.MiniApps.streaks.open(meId, com.porch.app.data.MiniTable.AWHILE); com.porch.app.data.MiniApps.streakLogs.open(meId, com.porch.app.data.MiniTable.AWHILE)
+            com.porch.app.notify.Reminders.openCards(meId) }
     }
     val scope = rememberCoroutineScope()
     val pager = androidx.compose.foundation.pager.rememberPagerState { tabs.size }

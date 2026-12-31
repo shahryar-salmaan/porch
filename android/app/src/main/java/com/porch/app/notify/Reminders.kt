@@ -18,6 +18,9 @@ import com.porch.app.data.MiniStreak
 import com.porch.app.data.MiniTask
 import com.porch.app.data.StreakLog
 import com.porch.app.ui.apps.StreakMath
+import com.porch.app.ui.apps.balances
+import com.porch.app.ui.apps.cardOf
+import com.porch.app.ui.apps.cardsDue
 import com.porch.app.ui.apps.on
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.combine
@@ -88,6 +91,8 @@ object Reminders {
             val d = p.nextOn?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: continue
             out += Item(d.atTime(9, 0).atZone(zone).toInstant().toEpochMilli(), if (p.kind == "bill") p.name.ifBlank { "Wallet" } else "Wallet",
                 if (p.kind != "bill") "Something you lent or borrowed is due back today" else if (p.flow == "income") "Expected today" else "Due today", "wallet", "w:${p.id}:$d")
+            // a card also the day before: banks can take a day
+            if (cardOf(p) != null) out += Item(d.minusDays(1).atTime(9, 0).atZone(zone).toInstant().toEpochMilli(), p.name.ifBlank { "Wallet" }, "Due tomorrow", "wallet", "w:${p.id}:$d:before")
         }
         // Streaks: they never say what you're quitting, since a notification can show on the lock screen.
         for (st in streaks) {
@@ -111,6 +116,21 @@ object Reminders {
         return out.filter { it.at in (from + 1)..until }.sortedBy { it.at }.take(100)
     }
 
+    /** What the reminders of cards need. The entries can be many, so they are read only when a card has a day to pay, and news is asked for once a day at most. */
+    suspend fun openCards(profileId: String) {
+        val day = 24 * 3600_000L
+        MiniApps.accounts.open(profileId, day)
+        if (MiniApps.accounts.rows.value.none { it.dueDay != null && !it.archived }) return
+        kotlinx.coroutines.delay(1500)   // after what is on the screen
+        MiniApps.entries.open(profileId, day)
+    }
+
+    private fun cards(): List<com.porch.app.data.WalletPlan> {
+        val accounts = MiniApps.accounts.rows.value; val entries = MiniApps.entries.rows.value
+        if (MiniApps.entries.openFor == null || MiniApps.entries.openFor != MiniApps.accounts.openFor || accounts.none { it.dueDay != null }) return emptyList()
+        return cardsDue(accounts, balances(accounts, entries), entries, LocalDate.now())
+    }
+
     /** Keep the reminders in step with tasks, events and notes while you're signed in. */
     @OptIn(FlowPreview::class)
     fun watch(c: Context) {
@@ -118,6 +138,7 @@ object Reminders {
         com.porch.app.data.MiniTable.scope.launch {
             combine(MiniApps.tasks.rows, MiniApps.events.rows, MiniApps.notes.rows, MiniApps.streaks.rows, MiniApps.streakLogs.rows) { t, e, n, s, l -> listOf(t, e, n, s, l) }
                 .combine(MiniApps.plans.rows) { l, p -> l + listOf(p) }
+                .combine(combine(MiniApps.accounts.rows, MiniApps.entries.rows) { _, _ -> }) { l, _ -> l }   // cards to pay
                 .debounce(800)
                 .collect { all ->
                     if (com.porch.app.data.ViewAs.on) return@collect   // somebody else's tasks never ring on your phone
@@ -126,7 +147,7 @@ object Reminders {
                     @Suppress("UNCHECKED_CAST")
                     save(app, upcoming(all[0] as List<MiniTask>, all[1] as List<MiniEvent>, all[2] as List<MiniNote>,
                         streaks = if (MiniApps.streaks.openFor == null) emptyList() else all[3] as List<MiniStreak>,
-                        streakLogs = all[4] as List<StreakLog>, plans = if (MiniApps.plans.openFor == null) emptyList() else all[5] as List<com.porch.app.data.WalletPlan>))
+                        streakLogs = all[4] as List<StreakLog>, plans = if (MiniApps.plans.openFor == null) emptyList() else all[5] as List<com.porch.app.data.WalletPlan> + cards()))
                 }
         }
     }

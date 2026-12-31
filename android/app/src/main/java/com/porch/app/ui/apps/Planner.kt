@@ -468,12 +468,15 @@ private fun weeksOf(ym: YearMonth) = (leadOf(ym) + ym.lengthOfMonth() + 6) / 7
 @Composable
 fun CalendarScreen(onBack: () -> Unit, onTasks: () -> Unit, onOpenProfile: (String) -> Unit) {
     val me = AppState.me ?: return
-    LaunchedEffect(me.id) { MiniApps.events.open(me.id); MiniApps.tasks.open(me.id); MiniApps.plans.open(me.id); Birthdays.load(me.id) }
+    LaunchedEffect(me.id) { MiniApps.events.open(me.id); MiniApps.tasks.open(me.id); MiniApps.plans.open(me.id); Birthdays.load(me.id); com.porch.app.notify.Reminders.openCards(me.id) }
     val events by MiniApps.events.rows.collectAsState()
     val tasks by MiniApps.tasks.rows.collectAsState()
     val birthdays by Birthdays.list.collectAsState()
     val plans by MiniApps.plans.rows.collectAsState()   // bills and debts from the Wallet, on their days
-    val agenda = remember(events, tasks, birthdays, plans) { Agenda(events, tasks, birthdays, moneyDays(plans, today().plusMonths(13))) }
+    val accounts by MiniApps.accounts.rows.collectAsState()
+    val spending by MiniApps.entries.rows.collectAsState()
+    val cards = remember(accounts, spending) { if (accounts.none { it.dueDay != null }) emptyList() else cardsDue(accounts, balances(accounts, spending), spending, today()) }
+    val agenda = remember(events, tasks, birthdays, plans, cards) { Agenda(events, tasks, birthdays, moneyDays(plans + cards, today().plusMonths(13))) }
     val lists = remember(tasks) { tasks.map { it.list }.filter { it.isNotBlank() }.distinct().sorted() }
     var selected by rememberSaveable { mutableStateOf(today().toString()) }
     var editing by remember { mutableStateOf<MiniEvent?>(null) }
@@ -560,7 +563,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.dayRows(day: LocalDat
     }
     items(p.money, key = { "m$day" + it.id }) { m ->
         // the Wallet's amounts stay in the Wallet
-        AgendaRow(MoneyAmber, PorchIcons.Wallet, m.name.ifBlank { "Wallet" }, when { m.kind == "lent" -> "Owes you"; m.kind == "borrowed" -> "You owe"; m.flow == "income" -> "Money coming in"; else -> "Bill" } + " · Wallet",
+        AgendaRow(MoneyAmber, PorchIcons.Wallet, m.name.ifBlank { "Wallet" }, when { m.kind == "lent" -> "Owes you"; m.kind == "borrowed" -> "You owe"; m.flow == "income" -> "Money coming in"; cardOf(m) != null -> "Card to pay"; else -> "Bill" } + " · Wallet",
             Modifier.animateItem(), onClick = { com.porch.app.ui.PendingLink.uri.value = android.net.Uri.parse("porch://apps/wallet") })
     }
     items(p.tasks, key = { "t$day" + it.id }) { t ->

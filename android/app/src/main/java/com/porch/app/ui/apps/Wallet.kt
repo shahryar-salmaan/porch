@@ -211,7 +211,7 @@ fun WalletScreen(onBack: () -> Unit) {
     /** Money between two accounts, or paying a card: into the card, as much as is owed. */
     fun move(a: WalletAccount) {
         val owed = -(now[a.id] ?: 0.0); val card = a.kind == "card" && (a.creditLimit != null || owed > 0)
-        val other = live.filter { it.id != a.id && (!card || it.kind != "card") }.sortedWith(compareByDescending<WalletAccount> { it.currency == a.currency }.thenByDescending { card && (now[it.id] ?: 0.0) >= owed }).firstOrNull() ?: live.firstOrNull { it.id != a.id } ?: return
+        val other = live.filter { it.id != a.id && (!card || it.kind != "card") }.sortedWith(compareByDescending<WalletAccount> { it.currency == a.currency }.thenByDescending { card && (now[it.id] ?: 0.0) >= owed }).firstOrNull() ?: live.firstOrNull { it.id != a.id } ?: return AppState.toast("Add the account you pay from first")
         adding = WalletEntry(MiniApps.newId(), me.id, if (card) other.id else a.id, "transfer", if (card && owed > 0 && other.currency == a.currency) owed else 0.0, if (card) a.id else other.id, happenedOn = LocalDate.now().toString())
     }
     LaunchedEffect(Unit) { if (MiniStart.take(MiniApp.Wallet)) { kotlinx.coroutines.delay(260); if (live.isNotEmpty()) adding = newEntry() } }
@@ -326,7 +326,10 @@ fun WalletScreen(onBack: () -> Unit) {
                     }
                 }
                 if (budget != null && thisMonth) item(key = "budget") { BudgetLine(budget.amount, spent, symbol(main)) { editingPlan = budget } }
-                item(key = "soon") { ComingUp(plans, cats, ::pay) { editingPlan = it } }
+                item(key = "soon") {
+                    val cards = remember(live, now, entries) { cardsDue(live, now, entries, LocalDate.now()) }
+                    ComingUp(plans + cards, entries, cats, { p -> cardOf(p)?.let { id -> byId[id]?.let(::move) } ?: pay(p) }) { p -> cardOf(p)?.let { accountFilter = it; category = null; day = null } ?: run { editingPlan = p } }
+                }
                 item(key = "accounts") {
                     AccountTiles(accounts.filter { !it.archived || showHidden }, now, ::kindIcon, { accountFilter = it.id; category = null; day = null },
                         if (com.porch.app.data.ViewAs.on) null else ({ editingAccount = WalletAccount(MiniApps.newId(), me.id, "", "cash") }))

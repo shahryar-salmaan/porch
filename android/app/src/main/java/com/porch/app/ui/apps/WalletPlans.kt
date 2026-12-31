@@ -154,19 +154,26 @@ private fun PlanRow(emoji: String, title: String, sub: String, amount: String, l
 
 /** Bills of the next days, on the Wallet's first page, only when there are any. */
 @Composable
-internal fun ComingUp(plans: List<WalletPlan>, cats: List<WalletCategory>, onPay: (WalletPlan) -> Unit, onOpen: (WalletPlan) -> Unit) {
+internal fun ComingUp(plans: List<WalletPlan>, entries: List<WalletEntry>, cats: List<WalletCategory>, onPay: (WalletPlan) -> Unit, onOpen: (WalletPlan) -> Unit) {
     val today = LocalDate.now()
-    val soon = remember(plans, today) { plans.filter { it.kind == "bill" && !it.done && (it.due() ?: LocalDate.MAX) <= today.plusDays(7) }.sortedBy { it.nextOn } }
+    val soon = remember(plans, today) { plans.filter { (it.kind == "bill" || isDebt(it)) && !it.done && (it.due() ?: LocalDate.MAX) <= today.plusDays(7) }.sortedBy { it.nextOn } }
     if (soon.isEmpty()) return
     Head("Coming up")
-    Box2 { soon.take(4).forEach { p -> BillRow(p, cats, today, onPay, onOpen) } }
+    Box2 { soon.take(4).forEach { p -> if (isDebt(p)) DebtRow(p, entries, today, onPay, onOpen) else BillRow(p, cats, today, onPay, onOpen) } }
+}
+
+@Composable
+private fun DebtRow(p: WalletPlan, entries: List<WalletEntry>, today: LocalDate, onPay: (WalletPlan) -> Unit, onOpen: (WalletPlan) -> Unit) {
+    val left = debtLeft(p, entries); val due = p.due()
+    PlanRow(p.emoji.ifBlank { if (p.kind == "lent") "🤝" else "🫴" }, p.name, listOfNotNull(if (p.kind == "lent") "Owes you" else "You owe", "of ${symbol(p.currency)}${seen(p.amount)}".takeIf { left < p.amount }, due?.let { dueText(it, today) }).joinToString(" · "),
+        symbol(p.currency) + seen(left), late = due != null && due < today, button = if (p.kind == "lent") "Got back" else "Pay back", onButton = { onPay(p) }) { onOpen(p) }
 }
 
 @Composable
 private fun BillRow(p: WalletPlan, cats: List<WalletCategory>, today: LocalDate, onPay: (WalletPlan) -> Unit, onOpen: (WalletPlan) -> Unit) {
     val due = p.due()
     PlanRow(p.emoji.ifBlank { categoryEmoji(p.category, cats) }, p.name, listOfNotNull(due?.let { dueText(it, today).replaceFirstChar { c -> c.uppercase() } }, repeatText(p.repeats).takeIf { p.repeats != "none" }, "adds itself".takeIf { p.auto }).joinToString(" · "),
-        (if (p.flow == "income") "+" else "") + symbol(p.currency) + seen(p.amount), late = due != null && due < today, button = if (due != null && due <= today.plusDays(7)) (if (p.flow == "income") "Got it" else "Paid") else null, onButton = { onPay(p) }) { onOpen(p) }
+        (if (p.flow == "income") "+" else "") + symbol(p.currency) + seen(p.amount), late = due != null && due < today, button = if (due != null && due <= today.plusDays(7)) (if (p.flow == "income") "Got it" else if (cardOf(p) != null) "Pay" else "Paid") else null, onButton = { onPay(p) }) { onOpen(p) }
 }
 
 @Composable
@@ -193,11 +200,7 @@ internal fun PlansPage(plans: List<WalletPlan>, entries: List<WalletEntry>, now:
         val sums = remember(debts, entries, main, WalletEyes.closed) { listOfNotNull(total("lent").takeIf { it > 0 }?.let { "${symbol(main)}${seen(it)} to get" }, total("borrowed").takeIf { it > 0 }?.let { "${symbol(main)}${seen(it)} to give back" }).joinToString(" · ") }
         Head("Lent and borrowed", sums, { onNew("lent") }, "Add")
         if (debts.isEmpty()) Hint("Who owes you, and whom you owe. It isn't counted as spending.")
-        else Box2 { debts.forEach { p ->
-            val left = debtLeft(p, entries); val due = p.due()
-            PlanRow(p.emoji.ifBlank { if (p.kind == "lent") "🤝" else "🫴" }, p.name, listOfNotNull(if (p.kind == "lent") "Owes you" else "You owe", "of ${symbol(p.currency)}${seen(p.amount)}".takeIf { left < p.amount }, due?.let { dueText(it, today) }).joinToString(" · "),
-                symbol(p.currency) + seen(left), late = due != null && due < today, button = if (p.kind == "lent") "Got back" else "Pay back", onButton = { onPay(p) }) { onOpen(p) }
-        } }
+        else Box2 { debts.forEach { DebtRow(it, entries, today, onPay, onOpen) } }
 
         val goals = open.filter { it.kind == "goal" }.sortedBy { it.nextOn ?: "9" }
         Head("Saving for", onAdd = { onNew("goal") }, add = "Add")

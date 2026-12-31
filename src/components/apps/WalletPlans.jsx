@@ -52,16 +52,23 @@ function BillRow({ p, cats, today, onPay, onOpen }) {
   const near = p.next_on && daysFrom(today, p.next_on) <= 7, income = p.flow === 'income';
   return <PlanRow emoji={p.emoji || categoryEmoji(p.category, cats)} title={p.name} late={p.next_on < today} onOpen={() => onOpen(p)} onButton={() => onPay(p)}
     sub={[p.next_on && up(dueText(p.next_on, today, t)), p.repeats !== 'none' && t(`wp_r_${p.repeats}`), p.auto && t('wp_auto')].filter(Boolean).join(' · ')}
-    amount={(income ? '+' : '') + symbol(p.currency) + seen(p.amount)} button={near && t(income ? 'wp_gotIt' : 'wp_paid')} />;
+    amount={(income ? '+' : '') + symbol(p.currency) + seen(p.amount)} button={near && t(income ? 'wp_gotIt' : p.card ? 'ma_payShort' : 'wp_paid')} />;
+}
+
+function DebtRow({ p, entries, today, onPay, onOpen }) {
+  const t = useT();
+  const left = debtLeft(p, entries), lent = p.kind === 'lent';
+  return <PlanRow emoji={p.emoji || (lent ? '🤝' : '🫴')} title={p.name} amount={symbol(p.currency) + seen(left)} late={p.next_on && p.next_on < today} onOpen={() => onOpen(p)} onButton={() => onPay(p)} button={t(lent ? 'wp_gotBack' : 'wp_payBack')}
+    sub={[t(lent ? 'wp_owesYou' : 'wp_youOwe'), left < Number(p.amount) && t('wp_of', { a: symbol(p.currency) + seen(p.amount) }), p.next_on && dueText(p.next_on, today, t)].filter(Boolean).join(' · ')} />;
 }
 
 const byDay = (a, b) => ((a.next_on || '9') < (b.next_on || '9') ? -1 : 1);
 
 /** Bills of the next days, on the Wallet's first page, only when there are any. */
-export function ComingUp({ plans, cats, onPay, onOpen }) {
+export function ComingUp({ plans, entries, cats, onPay, onOpen }) {
   const t = useT(), today = isoDay();
-  const soon = plans.filter((p) => p.kind === 'bill' && !p.done && p.next_on && daysFrom(today, p.next_on) <= 7).sort(byDay);
-  return soon.length > 0 && <section><h3>{t('wp_coming')}</h3><div className="wallet-box">{soon.slice(0, 4).map((p) => <BillRow key={p.id} {...{ p, cats, today, onPay, onOpen }} />)}</div></section>;
+  const soon = plans.filter((p) => (p.kind === 'bill' || isDebt(p)) && !p.done && p.next_on && daysFrom(today, p.next_on) <= 7).sort(byDay);
+  return soon.length > 0 && <section><h3>{t('wp_coming')}</h3><div className="wallet-box">{soon.slice(0, 4).map((p) => (isDebt(p) ? <DebtRow key={p.id} {...{ p, entries, today, onPay, onOpen }} /> : <BillRow key={p.id} {...{ p, cats, today, onPay, onOpen }} />))}</div></section>;
 }
 
 function Part({ title, side, add, onAdd, hint, children }) {
@@ -93,11 +100,7 @@ export function PlansPage({ plans, entries, accounts, cats, main, spent, onNew, 
         <div className="wallet-box">{bills.map((p) => <BillRow key={p.id} {...{ p, cats, today, onPay, onOpen }} />)}</div>
       </Part>
       <Part title={t('wp_debts')} side={[toGet > 0 && t('wp_toGet', { a: sign + seen(toGet) }), toGive > 0 && t('wp_toGive', { a: sign + seen(toGive) })].filter(Boolean).join(' · ')} add={t('ma_add')} onAdd={() => onNew('lent')} hint={!debts.length && t('wp_debtsHint')}>
-        <div className="wallet-box">{debts.map((p) => {
-          const left = debtLeft(p, entries), lent = p.kind === 'lent';
-          return <PlanRow key={p.id} emoji={p.emoji || (lent ? '🤝' : '🫴')} title={p.name} amount={symbol(p.currency) + seen(left)} late={p.next_on && p.next_on < today} onOpen={() => onOpen(p)} onButton={() => onPay(p)} button={t(lent ? 'wp_gotBack' : 'wp_payBack')}
-            sub={[t(lent ? 'wp_owesYou' : 'wp_youOwe'), left < Number(p.amount) && t('wp_of', { a: symbol(p.currency) + seen(p.amount) }), p.next_on && dueText(p.next_on, today, t)].filter(Boolean).join(' · ')} />;
-        })}</div>
+        <div className="wallet-box">{debts.map((p) => <DebtRow key={p.id} {...{ p, entries, today, onPay, onOpen }} />)}</div>
       </Part>
       <Part title={t('wp_goals')} add={t('ma_add')} onAdd={() => onNew('goal')} hint={!goals.length && t('wp_goalsHint')}>
         <div className="wallet-box">{goals.map((p) => {

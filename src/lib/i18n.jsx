@@ -2166,7 +2166,7 @@ const en = {
   ma_asCalendar: 'Show as a calendar', ma_asList: 'Show as a list', ma_moneyDayEmpty: 'Nothing on this day.', ma_showAmounts: 'Show amounts', ma_hideAmounts: 'Hide amounts',
   ma_oweCards: 'You owe {a} on cards', ma_owe: 'Owe {a}', ma_cardOwe: 'You owe', ma_inItNow: 'In it now', ma_leftOf: '{a} left of {b}', ma_payBy: 'Pay by {d}', ma_payCard: 'Pay the card', ma_moveMoney: 'Move money',
   ma_setBalance: 'Set balance', ma_setOwed: 'Set what you owe', ma_oweNow: 'What do you owe now?', ma_reallyIn: 'How much is really in it?', ma_startsHere: 'The Wallet starts counting from here. It isn\'t counted as spent or got.',
-  ma_fromName: 'From {name}', ma_fee: 'Fee, if it cost something', ma_whatFor: 'What for?', ma_owedStart: 'What you owed at the start', ma_credit: 'Credit card', ma_debit: 'Debit card', ma_accountColor: 'Colour', ma_limit: 'Limit', ma_dueDay: 'Pay by day of the month',
+  ma_fromName: 'From {name}', ma_fee: 'Fee, if it cost something', ma_whatFor: 'What for?', ma_owedStart: 'What you owed at the start', ma_credit: 'Credit card', ma_debit: 'Debit card', ma_accountColor: 'Colour', ma_payShort: 'Pay', ma_payFrom: 'Add the account you pay from first.', ma_cardDay: 'Card to pay', ma_limit: 'Limit', ma_dueDay: 'Pay by day of the month',
   wp_where: 'Where it went', wp_rest: 'The rest', wp_began: 'The month began with', wp_ended: 'It ended with', wp_now: 'Now',
   ma_deleteAccount: 'Delete this account and everything in it ({n})?',
   ma_hide: 'Hide',

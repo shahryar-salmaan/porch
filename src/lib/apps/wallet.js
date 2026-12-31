@@ -197,6 +197,15 @@ export function dueNext(day, today) {
   const m = today.slice(0, 7);
   return on(m) >= today ? on(m) : on(addMonths(m, 1));
 }
+/** Cards that must be paid, as bills to show; never saved. Once something was paid into a card it is quiet until its next day. */
+export function cardsDue(accounts, now, entries, today) {
+  return accounts.filter((a) => a.kind === 'card' && !a.archived && a.due_day && round2(-(now[a.id] || 0)) > 0).map((a) => {
+    const next = dueNext(a.due_day, today), before = dueNext(a.due_day, `${addMonths(next.slice(0, 7), -1)}-01`);
+    const paid = entries.some((e) => !e.deleted && e.kind === 'transfer' && e.to_account_id === a.id && e.happened_on > before);
+    return { id: `card:${a.id}`, card: a.id, kind: 'bill', name: a.name, emoji: '💳', amount: round2(-now[a.id]), currency: a.currency, flow: 'expense', category: 'Bills', repeats: 'none', day: null,
+      next_on: paid ? dueNext(a.due_day, addDays(next, 1)) : next };
+  });
+}
 /** What came in and went out on each day of a month: { day: [in, out] }. */
 export function dayTotals(entries, month) {
   const out = {};

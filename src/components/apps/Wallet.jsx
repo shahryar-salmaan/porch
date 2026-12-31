@@ -5,7 +5,7 @@ import { ask, toast, toastAction } from '../../lib/feedback.jsx';
 import { viewAs } from '../../lib/viewAs.js';
 import { newId, save, useRows } from '../../lib/apps/store.js';
 import { addMonths, dayLabel, daysInMonth, isoDay, monthName, showDay, weekday } from '../../lib/apps/dates.js';
-import { ACCOUNT_KINDS, CURRENCIES, WALLET_COLORS, accountColor, categoryColor, dayTotals, dueNext, feeEntry, haveAndOwe, usedFirst, withBalance, balance, billAfter, billEntry, calc, categoriesOf, categoryEmoji, debtLeft, entryMatches, money, monthSums, paceOf, parseMoney, round2, shortMoney, spentByMonth, symbol, usuals, withOlderAccounts, withoutDebts } from '../../lib/apps/wallet.js';
+import { ACCOUNT_KINDS, CURRENCIES, WALLET_COLORS, accountColor, cardsDue, categoryColor, dayTotals, dueNext, feeEntry, haveAndOwe, usedFirst, withBalance, balance, billAfter, billEntry, calc, categoriesOf, categoryEmoji, debtLeft, entryMatches, money, monthSums, paceOf, parseMoney, round2, shortMoney, spentByMonth, symbol, usuals, withOlderAccounts, withoutDebts } from '../../lib/apps/wallet.js';
 import { startsHere } from '../../lib/apps/start.js';
 import { Icon } from '../Icons.jsx';
 import { AppHead, Chips, MonthBar, Sheet, Waiting } from './Shared.jsx';
@@ -75,7 +75,8 @@ export default function Wallet() {
     const owed = -nowIn[a.id], card = isCredit(a, nowIn[a.id]);
     const others = live.filter((x) => x.id !== a.id && (!card || x.kind !== 'card')).sort((x, y) => (y.currency === a.currency) - (x.currency === a.currency) || (card ? (nowIn[y.id] >= owed) - (nowIn[x.id] >= owed) : 0));
     const other = others[0] || live.find((x) => x.id !== a.id);
-    if (other) setEntry({ id: newId(), account_id: card ? other.id : a.id, kind: 'transfer', amount: card && owed > 0 && other.currency === a.currency ? owed : null, to_account_id: card ? a.id : other.id, category: '', note: '', happened_on: isoDay() });
+    if (!other) toast(t('ma_payFrom'));
+    else setEntry({ id: newId(), account_id: card ? other.id : a.id, kind: 'transfer', amount: card && owed > 0 && other.currency === a.currency ? owed : null, to_account_id: card ? a.id : other.id, category: '', note: '', happened_on: isoDay() });
   }
   const newPlan = (kind) => setEditPlan({ id: newId(), kind, name: '', emoji: '', amount: null, currency: main, flow: 'expense', account_id: null, category: '', repeats: kind === 'bill' ? 'month' : 'none', day: null, next_on: null, auto: false, remind: true, saved: 0, note: '', done: false, position: 0 });
   function pay(p) {
@@ -135,7 +136,7 @@ export default function Wallet() {
             <div className="ma-two"><span><span className="small">{t('ma_inMonth')}</span><strong>+{sign}{seen(earned)}</strong></span><span><span className="small">{t('ma_outMonth')}</span><strong>−{sign}{seen(spent)}</strong></span></div>
           </section>
           {budget && month === thisMonth && <BudgetLine budget={Number(budget.amount)} spent={spent} sign={sign} onOpen={() => setEditPlan(budget)} />}
-          <ComingUp plans={plan.rows} cats={cat.rows} onPay={pay} onOpen={setEditPlan} />
+          <ComingUp plans={[...plan.rows, ...cardsDue(live, nowIn, ent.rows, isoDay())]} entries={ent.rows} cats={cat.rows} onPay={(p) => (p.card ? move(byId[p.card]) : pay(p))} onOpen={(p) => (p.card ? open(p.card) : setEditPlan(p))} />
           <div className="wallet-accounts">
             {(showHidden ? accounts : live).map((a) => (
               <button key={a.id} type="button" className={`wallet-account ${a.archived ? 'old' : ''}`} style={{ background: accountColor(a) }} onClick={() => open(a.id)}>

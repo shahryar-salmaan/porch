@@ -81,6 +81,18 @@ class WalletLookTest {
         rule.onNodeWithContentDescription("Show amounts").performClick()
     }
 
+    /** A card that must be paid soon stands under Coming up; Pay moves what is owed into it. */
+    @Test fun cardToPay() {
+        MiniApps.accounts.showForTests("me", MiniApps.accounts.rows.value.map { if (it.id == "d") it.copy(dueDay = java.time.LocalDate.now().plusDays(3).dayOfMonth) else it })
+        MiniApps.entries.showForTests("me", MiniApps.entries.rows.value.filter { it.toAccountId != "d" })
+        MiniApps.plans.showForTests("me", listOf(com.porch.app.data.WalletPlan("p", "me", "lent", "Tanvir", amount = 800.0, nextOn = java.time.LocalDate.now().plusDays(1).toString())))
+        start()
+        rule.onNodeWithText("Got back").assertExists()   // money promised back stands there too
+        rule.onNodeWithText("Coming up").assertExists(); save("wallet-coming")
+        rule.onNodeWithText("Pay").performClick(); rule.waitForIdle(); save("wallet-coming-pay")
+        rule.onNodeWithText("Moved").assertExists()
+    }
+
     /** The first time: each place filled in is an account of its own; an old account says how to add another. */
     @Test fun firstTime() {
         MiniApps.accounts.showForTests("me", emptyList()); MiniApps.entries.showForTests("me", emptyList())

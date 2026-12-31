@@ -34,6 +34,17 @@ class WalletCardsTest {
         assertEquals("2027-02-28", com.porch.app.ui.apps.dueNext(31, java.time.LocalDate.of(2027, 2, 3)).toString())
         assertEquals(130.0, com.porch.app.ui.apps.withBalance(accounts[0].copy(opening = 30.0), 100.0, 200.0).opening, 0.0)
     }
+    @Test fun `a card is due until something is paid into it`() {
+        val visa = WalletAccount("v", "me", "Visa", "card", dueDay = 31); val now = mapOf("v" to -40.0)
+        fun due(day: java.time.LocalDate, vararg paid: String) = com.porch.app.ui.apps.cardsDue(listOf(visa, visa.copy(id = "d"), visa.copy(id = "n", dueDay = null)), now, paid.map { e("transfer", 5.0, it, "", "v") }, day).map { it.nextOn to it.amount }
+        assertEquals(listOf("2026-12-31" to 40.0), due(today))
+        assertEquals(listOf("2027-01-31" to 40.0), due(today, "2026-12-05"))
+        assertEquals(listOf("2026-12-31" to 40.0), due(today, "2026-11-30"))   // that was for the month before
+        assertEquals(listOf("2027-02-28" to 40.0), due(java.time.LocalDate.of(2027, 2, 1), "2027-01-30"))
+        val zone = java.time.ZoneId.of("Asia/Dhaka")
+        val rings = com.porch.app.notify.Reminders.upcoming(emptyList(), emptyList(), emptyList(), today.atStartOfDay(zone).toInstant(), zone, plans = com.porch.app.ui.apps.cardsDue(listOf(visa), now, emptyList(), today))
+        assertEquals(listOf("Visa" to "Due tomorrow", "Visa" to "Due today"), rings.map { it.title to it.text })
+    }
     @Test fun `days, most used and shares`() {
         val list = listOf(e("expense", 30.0, "2026-12-02"), e("expense", 5.5, "2026-12-02", "Rent"), e("income", 90.0, "2026-12-02", "Salary"), e("transfer", 7.0, "2026-12-03", "", "b"), e("expense", 1.0, "2026-11-30", "Rent"), e("expense", 2.0, "2026-08-01", "Fun"))
         assertEquals(mapOf(2 to (90.0 to 35.5)), com.porch.app.ui.apps.dayTotals(list, java.time.YearMonth.of(2026, 12)))

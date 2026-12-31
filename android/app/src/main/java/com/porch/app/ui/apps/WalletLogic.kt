@@ -179,6 +179,19 @@ internal fun dueNext(day: Int, today: LocalDate): LocalDate {
     return on(m).takeIf { it >= today } ?: on(m.plusMonths(1))
 }
 
+/** Cards that must be paid, as bills to show and remind of; never saved. Once something was paid into a card it is quiet until its next day. */
+internal fun cardsDue(accounts: List<WalletAccount>, now: Map<String, Double>, entries: List<WalletEntry>, today: LocalDate): List<WalletPlan> =
+    accounts.mapNotNull { a ->
+        val day = a.dueDay; val owed = cents(-(now[a.id] ?: 0.0))
+        if (a.kind != "card" || a.archived || a.deleted || day == null || owed <= 0) return@mapNotNull null
+        val next = dueNext(day, today); val before = dueNext(day, next.withDayOfMonth(1).minusMonths(1)).toString()
+        val paid = entries.any { !it.deleted && it.kind == "transfer" && it.toAccountId == a.id && it.happenedOn > before }
+        WalletPlan(CARD + a.id, a.profileId, "bill", a.name, "💳", owed, a.currency, accountId = a.id, category = "Bills", nextOn = (if (paid) dueNext(day, next.plusDays(1)) else next).toString())
+    }
+private const val CARD = "card:"
+/** The card a pretend bill of [cardsDue] stands for; null for a real bill. */
+internal fun cardOf(p: WalletPlan): String? = p.id.takeIf { it.startsWith(CARD) }?.removePrefix(CARD)
+
 /** What came in and went out on each day of a month: day of the month to (in, out). */
 internal fun dayTotals(entries: List<WalletEntry>, month: YearMonth): Map<Int, Pair<Double, Double>> =
     entries.filter { !it.deleted && it.kind != "transfer" && it.happenedOn.startsWith(month.toString()) }.groupBy { it.happenedOn.substring(8, 10).toInt() }
