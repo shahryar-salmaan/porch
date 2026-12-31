@@ -46,7 +46,11 @@ internal class Tab(val private: Boolean, start: String? = null, startTitle: Stri
     /** Opened from a post or chat: Back returns there. */
     var fromPorch = false
     var stopped by mutableIntStateOf(0)
-    var desktop by mutableStateOf(false)
+    var agent by mutableStateOf(ShowAs.Phone)
+    /** What this page asked for, for the network log and the list of files. Written on another thread, never saved. */
+    private val asked = ArrayDeque<Asked>()
+    fun ask(a: Asked, fresh: Boolean = false) = synchronized(asked) { if (fresh) asked.clear(); if (asked.size >= 500) asked.removeFirst(); asked.addLast(a) }
+    fun askedNow(): List<Asked> = synchronized(asked) { asked.toList() }
     var pictures by mutableStateOf(false)
     var picture by mutableStateOf<Bitmap?>(null)
     var web by mutableStateOf<WebView?>(null)
@@ -191,6 +195,15 @@ internal class BrowserTabs private constructor(private val app: Context, val pro
         val i = open.indexOf(now).coerceAtLeast(0)
         if (list != store.kept.tabs || i != store.kept.tabAt) store.change { it.copy(tabs = list, tabAt = i) }
     }
+
+    /** Something on a page the person doesn't want to see: gone now, and (never from a private tab) also next time. */
+    fun hide(tab: Tab, selector: String) {
+        val site = siteOf(tab.url); val s = safeSelector(selector) ?: return
+        val all = (store.kept.hidden[site].orEmpty() - s + s).takeLast(60)
+        tab.web?.evaluateJavascript(hiddenScript(all), null)
+        if (!tab.private) store.change { k -> k.copy(hidden = (k.hidden - site + (site to all)).entries.toList().takeLast(200).associate { it.toPair() }) }
+    }
+    fun showHidden(tab: Tab) { store.change { it.copy(hidden = it.hidden - siteOf(tab.url)) }; tab.web?.evaluateJavascript(hiddenScript(emptyList()), null) }
 
     fun allow(site: String, yes: Boolean) {
         store.change { k -> k.copy(allowed = if (yes) (k.allowed - site + site).takeLast(500) else k.allowed - site) }

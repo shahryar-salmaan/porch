@@ -147,28 +147,49 @@ internal fun TroublePage(what: Trouble, site: String, onAgain: () -> Unit, onAny
 
 /** An article without everything around it. Only words: Porch draws them itself. */
 @Composable
-internal fun ReadingPage(a: Article, site: String, size: Int, onClose: () -> Unit) {
+internal fun ReadingPage(a: Article, site: String, size: Int, listen: Boolean = false, onClose: () -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var voice by remember(a) { mutableStateOf<ReadAloud?>(null) }
+    val list = androidx.compose.foundation.lazy.rememberLazyListState()
+    fun start() { voice = voice ?: ReadAloud(context, toSay(a)); voice?.play() }
+    LaunchedEffect(a) { if (listen) start() }
+    androidx.compose.runtime.DisposableEffect(a) { onDispose { voice?.close() } }
+    val first = if (a.by.isNotBlank()) 2 else 1
+    val at = voice?.part
+    LaunchedEffect(at) { if (at != null) runCatching { list.animateScrollToItem(if (at < 0) 0 else first + at) } }
+    fun said(part: Int) = if (voice != null && at == part) Modifier.background(PrivateInk.copy(alpha = 0.22f), RoundedCornerShape(8.dp)) else Modifier
     val big = size / 100f
     fun androidx.compose.ui.text.TextStyle.by(n: Float) = copy(fontSize = fontSize * n, lineHeight = lineHeight * n)
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         Row(Modifier.fillMaxWidth().padding(start = Space.xl, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("$site  ·  ${a.minutes} min", Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (voice == null) IconButton(onClick = ::start) { Icon(PorchIcons.Headphones, "Read aloud") }
             IconButton(onClick = onClose) { Icon(PorchIcons.Close, "Close reading view") }
         }
-        androidx.compose.foundation.text.selection.SelectionContainer { androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = Space.xl, end = Space.xl, bottom = 48.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            item { Text(a.title, style = MaterialTheme.typography.headlineSmall.by(big), fontWeight = FontWeight.Bold) }
+        androidx.compose.foundation.text.selection.SelectionContainer(Modifier.weight(1f)) { androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(start = Space.xl, end = Space.xl, bottom = 48.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            item { Text(a.title, said(-1), style = MaterialTheme.typography.headlineSmall.by(big), fontWeight = FontWeight.Bold) }
             if (a.by.isNotBlank()) item { Text(a.by.take(120), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             items(a.parts.size) { i -> val p = a.parts[i]
                 val body = MaterialTheme.typography.bodyLarge.let { it.copy(fontSize = it.fontSize * 1.08f * big, lineHeight = it.fontSize * 1.75f * big) }
                 when (p.kind) {
-                    "h" -> Text(p.text, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.titleMedium.by(big * 1.1f), fontWeight = FontWeight.Bold)
-                    "q" -> Row(Modifier.height(androidx.compose.foundation.layout.IntrinsicSize.Min)) { Box(Modifier.width(3.dp).heightIn(min = 20.dp).fillMaxSize().background(MaterialTheme.colorScheme.primary)); Text(p.text, Modifier.padding(start = 14.dp), style = body) }
-                    "l" -> Row { Text("•", Modifier.width(18.dp), style = body); Text(p.text, style = body) }
-                    else -> Text(p.text, style = body)
+                    "h" -> Text(p.text, said(i).padding(top = 8.dp), style = MaterialTheme.typography.titleMedium.by(big * 1.1f), fontWeight = FontWeight.Bold)
+                    "q" -> Row(said(i).height(androidx.compose.foundation.layout.IntrinsicSize.Min)) { Box(Modifier.width(3.dp).heightIn(min = 20.dp).fillMaxSize().background(MaterialTheme.colorScheme.primary)); Text(p.text, Modifier.padding(start = 14.dp), style = body) }
+                    "l" -> Row(said(i)) { Text("•", Modifier.width(18.dp), style = body); Text(p.text, style = body) }
+                    else -> Text(p.text, said(i), style = body)
                 }
             }
         } }
+        voice?.let { v -> ListenBar(v.playing, v.speed, onPlay = { if (v.playing) v.pause() else v.play() }, onSkip = v::skip, onSpeed = v::faster) }
     }
+}
+
+@Composable
+internal fun ListenBar(playing: Boolean, speed: Float, onPlay: () -> Unit, onSkip: (Int) -> Unit, onSpeed: () -> Unit) = Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(horizontal = Space.lg, vertical = 8.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+    Spacer(Modifier.width(56.dp))
+    IconButton(onClick = { onSkip(-1) }) { Icon(PorchIcons.Left, "The part before") }
+    Box(Modifier.size(52.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary).clickable(role = Role.Button, onClick = onPlay), contentAlignment = Alignment.Center) { Icon(if (playing) PorchIcons.Pause else PorchIcons.Play, if (playing) "Pause" else "Go on reading", tint = MaterialTheme.colorScheme.onPrimary) }
+    IconButton(onClick = { onSkip(1) }) { Icon(PorchIcons.Right, "The next part") }
+    Box(Modifier.width(56.dp).height(44.dp).clip(CircleShape).clickable(role = Role.Button, onClickLabel = "Change the speed", onClick = onSpeed), contentAlignment = Alignment.Center) { Text("${if (speed % 1f == 0f) speed.toInt().toString() else speed.toString()}×", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold) }
 }
 
 /** Save data is on: say so on the page, and let the pictures come with a tap. */

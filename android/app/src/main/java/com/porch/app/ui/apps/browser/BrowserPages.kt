@@ -317,7 +317,7 @@ internal fun BrowserSettingsBody(k: BrowserKept, apart: Boolean, onBack: () -> U
             }
             SettingsCard("Pages") {
                 PickRow("Search with", PorchIcons.Search, SearchEngine.entries.map { Pick(it.name, it.label) }, SearchEngine.of(k.engine).name) { e -> change { it.copy(engine = e) } }
-                PickRow("Size of the words", PorchIcons.Text, listOf(85, 100, 115, 130, 150, 180).map { Pick("$it", if (it == 100) "100% (usual)" else "$it%") }, "${k.textSize}") { s -> change { it.copy(textSize = s.toInt()) } }
+                PickRow("Size of the words", PorchIcons.Text, TEXT_SIZES.map { Pick("$it", if (it == 100) "100% (usual)" else "$it%") }, "${k.textSize}") { s -> change { it.copy(textSize = s.toInt()) } }
                 ToggleRow("Dark pages", k.dark, "When Porch is dark, pages are too", PorchIcons.Moon) { on -> change { it.copy(dark = on) } }
                 ToggleRow("Open links from Porch here", k.porchLinks, "Links in posts and chats open in this Browser", PorchIcons.Link) { on -> change { it.copy(porchLinks = on) } }
             }

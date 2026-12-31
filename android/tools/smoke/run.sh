@@ -168,8 +168,16 @@ go trip apps/trip "Trip"
 go browser apps/browser "Search or type an address"; tap Wikipedia; sleep 6; look browser-page "Browser menu"; tap_at 929 72; look browser-menu "New private tab"
 sh_ input swipe 540 1700 540 700 300; sleep 1; look browser-menu-end "Browser settings"; tap "Browser settings"; look browser-settings "The same on all your phones"
 tap "The same on all your phones"; look browser-phones "Sign in once, on every phone"
-# Back closes this page, then goes from the web page to the start page, never straight out of the Browser
-sh_ input keyevent 4; sleep 1; sh_ input keyevent 4; look browser-back "Continue"
+# the tools: the list, a page's source and log, saving it and reading what was saved
+sh_ input keyevent 4; sleep 1
+tool() { tap_at 929 72; sleep 1; sh_ input swipe 540 1700 540 700 300; sleep 1; look browser-dots "All tools"; tap "All tools"; look browser-tools "Scan QR code"; [ -z "${3:-}" ] || { sh_ input swipe 540 1900 540 700 300; sleep 1; words > /dev/null; }; tap "$1"; look "browser-$2" "$4"; }
+tool "Save page" save "" "Page saved"; tap Show; look browser-saved "Saved pages"; tap_at 400 153; sleep 3; look browser-saved-page "Open the page itself"
+sh_ input keyevent 4; sleep 1; sh_ input keyevent 4; sleep 1
+tool "Page source" source end "Search in the source"; sh_ input keyevent 4; sleep 1
+tool "Network log" log end "things asked for"; sh_ input keyevent 4; sleep 1
+tool "Hide an ad" hide end "Tap what you want to hide"; tap_at 500 400; look browser-hide-picked "Take more"; sh_ input keyevent 4; sleep 1
+# Back goes from the web page to the start page, never straight out of the Browser
+sh_ input keyevent 4; look browser-back "Continue"
 # "Continue" opens the page again, the house goes back to the start page
 tap Continue; sleep 4; look browser-again "Browser menu"; tap_at 71 72; look browser-home "Search or type an address"
 echo "== another account, there and back"

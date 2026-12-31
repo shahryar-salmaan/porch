@@ -237,10 +237,10 @@ private fun RowScope.Chip(icon: ImageVector, words: String, onClick: () -> Unit)
 
 internal class MenuActs(
     val back: () -> Unit, val forward: () -> Unit, val reload: () -> Unit, val shield: () -> Unit,
-    val share: () -> Unit, val shareOut: () -> Unit, val mark: () -> Unit, val note: () -> Unit, val find: () -> Unit, val read: () -> Unit, val desktop: () -> Unit, val print: () -> Unit, val other: () -> Unit,
+    val shareOut: () -> Unit, val mark: () -> Unit, val tool: (Tool) -> Unit, val all: () -> Unit,
     val newTab: () -> Unit, val newPrivate: () -> Unit, val library: () -> Unit, val downloads: () -> Unit, val settings: () -> Unit,
 )
-internal data class MenuLook(val page: Boolean, val marked: Boolean = false, val desktop: Boolean = false, val back: Boolean = false, val forward: Boolean = false, val loading: Boolean = false, val stopped: Int = 0, val blocking: Boolean = true, val apart: Boolean = true)
+internal data class MenuLook(val page: Boolean, val marked: Boolean = false, val back: Boolean = false, val forward: Boolean = false, val loading: Boolean = false, val stopped: Int = 0, val blocking: Boolean = true, val apart: Boolean = true, val private: Boolean = false, val tools: List<Tool> = emptyList(), val on: Set<Tool> = emptySet())
 
 /** Falls out of the three dots. What is done most stands in the row on top. */
 @Composable
@@ -270,17 +270,11 @@ internal fun MenuBody(look: MenuLook, act: MenuActs, close: (() -> Unit) -> Unit
     gap()
     line("Bookmarks and history", PorchIcons.History, what = act.library)
     line("Downloads", PorchIcons.Download, what = act.downloads)
-    if (look.page) {
-        gap()
-        line("Send in Porch", PorchIcons.Message, what = act.share)
-        line("Save to Notes", PorchIcons.Note, what = act.note)
-        line("Reading view", PorchIcons.Article, what = act.read)
-        line("Find on this page", PorchIcons.Search, what = act.find)
-        line("Computer view", PorchIcons.Computer, checked = look.desktop, what = act.desktop)
-        line("Print or save as PDF", PorchIcons.Paste, what = act.print)
-        line("Open in another browser", PorchIcons.Globe, what = act.other)
-    }
+    // the person's own choice of tools
+    val mine = look.tools.filter { (look.page || !it.page) && !(look.private && it.kept) && it != Tool.Shield }
+    if (mine.isNotEmpty()) { gap(); mine.forEach { t -> line(t.label, t.icon, checked = t in look.on) { act.tool(t) } } }
     gap()
     if (look.page) line(if (!look.blocking) "Ads are let through here" else if (look.stopped == 0) "Ad blocker" else if (look.stopped == 1) "1 ad stopped here" else "${look.stopped} ads stopped here", if (look.blocking) PorchIcons.ShieldCheck else PorchIcons.Shield, what = act.shield)
+    line("All tools", PorchIcons.Apps, what = act.all)
     line("Browser settings", PorchIcons.Settings, what = act.settings)
 }
