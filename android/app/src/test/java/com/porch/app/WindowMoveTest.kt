@@ -23,6 +23,8 @@ import com.porch.app.data.AppState
 import com.porch.app.ui.components.MessagePlaces
 import com.porch.app.ui.components.MessagesHere
 import com.porch.app.data.Sending
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.test.captureToImage
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
@@ -56,6 +58,19 @@ class WindowMoveTest {
         for (n in 1..5) { rule.mainClock.advanceTimeBy(32); rule.onRoot().captureRoboImage("build/shots/window-closing-$n.png") }
         rule.mainClock.advanceTimeBy(200)
         assertTrue(shown.isIdle && !shown.currentState)
+    }
+
+    /** Opened from a head: the chat grows out of it, not an empty sheet with the chat fading in on it. */
+    @Test fun theChatGrowsOutOfTheHead() {
+        val grown = androidx.compose.runtime.mutableFloatStateOf(0f)
+        rule.setContent {
+            Box(Modifier.fillMaxSize().background(Color.White)) {
+                FloatingChatFrame(MutableTransitionState(true), {}, 76.dp, { Offset(740f, 500f) }, sheetUp = true, grown = { grown.floatValue }) { Box(Modifier.fillMaxSize().background(Color.Red)) }
+            }
+        }
+        fun red() = rule.onRoot().captureToImage().toPixelMap().let { p -> (0 until p.width step 8).sumOf { x -> (0 until p.height step 8).count { y -> p[x, y].run { red > 0.9f && green < 0.1f } } } }
+        val sizes = listOf(0f, 0.6f, 0.8f, 1f).map { rule.runOnUiThread { grown.floatValue = it }; rule.waitForIdle(); red() }
+        assertTrue("$sizes", sizes[0] == 0 && sizes.zipWithNext().all { (a, b) -> b > a })
     }
 
     @Test fun aMessageShowsOverWhatCoversTheScreen() {
