@@ -172,7 +172,7 @@ go notifications notifications "Porch has a new look"
 go friends friends "Friends"
 go notes apps/notes "Notes"; tap "New note"; look new-note "Title"; sh_ input keyevent 4; sh_ input keyevent 4
 go calendar apps/calendar "Calendar"
-go wallet apps/wallet "Wallet"; tap Cash; look wallet-new "How much is in it now"; tap Save; look wallet-home "Total balance"; tap "Add money in or out"; look wallet-entry "What for"; tap 5; tap 000; tap Food; tap Save; look wallet-spent "Where it went"; tap Cash; look wallet-account "Set balance"; sh_ input keyevent 4
+go wallet apps/wallet "Wallet"; look wallet-new "How much do you have"; typed Cash 900 Start; look wallet-home "Total balance"; tap "Add money in or out"; look wallet-entry "What for"; tap 5; tap 000; tap Food; tap Save; look wallet-spent "Where it went"; tap Cash; look wallet-account "Set balance"; sh_ input keyevent 4
 go games apps/games "Coin match"; tap Ludo; look how-to-play "Find a player"
 go chess game/solo:chess "Your move"; tap "e2, white pawn"; tap e4; look chess-move "e4, white pawn"; tap "Turn sounds off"; look chess-quiet "Turn sounds on"
 # typed <box> <text> <button>: the button moves up with the keyboard, so look again where it is before pressing it

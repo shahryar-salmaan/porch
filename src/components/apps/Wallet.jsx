@@ -8,7 +8,7 @@ import { addMonths, dayLabel, daysInMonth, isoDay, monthName, showDay, weekday }
 import { ACCOUNT_KINDS, CURRENCIES, WALLET_COLORS, accountColor, categoryColor, dayTotals, dueNext, feeEntry, haveAndOwe, usedFirst, withBalance, balance, billAfter, billEntry, calc, categoriesOf, categoryEmoji, debtLeft, entryMatches, money, monthSums, paceOf, parseMoney, round2, shortMoney, spentByMonth, symbol, usuals, withOlderAccounts, withoutDebts } from '../../lib/apps/wallet.js';
 import { startsHere } from '../../lib/apps/start.js';
 import { Icon } from '../Icons.jsx';
-import { AppHead, Chips, Empty, MonthBar, Sheet, Waiting } from './Shared.jsx';
+import { AppHead, Chips, MonthBar, Sheet, Waiting } from './Shared.jsx';
 import { hideAmounts, seen, useHidden } from '../../lib/apps/walletEyes.js';
 import { Amount, BudgetLine, ComingUp, PlanSheet, PlansPage, ReportsPage } from './WalletPlans.jsx';
 
@@ -121,10 +121,7 @@ export default function Wallet() {
         {live.length > 0 && !viewAs && page === 'money' && <button type="button" className="btn primary" onClick={blank}><Icon name="plus" size={18} /> {t('ma_add')}</button>}
       </AppHead>
       {accounts.length === 0 ? (viewAs ? <p className="muted center">{t('ma_theirWalletEmpty')}</p> : (
-        <Empty icon="wallet" tint="#1fa35b" title={t('ma_walletStart')}>
-          {t('ma_walletHelp')}
-          <span className="chip-row">{[['Cash', 'cash'], ['bKash', 'mobile'], ['Nagad', 'mobile'], ['Bank', 'bank'], ['Card', 'card']].map(([n, k]) => <button key={n} type="button" className="chip" onClick={() => setAccount(newAccount(n, k))}><Icon name={KIND_ICON[k]} size={16} /> {n}</button>)}</span>
-        </Empty>
+        <FirstAccounts onOther={() => setAccount(newAccount('', 'card'))} />
       )) : (
         <>
           {!opened && <Chips label={t('ma_wallet')} value={page} onPick={setPage} options={['money', 'plans', 'reports'].map((k) => [k, t(`wp_p_${k}`)])} />}
@@ -200,10 +197,28 @@ export default function Wallet() {
       )}
       {entry && <EntrySheet start={entry} isNew={!ent.rows.some((e) => e.id === entry.id)} accounts={live.length ? live : accounts} byId={byId} cats={cat.rows} entries={ent.rows} onClose={closeEntry} onSaved={paid} />}
       {editPlan && <PlanSheet start={editPlan} isNew={!plan.rows.some((p) => p.id === editPlan.id)} accounts={live} cats={cat.rows} entries={ent.rows} onClose={closePlan} />}
-      {account && <AccountSheet start={account} isNew={!acc.rows.some((a) => a.id === account.id)} entries={ent.rows} onClose={closeAccount} />}
+      {account && <AccountSheet key={account.id} start={account} isNew={!acc.rows.some((a) => a.id === account.id)} entries={ent.rows} onAnother={() => setAccount(newAccount())} onClose={closeAccount} />}
       {setting && <SetBalance a={setting} now={nowIn[setting.id]} onClose={closeSetting} />}
       {cats && <CategoriesSheet cats={cat.rows} onClose={closeCats} />}
     </>
+  );
+}
+
+/** The first time: how much is in each place, all on one screen. Each one filled in becomes an account of its own. */
+function FirstAccounts({ onOther }) {
+  const t = useT();
+  const [amounts, setAmounts] = useState({});
+  const filled = [['Cash', 'cash'], ['bKash', 'mobile'], ['Nagad', 'mobile'], ['Bank', 'bank']].map(([n, k]) => ({ ...newAccount(n, k), text: (amounts[n] || '').trim() }));
+  const used = filled.filter((a) => a.text), ok = used.length > 0 && used.every((a) => parseMoney(a.text) !== null);
+  const done = (e) => { e.preventDefault(); if (ok) used.forEach(({ text, ...a }) => save('wallet_accounts', { ...a, opening: round2(parseMoney(text)) })); };
+  return (
+    <form className="ma-form wallet-first" onSubmit={done}>
+      <h3 className="center">{t('ma_walletStart')}</h3>
+      <p className="muted center">{t('ma_walletHelp')}</p>
+      {filled.map((a) => <label key={a.name}><span className="row"><span style={{ color: accountColor(a) }}><Icon name={KIND_ICON[a.kind]} size={18} /></span> {a.name}</span><input inputMode="decimal" placeholder="৳0" value={amounts[a.name] || ''} onChange={(e) => setAmounts({ ...amounts, [a.name]: typed(e.target.value).slice(0, 12) })} /></label>)}
+      <button className="btn primary wide" disabled={!ok}>{t('ma_startWallet')}</button>
+      <button type="button" className="link" onClick={onOther}>{t('ma_otherPlace')}</button>
+    </form>
   );
 }
 
@@ -349,7 +364,7 @@ function EntrySheet({ start, isNew, accounts, byId, cats, entries, onClose, onSa
   );
 }
 
-function AccountSheet({ start, isNew, entries, onClose }) {
+function AccountSheet({ start, isNew, entries, onAnother, onClose }) {
   const t = useT();
   const [a, setA] = useState(start);
   const owes = isCredit(start, Number(start.opening)); // a credit card: what you owe is written as it is, and kept as a minus
@@ -374,7 +389,9 @@ function AccountSheet({ start, isNew, entries, onClose }) {
     <Sheet title={t(isNew ? 'ma_newAccount' : 'ma_account')} onClose={onClose}>
       <form onSubmit={done} className="ma-form">
         <input maxLength={40} autoFocus={isNew} placeholder={t('ma_accountLike')} aria-label={t('ma_name')} value={a.name} onChange={(e) => set({ name: e.target.value })} />
-        <Chips label={t('ma_account')} value={a.kind} onPick={(kind) => set({ kind })} options={ACCOUNT_KINDS.map((k) => [k, t(`ma_k_${k}`), KIND_ICON[k]])} />
+        <span className="ma-field">{t('ma_whatKind')}</span>
+        <Chips label={t('ma_whatKind')} value={a.kind} onPick={(kind) => set({ kind })} options={ACCOUNT_KINDS.map((k) => [k, t(`ma_k_${k}`), KIND_ICON[k]])} />
+        {!isNew && !viewAs && <div className="wallet-box wallet-hint small"><span>{t('ma_oneAmount')}</span><button type="button" className="link" onClick={onAnother}>{t('ma_addAnother')}</button></div>}
         {a.kind === 'card' && <Chips label={t('ma_k_card')} value={credit} onPick={setCredit} options={[[true, t('ma_credit')], [false, t('ma_debit')]]} />}
         <div className="wallet-colors" role="group" aria-label={t('ma_color')}>{WALLET_COLORS.map((c, i) => <button key={c} type="button" style={{ background: c }} aria-label={`${t('ma_color')} ${i + 1}`} aria-pressed={accountColor(a) === c} onClick={() => set({ color: c })}>{accountColor(a) === c && <Icon name="check" size={20} />}</button>)}</div>
         <div className="ma-two">

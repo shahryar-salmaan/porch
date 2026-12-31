@@ -269,7 +269,7 @@ fun WalletScreen(onBack: () -> Unit) {
                 return@LazyColumn
             }
             if (accounts.isEmpty()) {
-                item { FirstAccount(onPick = { name, kind -> editingAccount = WalletAccount(MiniApps.newId(), me.id, name, kind) }) }
+                item { FirstAccounts({ list -> MiniApps.accounts.putAll(list.map { (n, k, v) -> WalletAccount(MiniApps.newId(), me.id, n, k, opening = v) }) }) { editingAccount = WalletAccount(MiniApps.newId(), me.id, "", "card") } }
                 return@LazyColumn
             }
             if (!searching && opened == null) item(key = "pages") {
@@ -377,7 +377,7 @@ fun WalletScreen(onBack: () -> Unit) {
     editingPlan?.let { p -> PlanSheet(p, live, cats, entries, onDismiss = { editingPlan = null }) }
     setting?.let { a -> SetBalanceDialog(a, now[a.id] ?: 0.0, { setting = null }, MiniApps.accounts::put) }
     if (managing) CategoriesSheet(me.id, cats, onDismiss = { managing = false })
-    editingAccount?.let { a -> AccountSheet(a, entries, onDismiss = { editingAccount = null }) }
+    editingAccount?.let { a -> androidx.compose.runtime.key(a.id) { AccountSheet(a, entries, onAnother = { editingAccount = WalletAccount(MiniApps.newId(), me.id, "", "cash") }, onDismiss = { if (editingAccount?.id == a.id) editingAccount = null }) } }
 }
 
 private fun removeEntry(e: WalletEntry) {
@@ -482,20 +482,23 @@ private fun WhereItWent(byCategory: List<Pair<String, Double>>, cats: List<com.p
     }
 }
 
+/** The first time: how much is in each place, all on one screen. Each one filled in becomes an account of its own. */
 @Composable
-private fun FirstAccount(onPick: (String, String) -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(Space.xl), horizontalAlignment = Alignment.CenterHorizontally) {
-        Icon(PorchIcons.Wallet, null, Modifier.size(72.dp), tint = WalletGreen)
-        Spacer(Modifier.height(Space.md))
-        Text("Know where your money goes", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-        Text("Add the places you keep money, then note what you spend and get. Other people on Porch can't see it, and it works offline.",
-            color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.padding(vertical = Space.sm))
-        Text("Start with:", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = Space.md))
-        Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = Space.sm), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("Cash" to "cash", "bKash" to "mobile", "Nagad" to "mobile", "Bank" to "bank", "Card" to "card").forEach { (n, k) ->
-                FilterChip(false, { onPick(n, k) }, { Text(n) }, leadingIcon = { Icon(kindIcon(k), null, Modifier.size(16.dp)) })
-            }
+private fun FirstAccounts(onStart: (List<Triple<String, String, Double>>) -> Unit, onOther: () -> Unit) {
+    val places = listOf("Cash" to "cash", "bKash" to "mobile", "Nagad" to "mobile", "Bank" to "bank")
+    val amounts = remember { androidx.compose.runtime.mutableStateMapOf<String, String>() }
+    val filled = places.mapNotNull { (n, k) -> amounts[n]?.takeIf { it.isNotBlank() }?.let { Triple(n, k, it.toDoubleOrNull()) } }
+    Column(Modifier.fillMaxWidth().padding(Space.xl), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Space.sm)) {
+        Icon(PorchIcons.Wallet, null, Modifier.size(56.dp), tint = WalletGreen)
+        Text("How much do you have?", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+        Text("Fill in the places you keep money. Each one gets its own amount, and Porch adds them together. Other people on Porch can't see it, and it works offline.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+        places.forEach { (n, k) ->
+            OutlinedTextField(amounts[n].orEmpty(), { v -> amounts[n] = v.filter { it.isDigit() || it == '.' }.take(12) }, Modifier.fillMaxWidth(), singleLine = true, label = { Text(n) },
+                leadingIcon = { Icon(kindIcon(k), null, tint = colorOf(accountColor(WalletAccount("", "", n, k)))) }, prefix = { Text("৳ ") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
         }
+        Button(onClick = { onStart(filled.map { (n, k, v) -> Triple(n, k, v!!) }) }, Modifier.fillMaxWidth(), enabled = filled.isNotEmpty() && filled.all { it.third != null }) { Text("Start") }
+        TextButton(onClick = onOther) { Text("Something else, like a card or dollars") }
     }
 }
 
@@ -606,7 +609,7 @@ internal fun EntrySheet(start: WalletEntry, accounts: List<WalletAccount>, cats:
 }
 
 @Composable
-internal fun AccountSheet(start: WalletAccount, entries: List<WalletEntry>, onDismiss: () -> Unit) {
+internal fun AccountSheet(start: WalletAccount, entries: List<WalletEntry>, onAnother: () -> Unit = {}, onDismiss: () -> Unit) {
     var a by remember { mutableStateOf(start) }
     val owes = start.kind == "card" && (start.creditLimit != null || start.opening < 0)   // a credit card: what you owe is written as it is, and kept as a minus
     var opening by remember { mutableStateOf(if (start.opening == 0.0) "" else money(if (owes) -start.opening else start.opening).replace(",", "")) }
@@ -625,10 +628,15 @@ internal fun AccountSheet(start: WalletAccount, entries: List<WalletEntry>, onDi
         Column(Modifier.padding(horizontal = Space.lg), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
             OutlinedTextField(a.name, { a = a.copy(name = it.take(40)) }, Modifier.fillMaxWidth(), label = { Text("Name") }, singleLine = true,
                 placeholder = { Text("Like Cash, bKash or DBBL") })
+            Text("What kind of account is it?", style = MaterialTheme.typography.labelLarge)
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("cash" to "Cash", "mobile" to "Mobile money", "bank" to "Bank", "card" to "Card", "savings" to "Savings", "other" to "Other").forEach { (k, l) ->
                     FilterChip(a.kind == k, { a = a.copy(kind = k) }, { Text(l) }, leadingIcon = { Icon(kindIcon(k), null, Modifier.size(16.dp)) })
                 }
+            }
+            if (exists && !com.porch.app.data.ViewAs.on) Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(start = 14.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("This account has one amount. Keep money somewhere else too?", Modifier.weight(1f).padding(vertical = 10.dp), style = MaterialTheme.typography.bodySmall)
+                TextButton(onClick = { close(onAnother) }) { Text("Add another") }
             }
             if (a.kind == "card") Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(credit, { credit = true }, { Text("Credit card") }); FilterChip(!credit, { credit = false }, { Text("Debit card") })

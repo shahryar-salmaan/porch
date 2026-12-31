@@ -6,6 +6,7 @@ import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import com.porch.app.data.MiniApps
 import com.porch.app.data.WalletAccount
 import com.porch.app.data.WalletEntry
@@ -78,6 +79,18 @@ class WalletLookTest {
         rule.onNodeWithContentDescription("Hide amounts").performClick(); rule.waitForIdle(); save("wallet-hidden")
         rule.onNodeWithText("You owe ৳••• on cards").assertExists()
         rule.onNodeWithContentDescription("Show amounts").performClick()
+    }
+
+    /** The first time: each place filled in is an account of its own; an old account says how to add another. */
+    @Test fun firstTime() {
+        MiniApps.accounts.showForTests("me", emptyList()); MiniApps.entries.showForTests("me", emptyList())
+        start()
+        rule.onNodeWithText("Cash").performTextInput("500"); rule.onNodeWithText("bKash").performTextInput("1200"); rule.waitForIdle(); save("wallet-first")
+        rule.onNodeWithText("Start").performClick(); rule.waitForIdle()
+        assertEquals(listOf("Cash" to 500.0, "bKash" to 1200.0), MiniApps.accounts.rows.value.map { it.name to it.opening }.sortedBy { it.second })
+        rule.onNodeWithText("bKash").performClick(); rule.waitForIdle(); rule.onNodeWithText("Edit").performClick(); rule.waitForIdle(); save("wallet-another")
+        rule.onNodeWithText("Add another").performClick(); rule.waitForIdle()
+        rule.onNodeWithText("New account").assertExists(); assertEquals(2, MiniApps.accounts.rows.value.size)
     }
 
     @Test fun setBalance() {
