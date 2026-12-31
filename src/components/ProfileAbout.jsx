@@ -6,9 +6,7 @@ import { useT } from '../lib/i18n.jsx';
 import { LivedPlaces, PlaceField } from './PlacePicker.jsx';
 import { ask, showError } from '../lib/feedback.jsx';
 import { GenderSelect } from './ReportProblem.jsx';
-import { PersonalityCard } from './Personality.jsx';
-import { TakeTest, TestCard } from './Tests.jsx';
-import { readResult } from '../lib/personality.js';
+import { TestsRow } from './Tests.jsx';
 import { cleanLink, linkLabels, linkName, SITE_SIGNS } from '../lib/socialLinks.js';
 
 export { cleanLink, linkName };
@@ -33,14 +31,19 @@ const joinAnd = (t, list) => (list.length < 2 ? list.join('') : `${list.slice(0,
 
 // The "About" box on a profile. The database leaves out every item you may not see (084).
 // given: what "View as" got from the database, instead of asking
-// mine: your own profile, where one line offers the tests not taken yet
-export function About({ profileId, given, mine = false, name }) {
+// onLoaded: gets the row too; the tests' results in it are shown as badges, not here
+export function About({ profileId, given, onLoaded }) {
   const { version } = useApp();
   const t = useT();
   const [d, setD] = useState(undefined);
   const [partner, setPartner] = useState(null);
   const [again, setAgain] = useState(0);
-  const changed = () => setAgain((n) => n + 1);
+
+  useEffect(() => {
+    const on = () => setAgain((n) => n + 1);
+    window.addEventListener('porch-about', on);
+    return () => window.removeEventListener('porch-about', on);
+  }, []);
 
   useEffect(() => {
     (async () => {
@@ -49,16 +52,16 @@ export function About({ profileId, given, mine = false, name }) {
       if (error) ({ data } = await supabase.from('profile_details').select('*').eq('profile_id', profileId));
       const row = (Array.isArray(data) ? data[0] : data) || null;
       setD(row);
+      onLoaded?.(row);
       if (row?.partner) {
         const { data: p } = await supabase.from('profiles').select('username, display_name').eq('id', row.partner).maybeSingle();
         setPartner(p || null);
       } else setPartner(null);
     })();
-  }, [profileId, version, given, again]);
+  }, [profileId, version, given, onLoaded, again]);
 
   if (d === undefined) return null;
-  if (!d) return mine ? <section className="card about"><h3>{t('about')}</h3><TakeTest left={['personality', 'brain', 'feelings']} onChanged={changed} /></section> : null;
-  const type = readResult(d.personality);
+  if (!d) return null;
   const rows = [];
   const who = [['female', 'male'].includes(d.gender) && t(`gender_${d.gender}`), d.pronouns].filter(Boolean).join(' · ');
   if (who) rows.push(['person', who]);
@@ -88,14 +91,11 @@ export function About({ profileId, given, mine = false, name }) {
   if (d.website) rows.push(['link', <a className="link" href={d.website} target="_blank" rel="noreferrer noopener nofollow">{shortLink(d.website)}</a>]);
   if (d.places?.length) rows.push(['map', t('placesLived', { list: joinAnd(t, d.places) })]);
   const links = linkLabels(d.links || []);
-  if (rows.length === 0 && !links.length && !d.hobbies?.length && !type && !d.brain && !d.feelings && !mine) return null;
+  if (rows.length === 0 && !links.length && !d.hobbies?.length) return null;
 
   return (
     <section className="card about">
       <h3>{t('about')}</h3>
-      {type && <PersonalityCard type={type} result={d.personality} audience={d.personality_for} mine={mine} name={name} still={given !== undefined} onChanged={changed} />}
-      {['brain', 'feelings'].map((k) => d[k] && <TestCard key={k} test={k} code={d[k]} audience={d[`${k}_for`]} mine={mine} name={name} still={given !== undefined} onChanged={changed} />)}
-      {mine && <TakeTest left={[!type && 'personality', !d.brain && 'brain', !d.feelings && 'feelings'].filter(Boolean)} onChanged={changed} />}
       {rows.map(([icon, text], i) => (
         <p key={i} className="about-row"><Icon name={icon} size={20} className="muted" /><span>{text}</span></p>
       ))}
@@ -215,7 +215,7 @@ export function useAboutForm(profileId, enabled = true) {
     await load();
   }
 
-  return { form, setForm, changed, problem, save, load, partner, request, friends, pick, setPick, profileId };
+  return { form, setForm, changed, problem, save, load, partner, request, friends, pick, setPick, profileId, setExists };
 }
 
 // How much of the profile is filled in, and the next thing worth adding.
@@ -302,7 +302,7 @@ function Chips({ label, values, onChange, max, maxLength = 30, suggestions = [] 
 // The About part of Edit profile (no Save of its own).
 export function AboutFields({ about }) {
   const t = useT();
-  const { form, setForm, partner, request, friends, pick, setPick, profileId, load } = about;
+  const { form, setForm, partner, request, friends, pick, setPick, profileId, load, setExists } = about;
   if (!form) return null;
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
   const withSomeone = form.relationship_status && !SOLO.includes(form.relationship_status);
@@ -417,6 +417,9 @@ export function AboutFields({ about }) {
           <button type="button" className="btn small ghost" onClick={() => setForm({ ...form, links: [...form.links, ''] })}>+ {t('ab_addLink')}</button>
         )}
       </Section>
+
+      {/* saved on their own; that may have made the About row, so Save must know */}
+      <TestsRow onSaved={() => setExists(true)} />
     </div>
   );
 }

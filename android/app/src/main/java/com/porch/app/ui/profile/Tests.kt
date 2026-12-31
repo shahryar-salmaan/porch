@@ -40,6 +40,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.collectAsState
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -82,6 +83,7 @@ import com.porch.app.data.Personality
 import com.porch.app.data.ProfileDetails
 import com.porch.app.data.Repo
 import com.porch.app.data.attempt
+import com.porch.app.ui.components.BadgeArt
 import com.porch.app.ui.components.ConfirmDialog
 import com.porch.app.ui.components.DialogConfirm
 import com.porch.app.ui.components.Emoji
@@ -99,14 +101,13 @@ private val BLUE = Color(0xFF2468C8)
 private val ORANGE = Color(0xFFE2683A)
 private val Feelings.Part.ink get() = Color(android.graphics.Color.parseColor(color))
 
-/** One coloured line in About: a result, or an invitation. */
+/** One coloured line: a result, or a test to take. */
 @Composable
-internal fun TestLine(emoji: String, title: String, text: String, tint: Color, onClick: (() -> Unit)?) {
+internal fun TestLine(picture: @Composable () -> Unit, title: String, text: String, tint: Color, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(vertical = 6.dp).clip(RoundedCornerShape(16.dp)).background(tint.copy(alpha = 0.16f))
-        // nothing can be pressed in "View as"
-        .then(if (onClick == null || com.porch.app.ui.components.LocalAsOthersSee.current) Modifier else Modifier.clickable(onClick = onClick))
+        .clickable(onClick = onClick)
         .padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Emoji(emoji, 34.dp)
+        picture()
         Column(Modifier.weight(1f).padding(horizontal = Space.md)) {
             Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
             Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -115,72 +116,89 @@ internal fun TestLine(emoji: String, title: String, text: String, tint: Color, o
     }
 }
 
-/** Results of the three tests in someone's About. On your own, one more line for those you haven't taken. */
+/** One result, opened from its badge or in Edit profile: all of it, on your own who sees it and how you changed, and the test itself. */
 @Composable
-internal fun TestLines(x: ProfileDetails, name: String, mine: Boolean) {
-    var testing by rememberSaveable(x.profileId) { mutableStateOf<String?>(null) }
-    if (x.personality.isNotEmpty()) PersonalityLine(x, name, mine) { testing = "personality" }
-    if (x.brain.isNotEmpty()) BrainLine(x, name, mine) { testing = "brain" }
-    if (x.feelings.isNotEmpty()) FeelingsLine(x, name, mine) { testing = "feelings" }
-    if (mine) {
-        val left = listOfNotNull("personality".takeIf { x.personality.isEmpty() }, "brain".takeIf { x.brain.isEmpty() }, "feelings".takeIf { x.feelings.isEmpty() })
-        if (left.isNotEmpty()) Invite(left) { testing = it }
-    }
+internal fun TestResultSheet(test: String, x: ProfileDetails, name: String, mine: Boolean, onClose: () -> Unit) {
+    var testing by rememberSaveable { mutableStateOf(false) }
+    if (testing) { OneTest(test, onClose); return }
     val context = LocalContext.current
-    when (testing) {
-        "personality" -> PersonalityTest(Personality.get(context)) { testing = null }
-        "brain" -> BrainTest(Brain.get(context)) { testing = null }
-        "feelings" -> FeelingsTest(Feelings.get(context)) { testing = null }
-    }
-}
-
-@Composable
-private fun Invite(left: List<String>, onTake: (String) -> Unit) {
-    var open by rememberSaveable { mutableStateOf(false) }
-    val face = mapOf("personality" to "🧩", "brain" to "🧠", "feelings" to "💛")
-    val short = mapOf("personality" to "Personality", "brain" to "Brain", "feelings" to "EQ")
-    TestLine(face.getValue(left[0]), "Take a test", left.joinToString { short.getValue(it) }, ORANGE) { open = true }
-    if (open) PorchSheet("Take a test", onDismiss = { open = false }) { close -> Column(Modifier.padding(horizontal = Space.xl)) { TestChoices(left) { t -> close { onTake(t) } } } }
-}
-
-@Composable
-internal fun TestChoices(left: List<String>, onTake: (String) -> Unit) {
-    if ("personality" in left) TestLine("🧩", "Personality test", "32 short sentences, about 4 minutes", ORANGE) { onTake("personality") }
-    if ("brain" in left) TestLine("🧠", "Brain test", "20 puzzles like in an IQ test, about 10 minutes", BLUE) { onTake("brain") }
-    if ("feelings" in left) TestLine("💛", "EQ test", "How you handle feelings: 20 questions, about 4 minutes", Color(0xFFB85900)) { onTake("feelings") }
-}
-
-@Composable
-private fun BrainLine(x: ProfileDetails, name: String, mine: Boolean, onTake: () -> Unit) {
-    val r = Brain.get(LocalContext.current).read(x.brain) ?: return
-    Taken(r.emoji, r.name, "Brain test · ${r.right} of ${r.all}", BLUE, if (mine) "Brain test" else "$name's brain test", mine, "brain", x.brain, x.brainFor, onTake) { BrainPage(r) }
-}
-
-@Composable
-private fun FeelingsLine(x: ProfileDetails, name: String, mine: Boolean, onTake: () -> Unit) {
-    val r = Feelings.get(LocalContext.current).read(x.feelings) ?: return
-    Taken(r.best.emoji, r.best.title, "EQ test · ${r.best.name}", r.best.ink, if (mine) "EQ test" else "$name's EQ test", mine, "feelings", x.feelings, x.feelingsFor, onTake) { FeelingsPage(r) }
-}
-
-@Composable
-private fun Taken(emoji: String, title: String, text: String, tint: Color, sheet: String, mine: Boolean, test: String, code: String, audience: String?, onTake: () -> Unit, page: @Composable () -> Unit) {
-    var open by rememberSaveable { mutableStateOf(false) }
-    TestLine(emoji, title, text, tint) { open = true }
-    if (open) PorchSheet(sheet, onDismiss = { open = false }) { close ->
+    val code = when (test) { "personality" -> x.personality; "brain" -> x.brain; else -> x.feelings }
+    val audience = when (test) { "personality" -> x.personalityFor; "brain" -> x.brainFor; else -> x.feelingsFor }
+    val what = NAMES.getValue(test)
+    PorchSheet(if (mine || name.isBlank()) what else "$name's ${if (test == "feelings") "EQ test" else what.lowercase()}", onDismiss = onClose) { close ->
         Column(Modifier.padding(horizontal = Space.xl), verticalArrangement = Arrangement.spacedBy(Space.md)) {
-            page()
+            val tint = when (test) {
+                "personality" -> Personality.get(context).read(code)?.let { TypePage(it); Color(android.graphics.Color.parseColor(it.type.color)) }
+                "brain" -> Brain.get(context).read(code)?.let { BrainPage(it); BLUE }
+                else -> Feelings.get(context).read(code)?.let { FeelingsPage(it); it.best.ink }
+            }
+            if (mine) OverTime(test, tint ?: BLUE)
             if (mine) MyResult(audience, { who, gone -> Repo.saveTest(test, if (gone) "" else code, who) }) { close {} }
-            DialogConfirm(onClick = { close(onTake) }, modifier = Modifier.fillMaxWidth()) { Text(if (mine) "Take the test again" else "Take the test yourself") }
+            DialogConfirm(onClick = { testing = true }, modifier = Modifier.fillMaxWidth()) { Text(if (mine) "Take the test again" else "Take the test yourself") }
         }
     }
 }
 
 @Composable
-private fun Hero(emoji: String, title: String, ink: Color, under: @Composable () -> Unit) = Column(
+private fun OneTest(test: String?, onClose: () -> Unit) {
+    val context = LocalContext.current
+    when (test) {
+        "personality" -> PersonalityTest(Personality.get(context), onClose)
+        "brain" -> BrainTest(Brain.get(context), onClose)
+        "feelings" -> FeelingsTest(Feelings.get(context), onClose)
+    }
+}
+
+/** The last line under "About you" in Edit profile: the only place the tests are offered (the owner's wish: people take them a few times). */
+@Composable
+internal fun TestsRow(form: AboutForm) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    val version by AppState.version.collectAsState()
+    val first = remember { version }
+    LaunchedEffect(version) { if (version != first) form.load() }   // a result was saved: it also made your About, if there was none
+    val x = form.shown ?: ProfileDetails(form.profileId)
+    val h = rememberTestHistory()
+    val says = listOf("personality" to x.personality, "brain" to x.brain, "feelings" to x.feelings).filter { it.second.isNotEmpty() }.joinToString(" · ") { (t, r) -> h.name(t, r).substringBefore(" · ") }
+    com.porch.app.ui.settings.ItemRow("Tests", says.ifEmpty { "Personality, brain and EQ, for fun" }, PorchIcons.Puzzle, onClick = { open = true }, trailing = {
+        Icon(if (says.isEmpty()) PorchIcons.Plus else PorchIcons.Right, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.outline)
+    })
+    if (open) PorchSheet("Tests", "Just for fun. Each result is a badge on your profile. Your answers stay on this phone.", onDismiss = { open = false }) { Column(Modifier.padding(horizontal = Space.xl)) { TestsBody(x, rememberTestResults().orEmpty()) } }
+}
+
+@Composable
+internal fun TestsBody(x: ProfileDetails, before: List<com.porch.app.data.TestResult>) {
+    var testing by rememberSaveable { mutableStateOf<String?>(null) }
+    var past by rememberSaveable { mutableStateOf<String?>(null) }
+    val left = listOfNotNull("personality".takeIf { x.personality.isEmpty() }, "brain".takeIf { x.brain.isEmpty() }, "feelings".takeIf { x.feelings.isEmpty() })
+    val h = rememberTestHistory()
+    var seeing by rememberSaveable { mutableStateOf<String?>(null) }
+    h.badges(x).forEach { b -> TestLine({ BadgeArt(b.icon, 40.dp) }, b.name, NAMES.getValue(b.key.removePrefix("test_")), MaterialTheme.colorScheme.outline) { seeing = b.key.removePrefix("test_") } }
+    TestChoices(left) { testing = it }
+    // taken off the profile, but not forgotten
+    left.forEach { t ->
+        val last = before.firstOrNull { it.test == t } ?: return@forEach
+        TestLine({ h.badge(t, last.result)?.let { BadgeArt(it.icon, 40.dp) } }, "${NAMES.getValue(t)}: earlier results", "Last on ${testDay(last.takenAt)}, only for you", MaterialTheme.colorScheme.outline) { past = t }
+    }
+    seeing?.let { t -> TestResultSheet(t, x, "", mine = true) { seeing = null } }
+    past?.let { t -> PorchSheet(NAMES.getValue(t), onDismiss = { past = null }) { Column(Modifier.padding(horizontal = Space.xl)) { OverTime(t, BLUE) } } }
+    OneTest(testing) { testing = null }
+}
+
+private val NAMES = mapOf("personality" to "Personality test", "brain" to "Brain test", "feelings" to "EQ test")
+
+@Composable
+internal fun TestChoices(left: List<String>, onTake: (String) -> Unit) {
+    if ("personality" in left) TestLine({ Emoji("🧩", 34.dp) }, "Personality test", "32 short sentences, about 4 minutes", ORANGE) { onTake("personality") }
+    if ("brain" in left) TestLine({ Emoji("🧠", 34.dp) }, "Brain test", "20 puzzles like in an IQ test, about 10 minutes", BLUE) { onTake("brain") }
+    if ("feelings" in left) TestLine({ Emoji("💛", 34.dp) }, "EQ test", "How you handle feelings: 20 questions, about 4 minutes", Color(0xFFB85900)) { onTake("feelings") }
+}
+
+@Composable
+private fun Hero(badge: String, title: String, ink: Color, under: @Composable () -> Unit) = Column(
     Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(ink.copy(alpha = 0.18f)).padding(vertical = 24.dp, horizontal = 16.dp),
     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp),
 ) {
-    Emoji(emoji, 76.dp)
+    BadgeArt(badge, 104.dp)
     Text(title, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
     under()
 }
@@ -198,7 +216,7 @@ private fun PartBar(name: String, says: String, share: Float, ink: Color) = Colu
 
 @Composable
 internal fun BrainPage(r: Brain.Result) = Column(verticalArrangement = Arrangement.spacedBy(Space.md)) {
-    Hero(r.emoji, r.name, BLUE) {
+    Hero("test_brain_${r.from}", r.name, BLUE) {
         Text("${r.right} of ${r.all} puzzles", Modifier.background(BLUE, CircleShape).padding(horizontal = 12.dp, vertical = 4.dp), color = Color.White, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge)
     }
     r.parts.forEach { PartBar(it.name, "${it.right}/${it.all}", it.right / it.all.toFloat(), BLUE) }
@@ -207,7 +225,7 @@ internal fun BrainPage(r: Brain.Result) = Column(verticalArrangement = Arrangeme
 
 @Composable
 internal fun FeelingsPage(r: Feelings.Result) = Column(verticalArrangement = Arrangement.spacedBy(Space.md)) {
-    Hero(r.best.emoji, r.best.title, r.best.ink) { Text(r.best.line, style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center) }
+    Hero("test_feelings_${r.best.key}", r.best.title, r.best.ink) { Text(r.best.line, style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center) }
     Text(r.best.about, style = MaterialTheme.typography.bodyLarge)
     r.percents.forEach { (n, p) -> PartBar(n, "$p%", p / 100f, r.best.ink) }
     Text("A small tip", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
@@ -278,7 +296,7 @@ private fun TestEnd(test: String, code: String, onClose: () -> Unit, page: @Comp
             DialogConfirm(enabled = !busy, modifier = Modifier.fillMaxWidth(), onClick = {
                 busy = true
                 scope.launch {
-                    attempt { Repo.saveTest(test, code, who) }.onSuccess { AppState.bump(); AppState.toast("Your result is saved"); onClose() }.onFailure { AppState.toast(Errors.message(it)) }
+                    attempt { Repo.saveTest(test, code, who, new = true) }.onSuccess { AppState.bump(); AppState.toast("Your result is saved"); onClose() }.onFailure { AppState.toast(Errors.message(it)) }
                     busy = false
                 }
             }) { Text(if (who == "only_me") "Keep it for myself" else "Show it on my profile") }

@@ -446,13 +446,16 @@ class ChatHeadService : Service() {
                     if (openId == null) heads.values.forEach { it.moving?.cancel() }
                     downX = e.rawX; downY = e.rawY; moved = false
                     if (openId == null) { startX = stackX; startY = stackY } else { startX = params.x; startY = params.y }
-                    frame.animate().scaleX(0.92f).scaleY(0.92f).setDuration(80).start()
+                    // ready before the finger lifts: from here the heads can follow it, or fly up with the chat
+                    if (openId == null) { startDrag(order.asReversed().toList()); drag?.pressed = true }
+                    (drag?.pieces?.firstOrNull { it.id == chatId }?.view ?: frame).animate().scaleX(0.92f).scaleY(0.92f).setDuration(80).start()
                 }
                 MotionEvent.ACTION_MOVE -> {
                     val dx = e.rawX - downX; val dy = e.rawY - downY
                     if (!moved && hypot(dx, dy) > slop) {
                         moved = true; removePreview()
-                        startDrag(if (openId == null) order.asReversed().take(3) else listOf(chatId))
+                        if (drag == null) startDrag(if (openId == null) order.asReversed().take(3) else listOf(chatId))
+                        drag?.run { pressed = false; showBin() }
                         buzz(frame, android.view.HapticFeedbackConstants.VIRTUAL_KEY)
                     }
                     if (moved) {
@@ -486,6 +489,7 @@ class ChatHeadService : Service() {
                             chatId == openId -> minimize?.invoke()
                             else -> openChat(chatId)
                         }
+                        drag?.pressed == true && openId == null -> finishDrag()   // the system took the touch away
                     }
                 }
             }
@@ -771,7 +775,9 @@ class ChatHeadService : Service() {
      * unseen, and take the heads' place again once they have settled.
      */
     private inner class Drag(private val ids: List<String>) : android.view.Choreographer.FrameCallback {
-        inner class Piece(val view: FrameLayout, val badge: TextView, var x: Float, var y: Float) {
+        inner class Piece(val id: String, val view: FrameLayout, val badge: TextView, var x: Float, var y: Float) {
+            /** 0 for a head hidden behind the others. */
+            val seen = view.alpha
             fun put(toX: Float, toY: Float) { x = toX; y = toY; view.translationX = toX; view.translationY = toY }
         }
         val layer = FrameLayout(this@ChatHeadService)
@@ -781,13 +787,21 @@ class ChatHeadService : Service() {
             val image = picture().apply { setImageDrawable(h.image.drawable?.let { it.constantState?.newDrawable(resources) ?: it }) }
             val badge = badge().apply { text = h.badge.text; visibility = h.badge.visibility
                 (layoutParams as FrameLayout.LayoutParams).gravity = (h.badge.layoutParams as FrameLayout.LayoutParams).gravity }
-            Piece(holder(image, badge).apply { scaleX = h.view.scaleX; scaleY = h.view.scaleY }, badge, 0f, 0f).apply { put(h.params.x.toFloat(), h.params.y.toFloat()) }
+            Piece(id, holder(image, badge).apply { scaleX = h.view.scaleX; scaleY = h.view.scaleY; alpha = if (ids.indexOf(id) > 2) 0f else 1f }, badge, 0f, 0f).apply { put(h.params.x.toFloat(), h.params.y.toFloat()) }
         }
         var settling: android.animation.ValueAnimator? = null
         private var x = pieces.firstOrNull()?.x ?: 0f
         private var y = pieces.firstOrNull()?.y ?: 0f
         private var frames = 0
         private var over = false
+
+        /** Only touched, not dragged: a tap makes the heads fly up on this layer, see [riseOn]. */
+        var pressed = false
+        /** Where they are flying to. */
+        var goal: List<Any?>? = null
+        /** Done once the real heads can't be seen any more, so nobody sees them jump. */
+        private var unseen: (() -> Unit)? = null
+        fun whenUnseen(then: () -> Unit) { if (frames >= 4) then() else unseen = then }
 
         // The bin (the owner's wish, like deleting a screenshot): it rises from the bottom over a dark shade, leans a
         // little towards the heads, and when they come close its lid opens, it turns red and holds them just above it.
@@ -800,13 +814,14 @@ class ChatHeadService : Service() {
             background = GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP, intArrayOf(Color.argb(210, 0, 0, 0), Color.argb(90, 0, 0, 0), Color.TRANSPARENT)); alpha = 0f
         }
         private val bin = BinCircle(this@ChatHeadService).apply { alpha = 0f; contentDescription = "Drop here to close" }
-        private var wanted = true      // the bin is up, or going away
+        private var wanted = false     // the bin is up, or going away
         private var risen = 0f
         private var pull = 0f          // 0 at the finger, 1 over the bin
         private val room = dp(68)      // a head with its room around it
         private fun binX() = bin.left + bin.width / 2f
         private fun binY() = bin.top + bin.height / 2f
 
+        fun showBin() { wanted = true }
         fun hideBin() { wanted = false; held = false }
 
         /** The heads drop into the bin, its lid shuts ([landed]), the bin fades, then [done]. */
@@ -827,7 +842,7 @@ class ChatHeadService : Service() {
                     p.put(fromX + (binX() + bin.translationX - room / 2f - fromX) * f, fromY + (binY() + bin.translationY - room / 2f - fromY) * f)
                     val size = sizes[i] * (1 - 0.85f * f)
                     p.view.scaleX = size; p.view.scaleY = size
-                    p.view.alpha = 1 - part(f, 0.7f, 1f)
+                    p.view.alpha = p.seen * (1 - part(f, 0.7f, 1f))
                 }
                 if (!shut && t >= 215f) { shut = true; landed() }
                 val lid = part(t, 215f, 300f)
@@ -890,6 +905,7 @@ class ChatHeadService : Service() {
             if (over) return
             // the real heads go once the layer has surely been drawn
             if (++frames == 3) ids.forEach { id -> heads[id]?.let { it.image.alpha = 0f; it.badge.alpha = 0f } }
+            if (frames == 4) unseen?.let { unseen = null; it() }
             if (!leaving) moveBin()
             if (settling == null && (held || pull > 0f)) place()
             // the heads behind trail after the front one instead of moving as one block
@@ -1000,12 +1016,11 @@ class ChatHeadService : Service() {
             if (chatId != LIST) Notifier.clearChat(this, chatId)
             return
         }
+        // The heads set off with the tap, before Android is busy bringing the window up.
+        lineUpFor(chatId)
         val i = Intent(Intent.ACTION_VIEW, Notifier.deepLink("c/$chatId"), this, com.porch.app.FloatingChatActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        if (runCatching { startActivity(i) }.isFailure) return
-        // The heads set off with the tap, not once Android has brought the window up: waiting for
-        // the window made them arrive after the chat, one behind the other.
-        lineUpFor(chatId)
+        if (runCatching { startActivity(i) }.isFailure) { goHome.run(); return }
         // Android wouldn't open the window after all: the heads go back.
         main.removeCallbacks(neverOpened)
         main.postDelayed(neverOpened, 5000)
@@ -1130,17 +1145,18 @@ class ChatHeadService : Service() {
         if (openId == null) return@Runnable
         openId?.let { bringToFront(it) }
         openId = null
+        if (drag?.pressed == true) dropDrag()
         layoutStack()
     }
 
     // A row along the top, right to left, newest on the right; the open chat's head is raised a little.
     private fun lineUp() {
+        drag?.let { if (it.pressed) { riseOn(it); return } }
         dropDrag()
-        val w = resources.displayMetrics.widthPixels
-        val top = statusBarHeight() + dp(6)
+        val top = rowTop()
         order.reversed().forEachIndexed { i, id ->
             val h = heads[id] ?: return@forEachIndexed
-            moveTo(h, w - dp(72) - i * dp(64), top)
+            moveTo(h, rowX(i), top)
             val scale = if (h.chatId == openId) 1f else 0.86f
             h.view.animate().scaleX(scale).scaleY(scale).alpha(1f).setDuration(160).start()
             // each head shows its own unread count here
@@ -1148,6 +1164,56 @@ class ChatHeadService : Service() {
                 h.badge.text = if (h.count > 9) "9+" else "${h.count}"; h.badge.visibility = View.VISIBLE
             } else h.badge.visibility = View.GONE
         }
+    }
+
+    private fun rowX(i: Int) = resources.displayMetrics.widthPixels - dp(72) - i * dp(64)
+    private fun rowTop() = statusBarHeight() + dp(6)
+
+    /**
+     * The heads fly up to the row on the clear layer, as they do while dragged. (Before, their own windows were moved:
+     * while Android brings the chat's window up it keeps such moves waiting, so the chat was open for a fifth of a
+     * second with the heads still lying on it, and then they jumped.) The real ones go to the row unseen and
+     * take over a little after, when Android has surely put them there.
+     */
+    private fun riseOn(d: Drag) {
+        val row = order.reversed()
+        val goal = row + openId
+        if (d.goal == goal) return   // on their way already: the tap and the window both ask
+        d.goal = goal
+        d.settling?.run { removeAllListeners(); cancel() }
+        val top = rowTop()
+        d.whenUnseen {
+            if (drag === d) row.forEachIndexed { i, id -> heads[id]?.let { h ->
+                h.moving?.cancel(); h.params.x = rowX(i); h.params.y = top
+                runCatching { wm.updateViewLayout(h.view, h.params) }
+            } }
+        }
+        class Way(val p: Drag.Piece, val toX: Float, val size: Float) { val x = p.x; val y = p.y; val from = p.view.scaleX; val alpha = p.view.alpha }
+        val ways = d.pieces.mapNotNull { p ->
+            val i = row.indexOf(p.id); val h = heads[p.id]
+            if (i < 0 || h == null) { p.view.alpha = 0f; return@mapNotNull null }
+            p.view.animate().cancel()
+            val open = p.id == openId
+            p.badge.text = if (h.count > 9) "9+" else "${h.count}"
+            p.badge.visibility = if (h.count > 0 && !open) View.VISIBLE else View.GONE
+            Way(p, rowX(i).toFloat(), if (open) 1f else 0.86f)
+        }
+        val anim = android.animation.ValueAnimator.ofFloat(0f, 1f).setDuration(HEADS_MS)
+        d.settling = anim
+        anim.interpolator = Spring
+        anim.addUpdateListener {
+            val f = it.animatedValue as Float
+            ways.forEach { w ->
+                w.p.put(w.x + (w.toX - w.x) * f, w.y + (top - w.y) * f)
+                val size = w.from + (w.size - w.from) * f
+                w.p.view.scaleX = size; w.p.view.scaleY = size
+                w.p.view.alpha = w.alpha + (1f - w.alpha) * f.coerceAtMost(1f)
+            }
+        }
+        anim.addListener(object : android.animation.AnimatorListenerAdapter() {
+            override fun onAnimationEnd(a: android.animation.Animator) { main.postDelayed({ if (drag === d && d.goal == goal) finishDrag() }, 350) }
+        })
+        anim.start()
     }
 
     private fun moveTo(h: Head, x: Int, y: Int) {

@@ -35,6 +35,12 @@ import kotlinx.serialization.json.Json
     val keepTabs: Boolean = true,
     /** Links in Porch open here instead of in the phone's own browser. */
     val porchLinks: Boolean = false,
+    /** The tools that stand behind the three dots, by name. */
+    val menu: List<String> = Tool.USUAL,
+    val translateTo: String = "bn",
+    /** What the person hid on a site. */
+    val hidden: Map<String, List<String>> = emptyMap(),
+    val saved: List<SavedPage> = emptyList(),
 )
 
 /** A few useful places so the first page isn't empty; anyone can take them away. */
@@ -49,12 +55,29 @@ internal val START_MARKS = listOf(
  */
 internal class BrowserStore private constructor(private val file: AtomicFile) {
     var kept by mutableStateOf(BrowserKept()); private set
+    val icons = SiteIcons(File(file.baseFile.parentFile, file.baseFile.nameWithoutExtension + ".icons"), scope)
+    private val pages = File(file.baseFile.parentFile, file.baseFile.nameWithoutExtension + ".pages")
+    fun pageFile(id: String) = File(pages, id.filter { it.isLetterOrDigit() || it == '-' } + ".mht")
+    fun forgetPage(p: SavedPage) { change { k -> k.copy(saved = k.saved.filter { it.id != p.id }) }; scope.launch { pageFile(p.id).delete() } }
+    /** Keeps the page as it stands, to read without internet. */
+    fun savePage(web: android.webkit.WebView, url: String, title: String, done: (Boolean) -> Unit) {
+        val id = java.util.UUID.randomUUID().toString()
+        val to = pageFile(id)
+        pages.mkdirs()
+        web.saveWebArchive(to.path, false) { made ->
+            val size = if (made == null || closed) 0 else to.length()
+            if (size > 0) change { k -> k.copy(saved = listOf(SavedPage(id, url, title, System.currentTimeMillis(), size)) + k.saved) } else to.delete()
+            done(size > 0)
+        }
+    }
     @Volatile var closed = false; private set
     private var saving: Job? = null
     private val writing = Mutex()
 
     fun change(now: Boolean = false, how: (BrowserKept) -> BrowserKept) {
+        val before = kept.visits.size
         kept = how(kept)
+        if (kept.visits.size < before) icons.only((kept.marks.map { it.url } + kept.visits.map { it.url } + kept.tabs.map { it.url }).map { siteOf(it, true) }.toSet())
         saving?.cancel()
         saving = scope.launch { if (!now) delay(600); write() }
     }
@@ -65,7 +88,7 @@ internal class BrowserStore private constructor(private val file: AtomicFile) {
         val out = runCatching { file.startWrite() }.getOrNull() ?: return@withLock
         runCatching { out.write(text) }.onSuccess { file.finishWrite(out) }.onFailure { file.failWrite(out) }
     }
-    private fun close() { closed = true; saving?.cancel(); scope.launch { writing.withLock { file.delete() } } }
+    private fun close() { closed = true; saving?.cancel(); icons.clear(); scope.launch { pages.deleteRecursively() }; scope.launch { writing.withLock { file.delete() } } }
 
     companion object {
         private val json = Json { ignoreUnknownKeys = true; coerceInputValues = true }
@@ -79,7 +102,7 @@ internal class BrowserStore private constructor(private val file: AtomicFile) {
 
         /** Signing out: what these profiles kept goes. */
         fun clear(c: Context, profiles: List<String>) = synchronized(open) {
-            profiles.forEach { p -> open.remove(p)?.close() ?: scope.launch { place(c, p).delete() } }
+            profiles.forEach { p -> open.remove(p)?.close() ?: scope.launch { place(c, p).run { File(baseFile.parentFile, baseFile.nameWithoutExtension + ".icons").deleteRecursively(); File(baseFile.parentFile, baseFile.nameWithoutExtension + ".pages").deleteRecursively(); delete() } } }
         }
     }
 }

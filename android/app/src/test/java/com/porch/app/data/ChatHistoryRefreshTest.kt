@@ -1,5 +1,6 @@
 package com.porch.app.data
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -53,5 +54,15 @@ class ChatHistoryRefreshTest {
         // yours, still being sent, stays
         assertTrue(joinNews(m(listOf(-5)) + evening, m(401..500), NEWS_MOST, 80).first().id == -5L)
         assertFalse(leavesHole(emptyList(), NEWS_MOST, 80))
+    }
+
+    /** A "seen" from the other side made the unseen chat write its old copy over what a push had just brought (31 Dec 2026). */
+    @Test fun `an unseen chat never writes over newer messages`() {
+        fun m(vararg ids: Long) = ids.map { Message(id = it, chatId = "c", createdAt = "2026-12-31T10:00:00Z") }
+        fun ids(l: List<Message>) = l.map { it.id }
+        assertEquals(listOf(1L, 2L, 3L, 4L), ids(keepNewer(m(1, 2, 3), m(2, 3, 4))))
+        assertEquals("nothing newer: what the chat has, also when it dropped one", listOf(1L, 3L), ids(keepNewer(m(1, 3), m(1, 2, 3))))
+        assertEquals("no hidden hole", listOf(90L, 91L), ids(keepNewer(m(1, 2, 3), m(90, 91))))
+        assertEquals(listOf(5L), ids(keepNewer(emptyList(), m(5)))); assertEquals(listOf(5L), ids(keepNewer(m(5), emptyList())))
     }
 }

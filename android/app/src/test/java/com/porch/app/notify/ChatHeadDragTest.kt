@@ -87,6 +87,58 @@ class ChatHeadDragTest {
         assertTrue(windows().none { it in heads } && layer() == null)
     }
 
+    /** Tapped: the heads set off at once on the layer, however long Android takes to move their own windows (31 Dec 2026). */
+    @Test fun `a tap makes the heads fly up at once`() {
+        org.robolectric.shadows.ShadowChoreographer.setPaused(true)
+        org.robolectric.shadows.ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
+        Fake.signIn()
+        ShadowSettings.setCanDrawOverlays(true)
+        val service = Robolectric.buildService(ChatHeadService::class.java).create()
+        listOf("a", "b", "c", "d").forEach { service.get().onStartCommand(Intent(context, ChatHeadService::class.java).putExtra("chat_id", it).putExtra("title", "Test $it")
+            .putExtra("profile_id", com.porch.app.data.AppState.me!!.id), 0, 1) }
+        pass(600)
+        val windows = { (Shadow.extract<ShadowWindowManagerImpl>(service.get().getSystemService(WindowManager::class.java)).views).toList() }
+        val heads = windows().filter { it is ViewGroup && at(it).width == WindowManager.LayoutParams.WRAP_CONTENT && it.contentDescription != null }
+        assertEquals(5, heads.size)
+        val front = heads.last()
+        fun layer() = windows().firstOrNull { at(it).width == WindowManager.LayoutParams.MATCH_PARENT } as ViewGroup?
+        val down = SystemClock.uptimeMillis()
+        fun touch(what: Int) = MotionEvent.obtain(down, SystemClock.uptimeMillis(), what, 1000f, 600f, 0).let { front.dispatchTouchEvent(it); it.recycle() }
+        val fromX = at(front).x; val fromY = at(front).y
+
+        // touched and taken away by the system: all as before
+        touch(MotionEvent.ACTION_DOWN); pass(60); touch(MotionEvent.ACTION_CANCEL); pass(300)
+        assertNull(layer()); assertEquals(fromX to fromY, at(front).x to at(front).y); assertEquals(1f, (front as ViewGroup).getChildAt(0).alpha, 0f)
+
+        touch(MotionEvent.ACTION_DOWN); pass(48)
+        val l = layer()!!
+        assertEquals("no bin for a tap", 0f, l.getChildAt(1).alpha, 0f)
+        touch(MotionEvent.ACTION_UP); pass(64)
+        val drawn = (2 until l.childCount).map { l.getChildAt(it) }   // back to front
+        assertEquals(5, drawn.size)
+        assertTrue("on its way up: ${drawn.last().translationY} of $fromY", drawn.last().translationY < fromY * 0.8f)
+        assertEquals("the real one can't be seen meanwhile", 0f, front.getChildAt(0).alpha, 0f)
+        // the chat's window came up and asks for the same row: they fly on, not from the start again
+        val before = drawn.last().translationY
+        service.get().chatShown("d"); pass(16)
+        assertTrue(drawn.last().translationY <= before)
+        pass(250)
+        val row = drawn.map { it.translationX }
+        assertTrue("one beside the other: $row", row.zipWithNext().all { (a, b) -> b - a > 150 }); assertTrue(drawn.all { it.alpha == 1f })
+        pass(500)
+        assertNull("the real ones took over", layer())
+        heads.forEachIndexed { i, h -> assertEquals(row[i], at(h).x.toFloat(), 1f); assertEquals(1f, (h as ViewGroup).getChildAt(0).alpha, 0f) }
+
+        // closed, tapped again and closed at once: they go home, nothing is left behind
+        // (the next chat with something new may stand in front then)
+        fun home() { assertTrue(heads.all { at(it).x == fromX && at(it).y in fromY..fromY + 42 }); assertEquals(fromY, heads.minOf { at(it).y }) }
+        service.get().chatClosed(now = true); pass(500)
+        home()
+        touch(MotionEvent.ACTION_DOWN); pass(48); touch(MotionEvent.ACTION_UP); pass(80); service.get().chatClosed(now = true); pass(700)
+        assertNull(layer()); home(); assertEquals(1f, front.getChildAt(0).alpha, 0f)
+        service.destroy(); pass(100)
+    }
+
     /** Dropped in the bin: it takes hold, lets go again further off, and what was dropped is gone afterwards. */
     @Test fun `the bin takes hold of the heads and closes them`() {
         assertTrue(overTheBin(80f, false)); assertTrue(!overTheBin(100f, false)); assertTrue(overTheBin(100f, true)); assertTrue(!overTheBin(130f, true))

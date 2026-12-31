@@ -153,6 +153,8 @@ internal fun ProfileHeader(
     corner: (@Composable () -> Unit)? = null,
     /** "View as": your own profile, without what only you see. */
     preview: Boolean = false,
+    /** "View as": the About that person would see. */
+    about: com.porch.app.data.ProfileDetails? = null,
 ) {
     // Friends / Followers / Following sheet, opened on a tab; null = closed.
     var lists by remember(p.id) { mutableStateOf<PeopleTab?>(null) }
@@ -234,7 +236,7 @@ internal fun ProfileHeader(
                         modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { lists = PeopleTab.Friends }.padding(vertical = 4.dp, horizontal = 2.dp))
                 }
             }
-            ProfileBadges(p.id, p.displayName, preview)
+            ProfileBadges(p.id, p.displayName, preview, if (preview) about else if (canSee) abouts["${AppState.me?.id}/${p.id}"] else null)
             p.createdAt?.let { dateText(it).ifBlank { it.take(10) } }?.takeIf { it.isNotBlank() }?.let {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = Space.md)) {
                     Icon(PorchIcons.Calendar, null, Modifier.size(15.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)

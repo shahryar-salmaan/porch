@@ -180,6 +180,24 @@ internal fun suggestions(typed: String, marks: List<Mark>, visits: List<Visit>, 
     return (marks.filter { fits(it.url, it.title) } + visits.asSequence().filter { fits(it.url, it.title) }.map { Mark(it.url, it.title) }).distinctBy { it.url.trimEnd('/') }.take(most)
 }
 
+/** The words somebody searched for, when this is the page of a search. */
+internal fun searchWords(url: String): String? {
+    val site = siteOf(url, true)
+    val key = when {
+        site == "google.com" || site.startsWith("google.") -> if (url.substringAfter("//").substringAfter('/').startsWith("search")) "q" else return null
+        site == "duckduckgo.com" || site == "bing.com" -> "q"
+        site == "startpage.com" -> "query"
+        else -> return null
+    }
+    val part = url.substringBefore('#').substringAfter('?', "").split('&').firstOrNull { it.startsWith("$key=") } ?: return null
+    return runCatching { URLDecoder.decode(part.substringAfter('='), "UTF-8") }.getOrNull()?.trim()?.takeIf { it.isNotEmpty() }
+}
+
+/** Something from before, offered in the empty address bar: words that were searched ([url] is null), or a page. */
+internal data class Past(val words: String, val url: String? = null)
+internal fun lately(visits: List<Visit>, most: Int = 8): List<Past> =
+    visits.asSequence().map { v -> searchWords(v.url)?.let { Past(it) } ?: Past(v.title.ifBlank { siteOf(v.url, true) }, v.url) }.distinctBy { it.words.lowercase() }.take(most).toList()
+
 /** The sites opened most lately and most often, for the start page. */
 internal fun oftenOpened(visits: List<Visit>, marks: List<Mark>, now: Long, most: Int = 4): List<Mark> =
     visits.filter { now - it.at < 30L * 86_400_000 }.groupBy { siteOf(it.url, true) }.filter { (site, v) -> site.isNotEmpty() && v.size >= 3 && marks.none { siteOf(it.url, true) == site } }
@@ -191,4 +209,13 @@ internal fun oftenOpened(visits: List<Visit>, marks: List<Mark>, now: Long, most
     @Serializable data class Part(val kind: String = "p", val text: String = "")
     val minutes get() = (parts.sumOf { p -> p.text.split(' ').size } / 200).coerceAtLeast(1)
     val worthIt get() = parts.sumOf { it.text.length } >= 400
+}
+
+internal enum class BackStep { PageBefore, OpenerTab, Start, Leave }
+/** Where Back goes: the page before, the tab this one came from, the start page, and only from there out of the Browser. A link opened from a post or chat goes back to it. */
+internal fun backStep(pageBefore: Boolean, opener: Boolean, empty: Boolean, fromPorch: Boolean): BackStep = when {
+    pageBefore -> BackStep.PageBefore
+    opener -> BackStep.OpenerTab
+    empty || fromPorch -> BackStep.Leave
+    else -> BackStep.Start
 }

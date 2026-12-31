@@ -5,7 +5,7 @@ insert into auth.users (email, raw_user_meta_data) values
 select id as a from auth.users where email = 'pe_a@test' \gset
 select id as b from auth.users where email = 'pe_b@test' \gset
 select id as pa from public.profiles where username = 'pea' \gset
-select test.ok(not has_function_privilege('anon', 'public.save_personality(text,text)', 'execute'), 'not without an account');
+select test.ok(not has_function_privilege('anon', 'public.save_personality(text,text,boolean)', 'execute'), 'not without an account');
 set role authenticated;
 select set_config('request.jwt.claim.sub', :'a', false);
 select public.save_personality('INFP-62-75-81-56', 'friends');

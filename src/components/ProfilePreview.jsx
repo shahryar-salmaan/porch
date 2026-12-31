@@ -7,6 +7,7 @@ import { fetchBadges, friendlyError } from '../lib/util.js';
 import { useLook } from '../lib/looks.js';
 import { Avatar, BadgeList, FeedPresenceContext, NameBadges, PersonName, StatusLine, avatarColor, CoverPhoto } from './Bits.jsx';
 import { About } from './ProfileAbout.jsx';
+import { testBadges } from '../lib/tests.js';
 import HighlightsRow from './Highlights.jsx';
 import PostCard from './PostCard.jsx';
 import { PostsOrReposts } from './Feed.jsx';
@@ -113,7 +114,7 @@ export default function ProfilePreview({ profile, counts, onClose }) {
                     <span className="sep"> · </span><strong>{t.num(counts.following)}</strong> {t('followingWord')}
                     {!profile.is_page && <><span className="sep"> · </span><strong>{t('list_friends')}</strong></>}
                   </p>
-                  <BadgeList badges={badges[profile.id] || []} />
+                  <BadgeList badges={badges[profile.id] || []} tests={testBadges(open ? info.about : null)} />
                   <p className="small muted joined-line"><Icon name="clock" size={15} /> {t('joined', { date: t.date(profile.created_at) })}</p>
                   <div className="row wrap profile-actions">
                     <span className={`btn ${as === 'public' ? 'primary' : ''}`}>{t(as === 'public' ? 'follow' : 'followingBtn')}</span>

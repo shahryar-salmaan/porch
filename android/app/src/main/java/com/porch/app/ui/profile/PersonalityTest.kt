@@ -80,22 +80,6 @@ import kotlinx.coroutines.launch
 
 private val Personality.Type.ink get() = Color(android.graphics.Color.parseColor(color))
 
-/** Your personality in About: tap it to read what the type is like. */
-@Composable
-internal fun PersonalityLine(x: ProfileDetails, name: String, mine: Boolean, onTake: () -> Unit) {
-    val all = Personality.get(LocalContext.current)
-    val result = remember(x.personality) { all.read(x.personality) } ?: return
-    var open by rememberSaveable(x.profileId) { mutableStateOf(false) }
-    TestLine(result.type.emoji, result.type.name, "${result.letters} · ${result.type.line}", result.type.ink) { open = true }
-    if (open) PorchSheet(if (mine) "Your personality" else if (name.isBlank()) "Personality" else "$name's personality", onDismiss = { open = false }) { close ->
-        Column(Modifier.padding(horizontal = Space.xl), verticalArrangement = Arrangement.spacedBy(Space.md)) {
-            TypePage(result)
-            if (mine) MyResult(x.personalityFor, { who, gone -> Repo.savePersonality(if (gone) "" else x.personality, who) }) { close {} }
-            DialogConfirm(onClick = { close(onTake) }, modifier = Modifier.fillMaxWidth()) { Text(if (mine) "Take the test again" else "Take the test yourself") }
-        }
-    }
-}
-
 /** On your own result: who sees it, and taking it away. */
 @Composable
 internal fun MyResult(audience: String?, save: suspend (String, Boolean) -> Unit, onGone: () -> Unit) {
@@ -108,7 +92,7 @@ internal fun MyResult(audience: String?, save: suspend (String, Boolean) -> Unit
         scope.launch { attempt { save(to, false) }.onSuccess { AppState.bump() }.onFailure { who = before; AppState.toast(Errors.message(it)) } }
     }
     TextButton(onClick = { sure = true }, modifier = Modifier.fillMaxWidth()) { Text("Remove from my profile", color = MaterialTheme.colorScheme.error) }
-    if (sure) ConfirmDialog("Remove your result?", "You can take the test again any time.", "Remove", onConfirm = {
+    if (sure) ConfirmDialog("Take it off your profile?", "Your older results stay in Edit profile, where only you see them.", "Remove", onConfirm = {
         sure = false
         scope.launch { attempt { save(who, true) }.onSuccess { onGone(); AppState.bump(); AppState.toast("Removed") }.onFailure { AppState.toast(Errors.message(it)) } }
     }, onDismiss = { sure = false })
@@ -138,7 +122,7 @@ internal fun TypePage(r: Personality.Result) {
     Column(verticalArrangement = Arrangement.spacedBy(Space.md)) {
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(ink.copy(alpha = 0.18f)).padding(vertical = 24.dp, horizontal = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Emoji(r.type.emoji, 76.dp)
+            com.porch.app.ui.components.BadgeArt("test_${r.letters.lowercase()}", 104.dp)
             Text(r.type.name, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
             Text(r.letters, Modifier.background(ink, CircleShape).padding(horizontal = 12.dp, vertical = 4.dp), color = Color.White, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp, style = MaterialTheme.typography.labelLarge)
             Text(r.type.line, style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
@@ -197,7 +181,7 @@ internal fun PersonalityTest(all: Personality, onClose: () -> Unit) {
             onSave = { result ->
                 busy = true
                 scope.launch {
-                    attempt { Repo.savePersonality(result, who) }.onSuccess { AppState.bump(); AppState.toast("Your result is saved"); onClose() }
+                    attempt { Repo.savePersonality(result, who, new = true) }.onSuccess { AppState.bump(); AppState.toast("Your result is saved"); onClose() }
                         .onFailure { AppState.toast(Errors.message(it)) }
                     busy = false
                 }

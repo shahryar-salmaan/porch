@@ -1,54 +1,25 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon } from './Icons.jsx';
 import { Emoji } from '../lib/emoji.jsx';
 import { supabase } from '../supabase.js';
 import { useApp } from '../lib/live.js';
 import { useT } from '../lib/i18n.jsx';
-import { ask, showError, toast } from '../lib/feedback.jsx';
+import { showError, toast } from '../lib/feedback.jsx';
 import { answers, questions, readResult, resultOf } from '../lib/personality.js';
-import { Sheet } from './apps/Shared.jsx';
+import { BadgeArt } from './Bits.jsx';
 
 const AUDIENCES = [['everyone', 'vis_everyone', 'globe'], ['friends', 'vis_friends', 'friends'], ['only_me', 'onlyMe', 'lock']];
 
 // Closed by accident? The answers so far are still there until the page is loaded again.
 let started = { who: null, given: [] };
 
-/** The coloured line in someone's About: tap it to read what the type is like. */
-export function PersonalityCard({ type, result, audience, mine, name, still, onChanged }) {
-  const t = useT();
-  const [open, setOpen] = useState(false);
-  const [testing, setTesting] = useState(false);
-  const close = useCallback(() => setTesting(false), []);
-  const inside = (
-    <>
-      <span className="pt-face"><Emoji e={type.emoji} /></span>
-      <span className="grow"><strong>{type.name}</strong><small>{type.letters} · {type.line}</small></span>
-    </>
-  );
-  // in "View as" nothing can be pressed
-  if (still) return <div className="pt-card" style={{ '--pt': type.color, cursor: 'default' }}>{inside}</div>;
-  return (
-    <>
-      <button type="button" className="pt-card" style={{ '--pt': type.color }} onClick={() => setOpen(true)}>{inside}<Icon name="right" size={18} /></button>
-      {open && (
-        <Sheet title={mine ? t('pt_yours') : t('pt_theirs', { name })} onClose={() => setOpen(false)}>
-          <TypePage type={type} />
-          {mine && <Mine result={result} audience={audience} onChanged={onChanged} onGone={() => setOpen(false)} />}
-          <button type="button" className={`btn ${mine ? '' : 'primary'}`} onClick={() => { setOpen(false); setTesting(true); }}>{t(mine ? 'pt_again' : 'pt_takeYourself')}</button>
-        </Sheet>
-      )}
-      {testing && <PersonalityTest onClose={close} onChanged={onChanged} />}
-    </>
-  );
-}
-
-function TypePage({ type }) {
+export function TypePage({ type }) {
   const t = useT();
   return (
     <div className="pt-page" style={{ '--pt': type.color }}>
       <div className="pt-hero">
-        <Emoji e={type.emoji} />
+        <BadgeArt name={`test_${type.letters.toLowerCase()}`} size={104} />
         <h2>{type.name}</h2>
         <span className="pt-letters">{type.letters}</span>
         <p>{type.line}</p>
@@ -69,18 +40,6 @@ function TypePage({ type }) {
   );
 }
 
-function Mine({ result, audience, onGone, onChanged }) {
-  const t = useT();
-  const save = useSave(onChanged);
-  const [who, setWho] = useState(audience || 'friends');
-  return (
-    <>
-      <Audience value={who} onPick={async (a) => { const before = who; setWho(a); if (!(await save(result, a))) setWho(before); }} />
-      <button type="button" className="btn danger" onClick={async () => { if (await ask(t('pt_removeSure')) && await save('', who)) { onGone(); toast(t('pt_removed')); } }}>{t('pt_remove')}</button>
-    </>
-  );
-}
-
 export function Audience({ value, onPick }) {
   const t = useT();
   return (
@@ -93,19 +52,18 @@ export function Audience({ value, onPick }) {
   );
 }
 
-function useSave(onChanged) {
-  return async (result, audience) => {
-    const { error } = await supabase.rpc('save_personality', { p_result: result, p_for: audience });
-    if (error) { showError(error); return false; }
-    onChanged?.();
-    return true;
-  };
+/** p_new: true only when the test was just taken (180). */
+export async function saveTest(test, result, audience, isNew = false) {
+  const { error } = test === 'personality'
+    ? await supabase.rpc('save_personality', { p_result: result, p_for: audience, p_new: isNew })
+    : await supabase.rpc('save_test', { p_test: test, p_result: result, p_for: audience, p_new: isNew });
+  if (error) showError(error); else window.dispatchEvent(new Event('porch-about')); // the badges on the profile change with it
+  return !error;
 }
 
 export function PersonalityTest({ onClose, onChanged }) {
   const { me } = useApp();
   const t = useT();
-  const save = useSave(onChanged);
   const [given, setGiven] = useState(() => (started.who === me.id ? started.given : []));
   const [at, setAt] = useState(() => (started.who === me.id ? Math.min(started.given.length, questions.length - 1) : -1));
   const [who, setWho] = useState('friends');
@@ -133,9 +91,9 @@ export function PersonalityTest({ onClose, onChanged }) {
   function back() { clearTimeout(going.current); if (done) setDone(false); else if (at >= 0) setAt(at - 1); }
   async function finish() {
     setBusy(true);
-    const ok = await save(result, who);
+    const ok = await saveTest('personality', result, who, true);
     setBusy(false);
-    if (ok) { started = { who: null, given: [] }; toast(t('pt_saved')); onClose(); }
+    if (ok) { started = { who: null, given: [] }; toast(t('pt_saved')); onChanged?.(); onClose(); }
   }
 
   return createPortal(

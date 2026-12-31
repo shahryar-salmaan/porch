@@ -1174,6 +1174,7 @@ object Repo {
         listOf("stories", "stories", "profile_id", "id", "*"),
         listOf("notes", "notes", "profile_id", "id", "*"),
         listOf("about", "profile_details", "profile_id", "profile_id", "*"),
+        listOf("test_results", "test_results", "profile_id", "id", "*"),
         listOf("tagged_in", "post_tags", "profile_id", "post_id", "*"),
         listOf("poll_votes", "poll_votes", "profile_id", "post_id", "*"),
         listOf("close_friends", "close_friends", "owner_id", "friend_id", "*"),
@@ -2134,13 +2135,20 @@ object Repo {
     }
 
     /** The result of the "brain" or "feelings" test; empty takes it away (179). */
-    suspend fun saveTest(test: String, result: String, audience: String) {
-        db.rpc("save_test", buildJsonObject { put("p_test", test); put("p_result", result); put("p_for", audience) })
+    suspend fun saveTest(test: String, result: String, audience: String, new: Boolean = false) {
+        if (test == "personality") savePersonality(result, audience, new)
+        else db.rpc("save_test", buildJsonObject { put("p_test", test); put("p_result", result); put("p_for", audience); put("p_new", new) })
     }
 
+    /** Your own results with their days (180), newest first: only you can read them. */
+    suspend fun testResults(): List<TestResult> =
+        db.from("test_results").select(Columns.raw("id, test, result, taken_at")) { order("taken_at", Order.DESCENDING); order("id", Order.DESCENDING); limit(600) }.decodeList()
+
+    suspend fun forgetTestResult(id: Long) { db.from("test_results").delete { filter { eq("id", id) } } }
+
     /** The personality test's result; empty takes it away (177). */
-    suspend fun savePersonality(result: String, audience: String) {
-        db.rpc("save_personality", buildJsonObject { put("p_result", result); put("p_for", audience) })
+    suspend fun savePersonality(result: String, audience: String, new: Boolean = false) {
+        db.rpc("save_personality", buildJsonObject { put("p_result", result); put("p_for", audience); put("p_new", new) })
     }
 
     suspend fun myRelationshipRequest(me: String): RelationshipRequest? =

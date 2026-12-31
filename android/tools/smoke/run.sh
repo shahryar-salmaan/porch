@@ -139,9 +139,10 @@ sleep 3; case $(words) in *"Couldn't play"*|*"not here any more"*) fail "The vid
 sh_ input keyevent 4
 go profile u/nadia "@nadia"
 go my-profile u/salma "@salma"
-tap "Edit your About"; look edit-about "Pronouns"; sh_ input keyevent 4; look my-profile-again "@salma"
-tap "Take a test"; look tests "Brain test"; tap "Brain test"; look brain "How sharp are you"; tap Start; look brain-ask "1 of 20"; tap Skip; look brain-next "What comes next"; tap Close; look brain-stop "Stop the test"; tap Stop; look my-profile-tests "@salma"
-tap "Take a test"; tap "Personality test"; look personality "What are you like"; tap Start; look personality-ask "1 of 32"; tap Mostly; look personality-next "2 of 32"; tap Close; look personality-stop "Stop the test"; tap Stop; look my-profile-after "@salma"
+tap "Edit your About"; look edit-about "Pronouns"
+tap "Tests"; look tests "Brain test"; tap "Brain test"; look brain "How sharp are you"; tap Start; look brain-ask "1 of 20"; tap Skip; look brain-next "What comes next"; tap Close; look brain-stop "Stop the test"; tap Stop; look tests-again "Personality test"
+tap "Personality test"; look personality "What are you like"; tap Start; look personality-ask "1 of 32"; tap Mostly; look personality-next "2 of 32"; tap Close; look personality-stop "Stop the test"; tap Stop; look tests-after "Brain test"
+sh_ input keyevent 4; look edit-again "Pronouns"; sh_ input keyevent 4; look my-profile-again "@salma"
 tap More; look menu "View as"; tap "View as"; look view-as "connected to you sees"
 sh_ input keyevent 4
 go notifications notifications "Porch has a new look"
@@ -165,9 +166,23 @@ go streaks apps/streaks "Streaks"
 go coins apps/coins "Coins"
 go trip apps/trip "Trip"
 # a page is really made here (Android's web part), also when the test phone has no internet; then its menu and a second tab
-go browser apps/browser "Search or type an address"; tap Wikipedia; sleep 6; look browser-page "Browser menu"; tap_at 917 913; look browser-menu "New private tab"
+go browser apps/browser "Search or type an address"; tap Wikipedia; sleep 6; look browser-page "Browser menu"; tap_at 929 96; look browser-menu "New private tab"
 sh_ input swipe 540 1700 540 700 300; sleep 1; look browser-menu-end "Browser settings"; tap "Browser settings"; look browser-settings "The same on all your phones"
 tap "The same on all your phones"; look browser-phones "Sign in once, on every phone"
+# the tools: the list, a page's source and log, saving it and reading what was saved
+sh_ input keyevent 4; sleep 1
+tool() { tap_at 929 96; sleep 1; sh_ input swipe 540 1700 540 700 300; sleep 1; look browser-dots "All tools"; tap "All tools"; look browser-tools "Reading view"; [ -z "${3:-}" ] || { sh_ input swipe 540 1900 540 700 300; sleep 1; words > /dev/null; }; tap "$1"; look "browser-$2" "$4"; }
+tool "Save page" save "" "Page saved"; tap Show; look browser-saved "Saved pages"; tap_at 400 160; sleep 3; look browser-saved-page "Open the page itself"
+sh_ input keyevent 4; sleep 1; sh_ input keyevent 4; sleep 1
+tool "Page source" source end "Search in the source"; sh_ input keyevent 4; sleep 1
+tool "Network log" log end "things asked for"; sh_ input keyevent 4; sleep 1
+tool "Hide an ad" hide end "Tap what you want to hide"; tap_at 500 400; look browser-hide-picked "Take more"; sh_ input keyevent 4; sleep 1
+# made small: the bubble floats over Porch, and goes back to the same page
+tap_at 929 96; look browser-small-menu "Minimize"; tap Minimize; look browser-small "Hide the bubble"; tap "en.wikipedia.org"; sleep 2; look browser-again "Browser menu"
+# Back goes from the web page to the start page, never straight out of the Browser
+sh_ input keyevent 4; look browser-back "Continue"
+# "Continue" opens the page again, the house goes back to the start page
+tap Continue; sleep 4; look browser-again "Browser menu"; tap_at 71 96; look browser-home "Search or type an address"
 echo "== another account, there and back"
 sh_ am force-stop $PKG; sh_ am start -n $PKG/.MainActivity > /dev/null
 # sliding between the main tabs, at the top, where there are no photos that slide themselves

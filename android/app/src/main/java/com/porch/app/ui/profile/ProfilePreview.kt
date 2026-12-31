@@ -196,7 +196,7 @@ internal fun PreviewBody(p: Profile, counts: FollowCounts?, looker: Looker, page
     LazyColumn(contentPadding = PaddingValues(bottom = 48.dp), modifier = Modifier.fillMaxSize()) {
         item(contentType = "header") {
             Box(Modifier.lookOnly()) {
-                ProfileHeader(if (view.canSee) p else p.copy(coverUrl = null), counts, null, onOpenProfile = {}, canSee = view.canSee, preview = true, actions = {
+                ProfileHeader(if (view.canSee) p else p.copy(coverUrl = null), counts, null, onOpenProfile = {}, canSee = view.canSee, preview = true, about = view.about.takeIf { view.canSee }, actions = {
                     Row(Modifier.fillMaxWidth().padding(bottom = Space.md), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
                         ProfileButton(if (friend) "Following" else "Follow", {}, Modifier.weight(1f), primary = !friend)
                         if (view.message) ProfileButton("Message", {}, Modifier.weight(1f))

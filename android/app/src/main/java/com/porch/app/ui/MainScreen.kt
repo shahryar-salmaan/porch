@@ -303,7 +303,7 @@ fun MainScreen() {
             "game" -> id?.let { nav.navigate(GameRoute(it)) }
             "g" -> id?.let { nav.navigate(GroupRoute(it)) }
             "tag" -> id?.let { nav.navigate(TagRoute(it)) }
-            "apps" -> id?.takeIf { it in setOf("notes", "tasks", "calendar", "wallet", "prayer", "games", "streaks", "coins", "shop", "trip", "browser") }?.let { nav.navigate(MiniAppRoute(it)) { launchSingleTop = true } }
+            "apps" -> id?.takeIf { it in setOf("notes", "tasks", "calendar", "wallet", "prayer", "games", "streaks", "coins", "shop", "trip", "browser") }?.let { if (it == "browser") com.porch.app.ui.apps.browser.PorchLinks.fromHome(context, uri.getQueryParameter("open")); nav.navigate(MiniAppRoute(it)) { launchSingleTop = true } }
             "notifications" -> nav.navigate(NotificationsRoute) { launchSingleTop = true }
             "friends" -> goTab(FriendsRoute)
             "update" -> update = runCatching { UpdateChecker.check() }.getOrNull().also { if (it == null) AppState.toast("You have the newest version.") }
@@ -495,6 +495,7 @@ fun MainScreen() {
         }
     }
 
+    com.porch.app.ui.apps.browser.BrowserBubble { nav.navigate(MiniAppRoute("browser")) { launchSingleTop = true } }
     com.porch.app.ui.apps.GameSearchBubble { nav.navigate(GameRoute(it)) }
     update?.let { u -> UpdateDialog(u, onDismiss = { skipped = u.versionCode; update = null }) }
     if (askNotifications) com.porch.app.ui.components.SetupSheet(onDismiss = {

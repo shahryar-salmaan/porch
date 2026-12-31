@@ -69,3 +69,18 @@ internal fun joinNews(have: List<Message>, block: List<Message>, limit: Int, upT
     val kept = if (leavesHole(block, limit, upTo)) have.filter { it.id < 0 || it.id >= block.first().id } else have
     return (kept + block).associateBy { it.id }.values.sortedBy { it.id }
 }
+
+/**
+ * A chat that isn't on screen writes down what it has ([mine]) while the copy ([copy]) already holds newer messages,
+ * which came in by push: those stay. (A "seen" from the other side was enough to write the old ones over them, and
+ * the chat opened without the new message.)
+ */
+internal fun keepNewer(mine: List<Message>, copy: List<Message>): List<Message> {
+    val last = mine.lastOrNull()?.id ?: return copy
+    val newer = copy.filter { it.id > last }
+    return when {
+        newer.isEmpty() -> mine
+        newer.size == copy.size -> copy   // so much came in that the old ones were let go: no hole in the middle
+        else -> mine + newer
+    }
+}

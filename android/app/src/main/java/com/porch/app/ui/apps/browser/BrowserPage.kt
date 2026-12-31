@@ -62,6 +62,9 @@ internal class BrowserWindow(app: Context, private val b: BrowserTabs) {
     var chooseFiles: ((WebChromeClient.FileChooserParams, ValueCallback<Array<Uri>>) -> Unit)? = null
     var foundAt by mutableStateOf<Pair<Int, Int>?>(null)
 
+    /** What the tools are doing (BrowserTools.kt). */
+    val tools = ToolState()
+
     fun leaveFilm() { film = null; filmOver?.onCustomViewHidden(); filmOver = null }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -142,10 +145,11 @@ internal class BrowserWindow(app: Context, private val b: BrowserTabs) {
         web.settings.textZoom = k.textSize
         web.settings.blockNetworkImage = k.saveData && !tab.pictures
         val usual = WebSettings.getDefaultUserAgent(context)
-        web.settings.userAgentString = if (tab.desktop) desktopName(usual) else usual
+        web.settings.userAgentString = tab.agent.name(usual)
         if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) WebSettingsCompat.setAlgorithmicDarkeningAllowed(web.settings, k.dark)
         web.setBackgroundColor(if (b.dark && k.dark) 0xFF1B1B1D.toInt() else -1)
     }
+    fun showAs(tab: Tab, a: ShowAs) { if (tab.agent == a) return; tab.agent = a; tab.web?.let { tune(tab, it); it.reload() } }
     fun tuneAll() { b.block = b.store.kept.block; b.tabs.forEach { t -> t.web?.let { tune(t, it) } } }
 
     fun reload(tab: Tab) {
@@ -220,8 +224,10 @@ internal class BrowserWindow(app: Context, private val b: BrowserTabs) {
         // On another thread, for everything a page loads: quick, and nothing here touches the screen.
         override fun shouldInterceptRequest(view: WebView, r: WebResourceRequest): WebResourceResponse? {
             val url = r.url.toString()
-            if (r.isForMainFrame) { tab.site = siteOf(url); tab.lastMain = url; tab.count.set(0); if (!tab.private) b.sync.touch(url); return null }
-            if (!b.block || tab.site in b.allowed || !AdBlocker.stops(url, tab.site)) return null
+            if (r.isForMainFrame) { tab.site = siteOf(url); tab.lastMain = url; tab.count.set(0); if (!tab.private) b.sync.touch(url); tab.ask(Asked(url, AskedKind.Page, false), fresh = true); return null }
+            val stop = b.block && tab.site !in b.allowed && AdBlocker.stops(url, tab.site)
+            if (!url.startsWith("data:")) tab.ask(Asked(url, kindOf(url, r.requestHeaders?.get("Accept"), r.requestHeaders?.containsKey("Range") == true), stop))
+            if (!stop) return null
             tab.count.incrementAndGet()
             if (tab.telling.compareAndSet(false, true)) Handler(Looper.getMainLooper()).postDelayed({
                 tab.telling.set(false)
@@ -243,14 +249,17 @@ internal class BrowserWindow(app: Context, private val b: BrowserTabs) {
             if (siteOf(url) != siteOf(tab.url)) { tab.title = siteOf(url, true); tab.pictures = false; view.settings.blockNetworkImage = b.store.kept.saveData }
             tab.url = url; tab.coming = null; tab.site = siteOf(url)
             tab.canBack = view.canGoBack(); tab.canForward = view.canGoForward()
+            hideAgain(view, url)
             // a moment later, when its title is known; pages that only passed by aren't written down
             view.postDelayed({ if (tab.url == url && tab.trouble == null) { note(url); b.remember() } }, 1500)
         }
+        private fun hideAgain(view: WebView, url: String) { b.store.kept.hidden[siteOf(url)]?.let { view.evaluateJavascript(hiddenScript(it), null) } }
         private fun note(url: String) { if (!tab.private && b.store.kept.keepHistory) b.store.change { it.copy(visits = it.visits.visited(url, tab.title, System.currentTimeMillis())) } }
 
         override fun onPageFinished(view: WebView, url: String) {
             tab.progress = 100; tab.canBack = view.canGoBack(); tab.canForward = view.canGoForward()
             if (tab.coming == url) tab.coming = null
+            hideAgain(view, url)
             val host = siteOf(url)
             if (tab.private || host.isEmpty() || tab.trouble != null) return
             b.sync.touch(url)
@@ -296,6 +305,8 @@ internal class BrowserWindow(app: Context, private val b: BrowserTabs) {
     private inner class Chrome(private val tab: Tab) : WebChromeClient() {
         override fun onProgressChanged(view: WebView, now: Int) { tab.progress = now }
         override fun onReceivedTitle(view: WebView, title: String?) { if (!title.isNullOrBlank() && tab.trouble == null) tab.title = title.trim().take(200) }
+
+        override fun onReceivedIcon(view: WebView, icon: android.graphics.Bitmap?) { if (icon != null && !tab.private && tab.trouble == null && siteOf(view.url) == siteOf(tab.url)) b.store.icons.keep(siteOf(tab.url, true), icon) }
 
         // A page wants a new window: only after a tap, and then it is a tab like any other, with its real address on top.
         override fun onCreateWindow(view: WebView, dialog: Boolean, touched: Boolean, result: Message): Boolean {

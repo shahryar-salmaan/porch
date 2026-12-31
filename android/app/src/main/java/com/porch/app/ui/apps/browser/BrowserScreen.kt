@@ -54,7 +54,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 private fun Context.activity(): Activity? { var at: Context? = this; while (at is ContextWrapper) { if (at is Activity) return at; at = at.baseContext }; return null }
 
 /** Pages over the Browser itself. */
-internal enum class Over { None, Tabs, Library, Settings, Phones, Passwords }
+internal enum class Over { None, Tabs, Library, Settings, Phones, Passwords, Source, Log, Files, Saved }
 
 /** The Browser: an address bar that searches, tabs, and pages without ads and trackers. */
 @Composable
@@ -72,18 +72,21 @@ fun BrowserScreen(onBack: () -> Unit) {
     var over by rememberSaveable { mutableStateOf(Over.None) }
     var finding by remember { mutableStateOf(false) }
     var article by remember { mutableStateOf<Article?>(null) }
+    var aloud by remember { mutableStateOf(false) }
+    val tools = w.tools
+    val wentBack = remember { booleanArrayOf(false) }
     var menu by remember { mutableStateOf(false) }
     var shield by remember { mutableStateOf(false) }
     var ready by remember { mutableStateOf(false) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
 
     DisposableEffect(b) {
-        b.onScreen = true; b.dark = dark; w.context = activity ?: context
+        b.onScreen = true; b.dark = dark; w.context = activity ?: context; BrowserMini.gone()
         b.tabs.forEach { t -> t.web?.let { BrowserTabs.move(it, w.context, dark) } }
         onDispose {
             w.chooseFiles = null
             // turned on its side: this same screen comes back in a moment
-            if (activity?.isChangingConfigurations != true) { b.shoot(b.now); w.leaveFilm(); w.ask = null; w.offer = null; b.onScreen = false; b.sync.push(300) }
+            if (activity?.isChangingConfigurations != true) { b.shoot(b.now); w.leaveFilm(); tools.end(); w.ask = null; w.offer = null; b.onScreen = false; b.sync.push(300); BrowserMini.left(b, wentBack[0]) }
             w.context = context.applicationContext
             b.tabs.forEach { t -> t.web?.let { (it.parent as? ViewGroup)?.removeView(it); it.onPause(); BrowserTabs.move(it, w.context, dark) } }
         }
@@ -135,17 +138,23 @@ fun BrowserScreen(onBack: () -> Unit) {
             trouble != null -> {
                 tab.trouble = null
                 val under = tab.web != null && (trouble == Trouble.Ad || trouble == Trouble.NotSecure && tab.url.isNotEmpty())
-                if (!under) { if (tab.web?.canGoBack() == true) tab.web?.goBack() else if (tab.opener != null) b.close(tab, undo = false) else { b.sleep(tab, forGood = true); tab.url = ""; tab.title = ""; tab.coming = null } }
+                if (!under) { if (tab.web?.canGoBack() == true) tab.web?.goBack() else if (tab.opener != null) b.close(tab, undo = false) else b.home(tab) }
             }
-            tab.web?.canGoBack() == true -> tab.web?.goBack()
-            tab.opener != null && tab.opener in b.tabs -> b.close(tab, undo = false)
-            else -> onBack()
+            else -> when (backStep(tab.web?.canGoBack() == true, tab.opener != null && tab.opener in b.tabs, tab.empty, tab.fromPorch)) {
+                BackStep.PageBefore -> tab.web?.goBack()
+                BackStep.OpenerTab -> b.close(tab, undo = false)
+                BackStep.Start -> { w.offer = null; b.home(tab) }
+                BackStep.Leave -> { tab.fromPorch = false; wentBack[0] = true; onBack() }
+            }
         }
     }
     BackHandler {
         when {
             w.film != null -> w.leaveFilm()
+            over == Over.Saved && tools.open != null -> tools.open = null
             over != Over.None -> over = Over.None
+            tools.picking -> { tools.picking = false; tools.picked = null; tab.web?.evaluateJavascript(PICK_END, null) }
+            tools.full -> tools.full = false
             typing -> typing = false
             article != null -> article = null
             finding -> { finding = false; tab.web?.clearMatches() }
@@ -153,14 +162,33 @@ fun BrowserScreen(onBack: () -> Unit) {
         }
     }
 
-    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    val acts = MenuActs(
+        back = ::leavePage, forward = { if (tab.ahead != null) b.goOn(tab) else tab.web?.goForward() }, shield = { shield = true },
+        reload = { if (tab.progress < 100 || tab.coming != null) { tab.web?.stopLoading(); tab.coming = null; tab.progress = 100 } else w.reload(tab) },
+        shareOut = { shareOut(context, withoutTracking(tab.url)) },
+        mark = { store.change { k -> if (k.marks.any { it.url == tab.url }) k.copy(marks = k.marks.filter { it.url != tab.url }) else k.copy(marks = k.marks + Mark(tab.url, tab.title.ifBlank { siteOf(tab.url, true) })) }
+            AppState.toast(if (store.kept.marks.any { it.url == tab.url }) "Bookmarked" else "Bookmark removed") },
+        tool = { t -> useTool(t, b, tab, me.id, context, activity, onOver = { over = it }, onFind = { finding = true }, onShield = { shield = true }, onRead = { a, listen -> aloud = listen; article = a }) },
+        all = { tools.sheet = ToolSheet.All },
+        small = onBack,
+        newTab = { b.add(false) }, newPrivate = { b.add(true) }, library = { over = Over.Library },
+        downloads = { runCatching { context.startActivity(Intent(android.app.DownloadManager.ACTION_VIEW_DOWNLOADS)) }.onFailure { AppState.toast("Your downloads are in the phone's Files app.") } },
+        settings = { over = Over.Settings },
+    )
+
+    androidx.compose.runtime.CompositionLocalProvider(LocalSiteIcons provides store.icons) { Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
             when {
+                tools.full && w.film == null -> WholeScreen(activity, tab) { tools.full = false }
                 finding -> FindBar(w.foundAt, onFind = { if (it.isEmpty()) { tab.web?.clearMatches(); w.foundAt = null } else tab.web?.findAllAsync(it) }, onNext = { tab.web?.findNext(it) }, onClose = { finding = false; tab.web?.clearMatches(); w.foundAt = null })
-                else -> AddressBar(BarLook(tab.coming?.let(::siteOf) ?: siteOf(tab.troubleAt.takeIf { tab.trouble != null } ?: tab.url), secure = tab.coming == null && tab.trouble == null && tab.url.isNotEmpty(), loading = tab.progress < 100 || tab.coming != null,
-                    progress = tab.progress, private = tab.private, blocking = store.kept.block && siteOf(tab.url) !in store.kept.allowed, stopped = tab.stopped), typing, full = tab.url,
-                    onType = { typing = true }, onStopTyping = { typing = false }, onGo = ::go, onReload = { if (tab.progress < 100 || tab.coming != null) { tab.web?.stopLoading(); tab.coming = null; tab.progress = 100 } else w.reload(tab) }, onShield = { shield = true },
-                    suggest = { suggestions(it, store.kept.marks, if (tab.private) emptyList() else store.kept.visits) }, engine = SearchEngine.of(store.kept.engine).label)
+                typing -> {}
+                else -> TopBar(BarLook(tab.coming?.let(::siteOf) ?: siteOf(tab.troubleAt.takeIf { tab.trouble != null } ?: tab.url), secure = tab.coming == null && tab.trouble == null && tab.url.isNotEmpty(), loading = tab.progress < 100 || tab.coming != null,
+                    progress = tab.progress, private = tab.private), b.tabs.count { it.private == tab.private }, start = tab.empty,
+                    onHome = { w.offer = null; b.home(tab) }, onLeave = ::leavePage, onType = { typing = true }, onShield = { if (trouble(tab)) shield = true }, onNew = { b.add(tab.private) }, onTabs = { b.shoot(tab); over = Over.Tabs }, onMenu = { menu = true }) {
+                    val loading = tab.progress < 100 || tab.coming != null
+                    BrowserMenu(menu, MenuLook(page = tab.url.isNotEmpty() && tab.trouble == null, marked = store.kept.marks.any { it.url == tab.url }, back = !tab.empty, forward = tab.canForward || tab.ahead != null, loading = loading,
+                        stopped = tab.stopped, blocking = store.kept.block && siteOf(tab.url) !in store.kept.allowed, apart = BrowserTabs.keepsApart, private = tab.private, tools = Tool.of(store.kept.menu), on = toolsOn(b, tab)), onDismiss = { menu = false }, act = acts)
+                }
             }
             Box(Modifier.weight(1f)) {
                 if (ready) PageView(tab)
@@ -168,15 +196,23 @@ fun BrowserScreen(onBack: () -> Unit) {
                 when {
                     trouble != null -> TroublePage(trouble, siteOf(tab.troubleAt), onAgain = { w.reload(tab) }, onAnyway = { tab.letThrough = siteOf(tab.troubleAt); b.open(tab, tab.troubleAt) },
                         onOther = { openElsewhere(context, tab.troubleAt) }, onLeave = ::leavePage)
-                    tab.empty -> StartPage(tab.private, store.kept, onOpen = { b.open(tab, it) }, onLibrary = { over = Over.Library }, sync = b.sync.stage, onSync = { over = Over.Phones }, onRemove = { m -> store.change { it.copy(marks = it.marks - m) }; b.sync.push() })
+                    tab.empty -> StartPage(tab.private, store.kept, onType = { typing = true }, onOpen = { b.open(tab, it) }, onLibrary = { over = Over.Library }, onRemove = { m -> store.change { it.copy(marks = it.marks - m) }; b.sync.push() },
+                        onPrivate = if (BrowserTabs.keepsApart) ({ b.add(true) }) else null, goOn = tab.ahead ?: store.kept.visits.firstOrNull()?.takeIf { !tab.private }?.let { GoOn(it.title, it.url) },
+                        onGoOn = { if (tab.ahead != null) b.goOn(tab) else store.kept.visits.firstOrNull()?.let { b.open(tab, it.url) } }, sync = b.sync.stage, onSync = { over = Over.Phones })
                 }
-                article?.let { ReadingPage(it, siteOf(tab.url, true), store.kept.textSize) { article = null } }
+                if (typing) Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).pointerInput(Unit) {}) {
+                    val clips = remember { context.getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager }
+                    // whether something was copied can be seen without reading it
+                    val has = remember { runCatching { clips?.primaryClipDescription?.hasMimeType("text/*") == true }.getOrDefault(false) }
+                    Typing(tab.url, { typing = false }, ::go, { suggestions(it, store.kept.marks, if (tab.private) emptyList() else store.kept.visits) }, SearchEngine.of(store.kept.engine).label,
+                        lately = if (tab.private) emptyList() else remember { lately(store.kept.visits) }, copied = if (has) ({ runCatching { clips?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString() }.getOrNull() }) else null)
+                }
+                article?.let { ReadingPage(it, siteOf(tab.url, true), store.kept.textSize, aloud) { article = null } }
+                if (tools.picking && hasPage(tab)) PickToHide(b, tab)
                 if (store.kept.saveData && !tab.pictures && !tab.empty && trouble == null && article == null)
                     PicturesPill { tab.pictures = true; tab.web?.let { w.tune(tab, it) } }
             }
-            w.offer?.let { site -> if (!typing && !finding && trouble(tab)) FillBar(b.vault.kept.logins.filter { it.site == site }, onPick = { w.fill(tab, it) }, onClose = { w.offer = null }) }
-            if (!typing && !finding) BottomBar(canBack = tab.canBack || tab.trouble != null, canForward = tab.canForward, tabs = b.tabs.count { it.private == tab.private }, private = tab.private,
-                onBack = ::leavePage, onForward = { tab.web?.goForward() }, onSearch = { typing = true }, onTabs = { b.shoot(tab); over = Over.Tabs }, onMenu = { menu = true })
+            w.offer?.let { site -> if (!typing && !finding && !tools.picking && trouble(tab)) FillBar(b.vault.kept.logins.filter { it.site == site }, onPick = { w.fill(tab, it) }, onClose = { w.offer = null }) }
         }
         // over the page: the empty box keeps taps from reaching it
         if (over != Over.None) Box(Modifier.fillMaxSize().imePadding().pointerInput(Unit) {}) { when (over) {
@@ -185,6 +221,7 @@ fun BrowserScreen(onBack: () -> Unit) {
             Over.Settings -> BrowserSettingsPage(b, onBack = { over = Over.None }, onPhones = { over = Over.Phones }, onPasswords = { over = Over.Passwords })
             Over.Phones -> PhonesPage(b.sync, { over = Over.None })
             Over.Passwords -> PasswordsPage(b.vault, { over = Over.None }, onChanged = { b.sync.push() })
+            Over.Source, Over.Log, Over.Files, Over.Saved -> ToolPages(over, b, tab) { over = it }
             Over.None -> {}
         } }
         w.film?.let { film ->
@@ -198,31 +235,53 @@ fun BrowserScreen(onBack: () -> Unit) {
             }
             AndroidView({ FrameLayout(it).apply { setBackgroundColor(android.graphics.Color.BLACK) } }, Modifier.fillMaxSize().background(Color.Black)) { box -> put(film, box) }
         }
-    }
+    } }
 
-    if (menu) MenuSheet(tab, store.kept, isMarked = store.kept.marks.any { it.url == tab.url }, onDismiss = { menu = false }, act = MenuActs(
-        share = { ShareInto.words(withoutTracking(tab.url)) },
-        shareOut = { shareOut(context, withoutTracking(tab.url)) },
-        mark = { store.change { k -> if (k.marks.any { it.url == tab.url }) k.copy(marks = k.marks.filter { it.url != tab.url }) else k.copy(marks = k.marks + Mark(tab.url, tab.title.ifBlank { siteOf(tab.url, true) })) }
-            AppState.toast(if (store.kept.marks.any { it.url == tab.url }) "Bookmarked" else "Bookmark removed") },
-        note = { noteFrom(me.id, (tab.title + "\n" + withoutTracking(tab.url)).trim()) },
-        find = { finding = true },
-        read = { tab.web?.evaluateJavascript(READ_SCRIPT) { a -> readArticle(a)?.let { article = it } ?: AppState.toast("There is no article on this page to show.") } },
-        desktop = { tab.desktop = !tab.desktop; tab.web?.let { w.tune(tab, it); it.reload() } },
-        print = { runCatching { val name = tab.title.ifBlank { "Page" }.take(60)
-            (activity?.getSystemService(Context.PRINT_SERVICE) as android.print.PrintManager).print(name, tab.web!!.createPrintDocumentAdapter(name), null) }.onFailure { AppState.toast("This phone can't print.") } },
-        other = { openElsewhere(context, tab.url) },
-        newTab = { b.add(false) }, newPrivate = { b.add(true) }, library = { over = Over.Library },
-        downloads = { runCatching { context.startActivity(Intent(android.app.DownloadManager.ACTION_VIEW_DOWNLOADS)) }.onFailure { AppState.toast("Your downloads are in the phone's Files app.") } },
-        settings = { over = Over.Settings },
-    ))
-    if (shield) ShieldSheet(siteOf(tab.url), tab.stopped, store.kept, onDismiss = { shield = false },
+    Sideways(activity, tools.sideways)
+    ToolSheets(b, tab, acts.tool)
+    if (shield) ShieldSheet(siteOf(tab.url), tab.coming == null, tab.stopped, store.kept, onDismiss = { shield = false },
         onSite = { yes -> b.allow(siteOf(tab.url), !yes); tab.web?.reload() })
     (w.ask as? Ask.Save)?.let { a -> SaveSheet(a.login, known = b.vault.kept.logins.any { it.site == a.login.site && it.name == a.login.name }, onDismiss = { if (w.ask === a) w.ask = null },
         onNever = { b.vault.change { it.copy(never = it.never - a.login.site + a.login.site) }; b.sync.push() },
         onSave = { l -> b.vault.change { v -> v.copy(logins = v.logins.filterNot { it.site == l.site && it.name == l.name } + l) }; b.sync.push(500); AppState.toast("Password saved") }) }
     w.ask?.takeIf { it !is Ask.Save }?.let { ask -> AskSheet(ask, onDismiss = { if (w.ask === ask) w.ask = null }, onTab = { url, private -> b.add(private, url, opener = tab, show = false); AppState.toast("Opened in a new tab", "Show") { b.tabs.firstOrNull { it.url == url || it.coming == url }?.let(b::choose) } },
         private = tab.private, onDownloadPicture = { url -> w.download(tab, url, tab.web?.settings?.userAgentString, null, "image/*", 0) }) }
+}
+
+/** What each tool does. */
+private fun useTool(t: Tool, b: BrowserTabs, tab: Tab, me: String, context: Context, activity: Activity?, onOver: (Over) -> Unit, onFind: () -> Unit, onShield: () -> Unit, onRead: (Article, Boolean) -> Unit) {
+    val w = b.window; val s = w.tools
+    val link = withoutTracking(tab.url)
+    fun read(listen: Boolean) { tab.web?.evaluateJavascript(READ_SCRIPT) { a -> readArticle(a)?.let { onRead(it, listen) } ?: AppState.toast(if (listen) "There is no article on this page to read aloud." else "There is no article on this page to show.") } }
+    when (t) {
+        Tool.Share -> ShareInto.words(link)
+        Tool.Note -> noteFrom(me, (tab.title + "\n" + link).trim())
+        Tool.Read -> read(false)
+        Tool.Listen -> read(true)
+        Tool.Find -> onFind()
+        Tool.Translate -> s.sheet = ToolSheet.Translate
+        Tool.Save -> tab.web?.let { web -> b.store.savePage(web, tab.url, tab.title) { ok -> if (ok) AppState.toast("Page saved", "Show") { s.open = null; onOver(Over.Saved) } else AppState.toast("This page couldn't be saved.") } }
+        Tool.Saved -> { s.open = null; onOver(Over.Saved) }
+        Tool.HomeScreen -> toHomeScreen(context, tab, b.store.icons)
+        Tool.Print -> runCatching { val name = tab.title.ifBlank { "Page" }.take(60)
+            (activity?.getSystemService(Context.PRINT_SERVICE) as android.print.PrintManager).print(name, tab.web!!.createPrintDocumentAdapter(name), null) }.onFailure { AppState.toast("This phone can't print.") }
+        Tool.Other -> openElsewhere(context, tab.url)
+        Tool.Text -> s.sheet = ToolSheet.Text
+        Tool.Full -> s.full = true
+        Tool.Sideways -> s.sideways = !s.sideways
+        Tool.Pictures -> { val off = !b.store.kept.saveData; b.store.change { it.copy(saveData = off) }; b.tabs.forEach { it.pictures = false }; w.tuneAll(); if (hasPage(tab)) tab.web?.reload()
+            AppState.toast(if (off) "Pictures stay away until you ask" else "Pictures are back") }
+        Tool.Computer -> w.showAs(tab, if (tab.agent == ShowAs.Computer) ShowAs.Phone else ShowAs.Computer)
+        Tool.Agent -> s.sheet = ToolSheet.Agent
+        Tool.Hide -> { s.picked = null; s.picking = true }
+        Tool.Shield -> onShield()
+        Tool.Files -> onOver(Over.Files)
+        Tool.Log -> onOver(Over.Log)
+        Tool.Source -> tab.web?.evaluateJavascript("document.documentElement.outerHTML.slice(0,1500000)") { a -> answerText(a)?.let { s.source = it; onOver(Over.Source) } ?: AppState.toast("This page's source couldn't be read.") }
+        Tool.Scan -> com.porch.app.ui.profile.QrCard.scan(context) { text -> val clean = text?.trim().orEmpty()
+            if (webAddress(clean) != null && com.porch.app.ui.porchWebLink(clean, com.porch.app.BuildConfig.SITE_URL) == null) s.scanned = clean else com.porch.app.ui.profile.QrCard.found(context, text) }
+        Tool.Clear -> s.sheet = ToolSheet.Clear
+    }
 }
 
 private fun trouble(tab: Tab) = tab.trouble == null && !tab.empty
@@ -255,13 +314,18 @@ internal fun openElsewhere(context: Context, url: String) {
 internal object PorchLinks {
     private var show: (() -> Unit)? = null
     fun here(open: (() -> Unit)?) { show = open }
+    /** From an icon on the phone's home screen: in a new tab of whoever uses Porch now. */
+    fun fromHome(context: Context, url: String?) {
+        val me = AppState.me ?: return
+        if (!ViewAs.on) url?.let(::webAddress)?.let { BrowserTabs.of(context, me.id).add(false, it) }
+    }
     /** True: the Browser opens it. */
     fun take(context: Context, url: String): Boolean {
         val go = show ?: return false
         val me = AppState.me ?: return false
         if (ViewAs.on || !url.startsWith("http", true) || com.porch.app.ui.porchWebLink(url, com.porch.app.BuildConfig.SITE_URL) != null || !BrowserStore.of(context, me.id).kept.porchLinks) return false
         val address = webAddress(url) ?: return false
-        BrowserTabs.of(context, me.id).add(false, address)
+        BrowserTabs.of(context, me.id).add(false, address).fromPorch = true
         go(); return true
     }
 }

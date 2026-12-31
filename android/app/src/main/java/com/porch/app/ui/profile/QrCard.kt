@@ -159,11 +159,11 @@ internal object QrCard {
     }
 
     /** Google's own scanner: Porch never sees the camera, only what the code says. */
-    fun scan(c: Context) {
+    fun scan(c: Context, then: (String?) -> Unit = { found(c, it) }) {
         runCatching {
             com.google.mlkit.vision.codescanner.GmsBarcodeScanning.getClient(c, com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions.Builder()
                 .setBarcodeFormats(com.google.mlkit.vision.barcode.common.Barcode.FORMAT_QR_CODE).enableAutoZoom().build())
-                .startScan().addOnSuccessListener { found(c, it.rawValue) }
+                .startScan().addOnSuccessListener { then(it.rawValue) }
                 .addOnFailureListener { AppState.toast("The scanner isn't ready yet. Try again in a minute, or scan from a photo.") }
         }.onFailure { AppState.toast("This phone has no scanner. You can scan from a photo.") }
     }

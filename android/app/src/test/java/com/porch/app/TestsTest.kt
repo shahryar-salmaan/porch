@@ -31,4 +31,24 @@ class TestsTest {
         assertEquals(listOf("Warm heart", "Clear mirror"), listOf(eq.read("72-88-60-90-75")!!.best.title, eq.read("50-50-50-50-50")!!.best.title))
         listOf("", null, "72-88-60-90", "72-88-60-90-101").forEach { assertNull(eq.read(it)) }
     }
+
+    @Test fun howSomeoneChanged() {
+        val h = com.porch.app.data.TestHistory(com.porch.app.data.Personality.parse(File("src/main/assets/personality.json").readText()), brain, eq)
+        assertEquals(listOf(38, 25, 19, 44), h.parts("personality", "INFP-62-75-81-56").map { it.percent })
+        assertEquals(listOf(80, 100, 60, 80), h.parts("brain", "4-5-3-4").map { it.percent }); assertEquals("4/5", h.parts("brain", "4-5-3-4")[0].says)
+        assertEquals(listOf(72, 88, 60, 90, 75), h.parts("feelings", "72-88-60-90-75").map { it.percent })
+        assertEquals("More Outgoing (+17)", h.change("personality", "INFP-62-75-81-56", "ENFP-55-75-81-56"))
+        assertEquals("More Quiet (+13)", h.change("personality", "INFP-62-75-81-56", "INFP-75-75-81-56"))
+        assertEquals("Almost the same", h.change("personality", "INFP-62-75-81-56", "INFP-64-75-81-56"))
+        assertEquals(listOf("2 more right", "1 fewer right", "As many right"), listOf("5-5-4-4", "3-5-3-4", "5-4-3-4").map { h.change("brain", "4-5-3-4", it) })
+        assertEquals("${eq.parts[2].name} +12", h.change("feelings", "72-88-60-90-75", "72-88-72-90-70"))
+        assertEquals("", h.change("feelings", "72-88-60-90-75", "nonsense"))
+        // the badges of the results
+        assertEquals(listOf("test_infp", "test_brain_15", "test_feelings_care"), h.badges(com.porch.app.data.ProfileDetails("a", personality = "INFP-62-75-81-56", brain = "4-5-3-4", feelings = "72-88-60-90-75")).map { it.icon })
+        assertEquals(listOf("test_brain_0"), h.badges(com.porch.app.data.ProfileDetails("a", brain = "1-0-2-0")).map { it.icon })
+        assertEquals(emptyList<Any>(), h.badges(null))
+        val star = com.porch.app.ui.components.badgeArt("star")
+        (com.porch.app.data.Personality.parse(File("src/main/assets/personality.json").readText()).types.keys.map { "test_${it.lowercase()}" } + brain.levels.map { "test_brain_${it[0]}" } + eq.parts.map { "test_feelings_${it.key}" })
+            .forEach { org.junit.Assert.assertTrue(it, com.porch.app.ui.components.badgeArt(it) != star) }
+    }
 }

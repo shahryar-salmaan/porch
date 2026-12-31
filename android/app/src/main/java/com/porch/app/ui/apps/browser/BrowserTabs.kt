@@ -41,8 +41,16 @@ internal class Tab(val private: Boolean, start: String? = null, startTitle: Stri
     var troubleAt = ""
     var canBack by mutableStateOf(false)
     var canForward by mutableStateOf(false)
+    /** The page left for the start page, with its own way back in [kept]: "Continue" and the arrow forward open it again. */
+    var ahead by mutableStateOf<GoOn?>(null)
+    /** Opened from a post or chat: Back returns there. */
+    var fromPorch = false
     var stopped by mutableIntStateOf(0)
-    var desktop by mutableStateOf(false)
+    var agent by mutableStateOf(ShowAs.Phone)
+    /** What this page asked for, for the network log and the list of files. Written on another thread, never saved. */
+    private val asked = ArrayDeque<Asked>()
+    fun ask(a: Asked, fresh: Boolean = false) = synchronized(asked) { if (fresh) asked.clear(); if (asked.size >= 500) asked.removeFirst(); asked.addLast(a) }
+    fun askedNow(): List<Asked> = synchronized(asked) { asked.toList() }
     var pictures by mutableStateOf(false)
     var picture by mutableStateOf<Bitmap?>(null)
     var web by mutableStateOf<WebView?>(null)
@@ -59,6 +67,8 @@ internal class Tab(val private: Boolean, start: String? = null, startTitle: Stri
     var upgraded = ""; var upgrades = 0
     var dialogs = 0
     val empty get() = url.isEmpty() && coming == null && trouble == null
+    /** Nothing in it at all: no page, and none to go on with. */
+    val blank get() = empty && ahead == null && web == null && kept == null
     private companion object { var next = 1L }
 }
 
@@ -91,7 +101,7 @@ internal class BrowserTabs private constructor(private val app: Context, val pro
     fun add(private: Boolean, url: String? = null, opener: Tab? = null, show: Boolean = true): Tab {
         if (show) shoot(now)
         // an empty tab of the same kind is used instead of piling up
-        if (url == null && opener == null) tabs.firstOrNull { it.empty && it.private == private && it.web == null }?.let { choose(it); return it }
+        if (url == null && opener == null) tabs.firstOrNull { it.empty && it.private == private && it.web == null }?.let { it.ahead = null; it.kept = null; choose(it); return it }
         if (tabs.size >= MOST_TABS) tabs.filter { it !== now }.minByOrNull { it.used }?.let { close(it, undo = false) }
         val t = Tab(private, opener = opener)
         tabs.add((at + 1).coerceAtMost(tabs.size), t)
@@ -118,11 +128,29 @@ internal class BrowserTabs private constructor(private val app: Context, val pro
 
     /** Opens an address that was checked already (always https). */
     fun open(tab: Tab, url: String) {
-        tab.trouble = null; tab.coming = url; tab.lastMain = url; tab.upgrades = 0; tab.upgraded = ""
+        tab.trouble = null; tab.ahead = null; if (tab.web == null) tab.kept = null; tab.coming = url; tab.lastMain = url; tab.upgrades = 0; tab.upgraded = ""
         val web = tab.web ?: (if (onScreen) window.make(tab) else null)
         if (web == null) { tab.coming = null; tab.url = url; tab.site = siteOf(url); return }   // opens when it is shown
         web.loadUrl(url)
         rest()
+    }
+
+    /** To the start page, in the same tab. */
+    fun home(tab: Tab) {
+        if (tab.empty && tab.web == null) return
+        shoot(tab)
+        val left = if (tab.trouble == null && tab.url.isNotEmpty()) GoOn(tab.title, tab.url, tab.picture) else null
+        sleep(tab, forGood = left == null)
+        if (left == null) tab.kept = null
+        tab.url = ""; tab.title = ""; tab.site = ""; tab.coming = null; tab.trouble = null; tab.progress = 100; tab.stopped = 0; tab.picture = null
+        tab.canBack = false; tab.canForward = false; tab.fromPorch = false; tab.ahead = left
+        remember()
+    }
+    /** Back to the page left for the start page, as it was. */
+    fun goOn(tab: Tab) {
+        val to = tab.ahead ?: return
+        tab.ahead = null; tab.url = to.url; tab.site = siteOf(to.url); tab.title = to.title
+        wake(tab)
     }
 
     /** The page of a tab that was put away, or not opened yet. */
@@ -169,6 +197,15 @@ internal class BrowserTabs private constructor(private val app: Context, val pro
         val i = open.indexOf(now).coerceAtLeast(0)
         if (list != store.kept.tabs || i != store.kept.tabAt) store.change { it.copy(tabs = list, tabAt = i) }
     }
+
+    /** Something on a page the person doesn't want to see: gone now, and (never from a private tab) also next time. */
+    fun hide(tab: Tab, selector: String) {
+        val site = siteOf(tab.url); val s = safeSelector(selector) ?: return
+        val all = (store.kept.hidden[site].orEmpty() - s + s).takeLast(60)
+        tab.web?.evaluateJavascript(hiddenScript(all), null)
+        if (!tab.private) store.change { k -> k.copy(hidden = (k.hidden - site + (site to all)).entries.toList().takeLast(200).associate { it.toPair() }) }
+    }
+    fun showHidden(tab: Tab) { store.change { it.copy(hidden = it.hidden - siteOf(tab.url)) }; tab.web?.evaluateJavascript(hiddenScript(emptyList()), null) }
 
     fun allow(site: String, yes: Boolean) {
         store.change { k -> k.copy(allowed = if (yes) (k.allowed - site + site).takeLast(500) else k.allowed - site) }

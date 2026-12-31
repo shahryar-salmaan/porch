@@ -425,11 +425,11 @@ internal fun KeptScreens(
     val from = remember(current) { last[0].also { last[0] = current } }
     // Only between two screens of an open window. While the window itself opens, one movement is enough.
     val enter = remember(current) {
-        androidx.compose.animation.core.Animatable(if (from != null && from != current && windowSettled && from in kept) 0f else 1f)
+        androidx.compose.animation.core.Animatable(if (from != null && from != current && windowSettled && from in kept && !leaves(from, current)) 0f else 1f)
     }
     LaunchedEffect(current) { enter.animateTo(1f, tween(if (isList(from) || isList(current)) 240 else 130, easing = EaseOutCubic)) }
     val moving by remember(current) { androidx.compose.runtime.derivedStateOf { enter.value < 1f } }
-    val side = if (isList(current)) -1f else if (isList(from)) 1f else 0f   // into a chat: from the right; back: from the left
+    val side = if (isList(current)) -1f else if (isList(from)) 1f else 0f   // into a chat: from the right
     Box(Modifier.fillMaxSize()) {
         kept.forEach { id ->
             androidx.compose.runtime.key(id) {
@@ -457,5 +457,8 @@ internal fun KeptScreens(
         }
     }
 }
+
+/** Out of a chat to the list, or back from "New message": simply there, like in Messenger (the owner's wish). */
+internal fun leaves(from: String?, to: String?) = to == BubbleActivity.LIST && from != to
 
 private fun isList(id: String?) = id == BubbleActivity.LIST || id == BubbleActivity.NEW

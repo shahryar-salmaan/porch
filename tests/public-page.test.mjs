@@ -33,3 +33,13 @@ test('no page: nothing about the name', () => {
   const out = fillPage(html, 'nadia', null, at);
   assert.ok(out.includes('<title>Porch</title>') && out.includes('noindex') && out.includes('"page":null'));
 });
+
+test('posts stand in two columns that end at about the same height, newest on top', async () => {
+  const { inColumns } = await import('../src/lib/publicPage.js');
+  const say = (id, body) => ({ id, body, image_url: null }), pic = (id) => ({ id, body: '', image_url: 'x' });
+  const ids = (posts) => inColumns(posts).map((c) => c.map((p) => p.id));
+  assert.deepEqual(ids([]), []);
+  assert.deepEqual(ids([pic(1)]), [[1]]);
+  assert.deepEqual(ids([say(1, 'Tea.'), pic(2), say(3, 'Good day!')]), [[1, 3], [2]]);
+  assert.deepEqual(ids([pic(1), say(2, 'Hi'), say(3, 'Hello'), pic(4)]), [[1, 4], [2, 3]]);
+});
