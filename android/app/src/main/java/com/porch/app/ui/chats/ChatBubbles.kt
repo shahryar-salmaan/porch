@@ -365,7 +365,7 @@ fun MessageBubble(
                         val onlyLink = link != null && msg.audioUrl == null && com.porch.app.data.LinkPreviews.isOnlyLink(m.body)
                         val chatTheme = LocalChatTheme.current
                         // their bubble from the shop, or yours; a link is a card with colours of its own
-                        val worn = if (deleted || onlyLink) null else com.porch.app.ui.components.bubbleOf(m.senderId)
+                        val worn = if (deleted || onlyLink) null else com.porch.app.ui.components.bubbleOf(m.senderId, first, last)
                         val themed = mine && !deleted && chatTheme != null && worn == null
                         Surface(
                             color = when {

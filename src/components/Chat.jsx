@@ -1492,7 +1492,7 @@ function Message({ m: msg, removes = false, onJump = null, flash = false, canPin
   const onPerson = inGroup ? (e) => { if (e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); onAction('person', m); } : undefined;
 
   // their bubble from the shop, or yours; pictures, cards and big emoji have a look of their own
-  const worn = bubbleOf(useWorn(m.sender_id, 'bubble'));
+  const worn = bubbleOf(useWorn(m.sender_id, 'bubble'), first, last);
   const plain = deleted || m.poll || m.coins || m.call || m.image_url || sharedPostId(m.body) || sharedProfileName(m.body) || (!replied && (bigEmoji(m.body) || (!m.audio_url && isOnlyLink(m.body))));
   const bubble = plain ? null : worn;
 

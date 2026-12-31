@@ -372,7 +372,7 @@ internal fun ShopSheetBody(
             var price by remember(item.id, item.price) { mutableStateOf(item.price.toString()) }
             val n = price.toLongOrNull() ?: -1
             OutlinedTextField(price, { v -> price = v.filter { it in '0'..'9' }.take(7) }, Modifier.fillMaxWidth().padding(top = Space.md), singleLine = true, shape = RoundedCornerShape(14.dp),
-                label = { Text("Price (only you see this)") }, leadingIcon = { CoinMark(24.dp) }, isError = n !in 1..1_000_000, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword))
+                label = { Text("Price (only you see this)") }, leadingIcon = { CoinMark(24.dp) }, isError = n !in 1..1_000_000, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
             Row(horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
                 DialogCancel({ onOwner(n, item.onSale) }, Modifier.weight(1f), enabled = !busy && n in 0..1_000_000 && n != item.price) { Text("Save price") }
                 DialogCancel({ onOwner(item.price, !item.onSale) }, Modifier.weight(1f), enabled = !busy) { Text(if (item.onSale) "Hide from shop" else "Show in shop") }

@@ -114,7 +114,9 @@ class ChatHeadDragTest {
         val l = layer()!!
         assertEquals("no bin for a tap", 0f, l.getChildAt(1).alpha, 0f)
         touch(MotionEvent.ACTION_UP); pass(64)
-        val drawn = (2 until l.childCount).map { l.getChildAt(it) }   // back to front
+        val drawn = (0 until l.childCount).map { l.getChildAt(it) }.dropWhile { it !is BinCircle }.drop(1)   // back to front
+        val sheet = l.getChildAt(0) as OpeningSheet
+        assertTrue("the window opens with the tap, before Android has brought it: ${sheet.grown}", sheet.grown > 0.2f)
         assertEquals(5, drawn.size)
         assertTrue("on its way up: ${drawn.last().translationY} of $fromY", drawn.last().translationY < fromY * 0.8f)
         assertEquals("the real one can't be seen meanwhile", 0f, front.getChildAt(0).alpha, 0f)
@@ -126,17 +128,60 @@ class ChatHeadDragTest {
         val row = drawn.map { it.translationX }
         assertTrue("one beside the other: $row", row.zipWithNext().all { (a, b) -> b - a > 150 }); assertTrue(drawn.all { it.alpha == 1f })
         pass(500)
+        assertEquals("the sheet stays until the chat is drawn", 1f, sheet.grown, 0f); assertTrue(ChatHeadService.sheetUp.value)
+        service.get().windowReady(); pass(300)
+        assertTrue(!ChatHeadService.sheetUp.value)
         assertNull("the real ones took over", layer())
         heads.forEachIndexed { i, h -> assertEquals(row[i], at(h).x.toFloat(), 1f); assertEquals(1f, (h as ViewGroup).getChildAt(0).alpha, 0f) }
 
         // closed, tapped again and closed at once: they go home, nothing is left behind
         // (the next chat with something new may stand in front then)
         fun home() { assertTrue(heads.all { at(it).x == fromX && at(it).y in fromY..fromY + 42 }); assertEquals(fromY, heads.minOf { at(it).y }) }
-        service.get().chatClosed(now = true); pass(500)
-        home()
+        service.get().chatClosed(now = true); pass(130)
+        assertTrue("home on the layer too", (0 until layer()!!.childCount).map { layer()!!.getChildAt(it) }.last().translationY > 100)
+        assertTrue(heads.all { (it as ViewGroup).getChildAt(0).alpha == 0f })
+        pass(500)
+        assertNull(layer()); home()
         touch(MotionEvent.ACTION_DOWN); pass(48); touch(MotionEvent.ACTION_UP); pass(80); service.get().chatClosed(now = true); pass(700)
         assertNull(layer()); home(); assertEquals(1f, front.getChildAt(0).alpha, 0f)
         service.destroy(); pass(100)
+    }
+
+    /** Taken while the chat's window closes: the Porch head comes along too (it stayed behind sometimes, 31 Dec 2026). */
+    @Test fun `none stays behind when they are taken while the window closes`() {
+        org.robolectric.shadows.ShadowChoreographer.setPaused(true)
+        org.robolectric.shadows.ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
+        Fake.signIn()
+        ShadowSettings.setCanDrawOverlays(true)
+        for (chats in listOf(listOf("a"), listOf("a", "b", "c", "d"))) for (early in listOf(true, false)) {
+            val service = Robolectric.buildService(ChatHeadService::class.java).create()
+            chats.forEach { service.get().onStartCommand(Intent(context, ChatHeadService::class.java).putExtra("chat_id", it).putExtra("title", "Test $it")
+                .putExtra("profile_id", com.porch.app.data.AppState.me!!.id), 0, 1) }
+            pass(600)
+            val windows = { (Shadow.extract<ShadowWindowManagerImpl>(service.get().getSystemService(WindowManager::class.java)).views).toList() }
+            val heads = windows().filter { it is ViewGroup && at(it).width == WindowManager.LayoutParams.WRAP_CONTENT && it.contentDescription != null }
+            fun layer() = windows().lastOrNull { at(it).width == WindowManager.LayoutParams.MATCH_PARENT } as ViewGroup?
+            service.get().chatShown(chats.last()); pass(900)
+            assertNull(layer())
+            val one = heads.last(); val down = SystemClock.uptimeMillis(); val x = at(one).x + 90f; val y = at(one).y + 90f
+            fun touch(what: Int, dx: Float, dy: Float) = MotionEvent.obtain(down, SystemClock.uptimeMillis(), what, x + dx, y + dy, 0).let { one.dispatchTouchEvent(it); it.recycle() }
+            touch(MotionEvent.ACTION_DOWN, 0f, 0f); pass(48)
+            // the window closes before the finger has moved, or while it is already pulling one out of the row
+            if (early) { service.get().chatClosed(now = true); pass(32) }
+            touch(MotionEvent.ACTION_MOVE, -100f, 300f); pass(32)
+            if (!early) { service.get().chatClosed(now = true); pass(32) }
+            touch(MotionEvent.ACTION_MOVE, -300f, 900f); pass(900)
+            val l = layer()!!
+            val drawn = (0 until l.childCount).map { l.getChildAt(it) }.dropWhile { it !is BinCircle }.drop(1)
+            assertEquals("$chats early=$early: all of them are on the layer", chats.size + 1, drawn.size)
+            val front = drawn.last()
+            assertEquals(at(one).x.let { x - 90f } - 300f, front.translationX, 1f)
+            drawn.forEach { assertEquals("$chats early=$early", front.translationX, it.translationX, 3f); assertTrue(it.translationY - front.translationY in -1f..45f) }
+            assertTrue("no real one can be seen", heads.all { (it as ViewGroup).getChildAt(0).alpha == 0f })
+            touch(MotionEvent.ACTION_UP, -300f, 900f); pass(700)
+            assertNull(layer()); assertTrue(heads.all { (it as ViewGroup).getChildAt(0).alpha == 1f }); assertEquals(1, heads.map { at(it).x }.toSet().size)
+            service.destroy(); pass(200)
+        }
     }
 
     /** Dropped in the bin: it takes hold, lets go again further off, and what was dropped is gone afterwards. */

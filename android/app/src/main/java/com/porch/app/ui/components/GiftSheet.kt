@@ -103,7 +103,7 @@ internal fun GiftBody(info: GiftInfo?, error: String?, busy: Boolean, known: Lon
         }, color = quiet, maxLines = if (error != null) 2 else 1, overflow = TextOverflow.Ellipsis)
         OutlinedTextField(text, { v -> text = v.filter { it in '0'..'9' }.take(10).trimStart('0') }, Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(16.dp), enabled = !busy,
             leadingIcon = { CoinMark(26.dp) }, label = { Text("How many coins?") }, isError = balance != null && amount > balance, textStyle = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             supportingText = { Text(if (balance == null || amount == 0L) "Any amount you have" else if (amount > balance) "You have ${coins(balance)}" else "${coins(balance - amount)} left after this") })
         Row(horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
             listOf(10L, 50L, 100L, 500L).forEach { n ->
