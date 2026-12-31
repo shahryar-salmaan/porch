@@ -458,6 +458,7 @@ const en = {
   openStory: 'Open story',
   openStoryOf: 'Open {name}’s story',
   storyGone: "This story isn't available anymore",
+  storyEnded: 'The story is over', draftSign: 'Draft:',
   storyRepliedThem: 'You replied to their story',
   storyReactedYou: 'Reacted to your story',
   storyReactedThem: 'You reacted to their story',

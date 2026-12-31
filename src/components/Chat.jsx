@@ -64,6 +64,8 @@ import { CHAT_JUMP_MAX, CHAT_SEARCH_LIMIT, chatSearchPattern, liveMatches, searc
 import { QUICK_DEFAULT, THEMES, bigEmoji, messageActionTop, themeVars } from '../lib/chatStyle.js';
 import { useShopTheme, useWorn } from '../lib/looks.js';
 import { bubbleOf } from '../lib/bubbles.js';
+import { draftLine, draftOf, keepDraft } from '../lib/drafts.js';
+import { storyOver } from '../lib/storyRefs.js';
 import WornBubble from './WornBubble.jsx';
 import { CallButton, CallLine } from './Call.jsx';
 import { callsWork, startCall } from '../lib/calls.js';
@@ -292,6 +294,7 @@ export function ChatList({ section }) {
               : said && c.last_sender_name ? `${c.last_sender_name.split(' ')[0]}: ${said}` : said;
             const unread = Number(c.unread) > 0;
             const muted = isMuted(c.muted_until);
+            const draft = draftLine(me.id, c.id);
             return (
               <a key={c.id} className={`chat-row ${unread ? 'unread' : ''} ${muted ? 'muted' : ''}`} href={`#/c/${c.id}`}>
                 <StoryPicture profile={pic} size={56} />
@@ -305,7 +308,7 @@ export function ChatList({ section }) {
                   {c.last_message_at && <span className="chat-when">{listTime(c.last_message_at)}</span>}
                   </div>
                   <div className="chat-preview">
-                    <span className="ellipsis">{c.last_kind === 'temporary' && <Icon name="timer" size={14} className="timer-sign" />}{preview || (c.kind === 'group' ? t('membersCount', { n: Number(c.member_count) }) : '')}</span>
+                    <span className="ellipsis">{draft ? <><b className="draft-sign">{t('draftSign')}</b> {plainNames(draft)}</> : c.last_kind === 'temporary' && <Icon name="timer" size={14} className="timer-sign" />}{!draft && (preview || (c.kind === 'group' ? t('membersCount', { n: Number(c.member_count) }) : ''))}</span>
                     <span className="chat-end">
                       {unread ? <span className={`unread-dot ${muted ? 'quiet' : ''}`} aria-label={t('unreadCount', { n: Number(c.unread) })} />
                         : c.last_seen && <span className="chat-seen" role="img" aria-label={t('seen')} title={t('seen')}><Avatar profile={{ ...pic, id: null }} size={16} /></span>}
@@ -1318,7 +1321,8 @@ function OneChat({ chatId }) {
         <p className="muted center">{t('limitedChat')} <a className="link" href="#/">{t('suspendedSeeWhy')}</a></p>
       ) : (
         <Composer
-          key={editing?.id || 'new'}
+          key={editing?.id || chatId}
+          draftKey={editing ? null : [me.id, chatId, !chat.disappearing_seconds]}
           members={members.filter((x) => x.profile.id !== me.id).map((x) => x.profile)}
           replyTo={replyTo}
           replySender={replyTo ? memberById[replyTo.sender_id]?.profile : null}
@@ -1528,7 +1532,7 @@ function Message({ m: msg, removes = false, onJump = null, flash = false, canPin
                 ? t(fromMe ? 'storyReactedThem' : 'storyReactedYou')
                 : t(fromMe ? 'storyRepliedThem' : 'storyRepliedYou')}
             </span>
-            <StoryThumb storyRef={m.story_ref} meId={meId} />
+            <StoryThumb storyRef={m.story_ref} sent={m.created_at} meId={meId} />
           </div>
         )}
         {m.forwarded && !deleted && <span className="fwd-label"><Icon name="reply" size={13} /> {t('forwardedLabel')}</span>}
@@ -1650,8 +1654,9 @@ function Message({ m: msg, removes = false, onJump = null, flash = false, canPin
 
 // Search this chat's messages; tap a result to jump to it.
 /** The small picture of a story a message replied to. Tapping it opens the story while it is still up. */
-function StoryThumb({ storyRef, meId }) {
+function StoryThumb({ storyRef, sent, meId }) {
   const t = useT();
+  const over = storyOver(storyRef, sent);
   const [open, setOpen] = useState(null);
   const [busy, setBusy] = useState(false);
   const show = async () => {
@@ -1669,10 +1674,11 @@ function StoryThumb({ storyRef, meId }) {
   };
   return (
     <>
-      <button type="button" className={`story-thumb ${busy ? 'busy' : ''}`} aria-label={t('openStory')} onClick={show}
+      {over !== null ? <button type="button" className={`story-over ${busy ? 'busy' : ''}`} onClick={show}><Icon name="clock" size={14} /><span className="ellipsis">{over || t('storyEnded')}</span></button>
+        : <button type="button" className={`story-thumb ${busy ? 'busy' : ''}`} aria-label={t('openStory')} onClick={show}
         style={storyRef.image_url ? undefined : { background: storyRef.bg || '#333' }}>
         {storyRef.image_url ? <img src={storyRef.image_url} alt="" loading="lazy" /> : <span>{storyRef.text}</span>}
-      </button>
+      </button>}
       {open && createPortal(<StoryViewer groups={[open]} start={0} startStory={storyRef.id} onClose={() => setOpen(null)} />, document.body)}
     </>
   );
@@ -1889,9 +1895,11 @@ function TrayPhoto({ file, onRemove }) {
   );
 }
 
-function Composer({ members, replyTo, replySender, editing, onCancel, onTyping, onSend, quick, textOnly, timer, onTimer, allowEveryone, onPoll, onEditLast, typeAgain }) {
+function Composer({ members, replyTo, replySender, editing, onCancel, onTyping, onSend, quick, textOnly, timer, onTimer, allowEveryone, onPoll, onEditLast, typeAgain, draftKey }) {
   const t = useT();
-  const [text, setText] = useState(editing?.body || '');
+  const [text, setText] = useState(() => editing?.body || (draftKey?.[2] ? draftOf(...draftKey) : ''));
+  const [draftMe, draftChat, keepsDraft] = draftKey || [];
+  useEffect(() => { if (draftChat) keepDraft(draftMe, draftChat, keepsDraft ? text : ''); }, [draftMe, draftChat, keepsDraft, text]);
   const [files, setFiles] = useState([]); // photos waiting to be sent, up to ten in one message
   const pick = (more) => {
     const { files: next, tooMany } = addPhotos(files, more, MAX_PHOTOS);

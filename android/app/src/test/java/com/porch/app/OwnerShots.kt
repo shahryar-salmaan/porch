@@ -177,6 +177,12 @@ class OwnerShots {
                 senderName = null, senderAvatar = null, showAvatar = who == "bub", quoted = null, quotedName = "", reactions = if (i == 2) listOf(com.porch.app.data.MessageReaction(3, "a", "love")) else emptyList(),
                 onLongPress = {}, onReply = {}, onOpenReactions = {}, onOpenSender = {}, onOpenProfile = {}) }
         } }
+        shot("story-over", true) { Column(androidx.compose.ui.Modifier.padding(horizontal = 12.dp)) {
+            listOf("Story" to "So beautiful!", "Eid Mubarak everyone, see you all at the mela tomorrow" to "Same to you").forEachIndexed { i, (story, w) -> com.porch.app.ui.chats.MessageBubble(
+                com.porch.app.data.Message(i + 1L, "c", "p$i", w, createdAt = "2026-01-02T10:00:00Z", storyRef = com.porch.app.data.StoryRef(4, text = story)), i == 1, first = true, last = true,
+                senderName = null, senderAvatar = null, showAvatar = i == 0, quoted = null, quotedName = "", reactions = emptyList(),
+                onLongPress = {}, onReply = {}, onOpenReactions = {}, onOpenSender = {}, onOpenProfile = {}) }
+        } }
         listOf(true, false).forEach { dark -> shot("bubbles-all", dark) { Column { items.filter { it.kind == "bubble" }.chunked(3).take(6).forEach { r -> androidx.compose.foundation.layout.Row { r.forEach { com.porch.app.ui.components.BubbleWords(it, "Cha at 5?", small = 0.8f) } } } } } }
         items.filter { it.art != null }.forEach { i ->
             val layers = com.porch.app.ui.components.frameArt(i)

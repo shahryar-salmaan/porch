@@ -10,6 +10,7 @@ import { CallCorner } from './components/Call.jsx';
 import { useStatusClock } from './lib/myStatus.js';
 import { useBrowserNotifications } from './lib/browserNotify.js';
 import { forgetChatFiles } from './lib/attachment.js';
+import { forgetDrafts } from './lib/drafts.js';
 import { fetchFriendships, forgetChats, friendlyError, loadMyChats } from './lib/util.js';
 import { translate, useT } from './lib/i18n.jsx';
 import Auth, { NewPassword } from './components/Auth.jsx';
@@ -120,7 +121,7 @@ function Root() {
         window.location.hash = '#/';
         return window.location.reload();
       }
-      if (event === 'SIGNED_OUT') { forgetChats(); forgetChatFiles(); accounts?.drop(last); }
+      if (event === 'SIGNED_OUT') { forgetChats(); forgetChatFiles(); forgetDrafts(); accounts?.drop(last); }
       last = s?.user.id || null;
       setSession(s);
       if (event === 'PASSWORD_RECOVERY') setRecovery(true);

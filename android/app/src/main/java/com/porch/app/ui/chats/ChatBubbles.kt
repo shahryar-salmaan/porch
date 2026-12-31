@@ -279,7 +279,7 @@ fun MessageBubble(
                     }
                     if (quoted != null) QuotedLine(quoted, quotedName, mine, onOpenQuote)
                     if (note != null) NoteLine(note.note, mine)
-                    if (m.storyRef != null && !deleted) StoryLine(m.storyRef, mine, onlyEmoji(m.body), onOpenProfile, m.body == com.porch.app.ui.home.SUPER_HEART)
+                    if (m.storyRef != null && !deleted) StoryLine(m.storyRef, mine, onlyEmoji(m.body), onOpenProfile, m.body == com.porch.app.ui.home.SUPER_HEART, storyOver(m.storyRef, m.createdAt))
                     val hasPhoto = !deleted && msg.imageUrl != null
                     val emojiOnly = !deleted && !hasPhoto && msg.audioUrl == null && onlyEmoji(m.body)
                     // double tap: your quick reaction (again to take it back), like Instagram, on every kind of message
@@ -471,7 +471,7 @@ private fun StatusText(words: String, mine: Boolean) = Text(
 
 /** "Replied to your story" with a small portrait picture of the story, above the reply (like Instagram). */
 @Composable
-private fun StoryLine(ref: com.porch.app.data.StoryRef, mine: Boolean, reaction: Boolean, onOpenProfile: (String) -> Unit, big: Boolean = false) {
+private fun StoryLine(ref: com.porch.app.data.StoryRef, mine: Boolean, reaction: Boolean, onOpenProfile: (String) -> Unit, big: Boolean = false, over: String? = null) {
     // Tapping the picture opens the story itself, while it is still up (or always, for your own).
     var open by remember { mutableStateOf<Pair<com.porch.app.data.StoryGroup, Long>?>(null) }
     var loading by remember { mutableStateOf(false) }
@@ -502,6 +502,7 @@ private fun StoryLine(ref: com.porch.app.data.StoryRef, mine: Boolean, reaction:
             },
             style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp))
+        if (over != null) { StoryOverLine(over, loading) { openStory() }; return@Column }
         val bg = runCatching { Color(android.graphics.Color.parseColor(ref.bg ?: "#333333")) }.getOrDefault(Color.DarkGray)
         Box(
             Modifier.size(width = 92.dp, height = 150.dp).clip(RoundedCornerShape(14.dp))
