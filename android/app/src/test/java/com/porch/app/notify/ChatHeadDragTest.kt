@@ -134,6 +134,14 @@ class ChatHeadDragTest {
         assertNull("the real ones took over", layer())
         heads.forEachIndexed { i, h -> assertEquals(row[i], at(h).x.toFloat(), 1f); assertEquals(1f, (h as ViewGroup).getChildAt(0).alpha, 0f) }
 
+        // another one touched in the row: none of them moves (they bunched up and spread out again, 1 Jan 2027)
+        touch(MotionEvent.ACTION_DOWN); pass(120)
+        layer()!!.let { up ->
+            assertEquals(row, (0 until up.childCount).map { up.getChildAt(it) }.dropWhile { it !is BinCircle }.drop(1).map { it.translationX })
+            assertEquals("drawn at full strength", 0, at(up).flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)
+        }
+        touch(MotionEvent.ACTION_CANCEL); pass(300); assertNull(layer())
+
         // closed, tapped again and closed at once: they go home, nothing is left behind
         // (the next chat with something new may stand in front then)
         fun home() { assertTrue(heads.all { at(it).x == fromX && at(it).y in fromY..fromY + 42 }); assertEquals(fromY, heads.minOf { at(it).y }) }

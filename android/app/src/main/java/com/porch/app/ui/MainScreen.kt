@@ -343,7 +343,7 @@ fun MainScreen() {
                         }
                     }
                 }
-                SnackbarHost(snackbar)
+                SnackbarHost(snackbar, if (dest?.hasRoute(ChatRoute::class) == true) Modifier.imePadding().padding(bottom = com.porch.app.ui.components.ABOVE_BOX) else Modifier)
             }
         },
         bottomBar = {

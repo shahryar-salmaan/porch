@@ -84,6 +84,14 @@ internal fun ReportProblemSection() {
             error = if (got.isEmpty()) "Those pictures can't be used. Please pick others." else null
         }
     }
+    var crash by remember { mutableStateOf(com.porch.app.CrashLog.waiting(context)) }
+    crash?.let { text -> CrashCard(busy) {
+        busy = true
+        scope.launch {
+            com.porch.app.CrashLog.send(context, text).onSuccess { crash = null; reload++; AppState.toast("Thank you! We got it.") }.onFailure { AppState.toast(Errors.message(it)) }
+            busy = false
+        }
+    } }
     ReportProblemBody(kind, { kind = it }, words, { words = it.take(2000) }, pictures, onAdd = { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
         onRemove = { i -> pictures = pictures.filterIndexed { x, _ -> x != i } }, busy, error, sent) {
         busy = true; error = null
@@ -93,6 +101,16 @@ internal fun ReportProblemSection() {
                 .onFailure { error = Errors.message(it) }
             busy = false
         }
+    }
+}
+
+/** Porch closed by itself and the details are still on this phone. */
+@Composable
+internal fun CrashCard(busy: Boolean, onSend: () -> Unit) = SettingsCard {
+    CardForm {
+        Text("Porch closed unexpectedly", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Text("The technical details are still on this phone. They only say where the app failed, not your messages.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        BusyButton("Send details", busy, onClick = onSend)
     }
 }
 

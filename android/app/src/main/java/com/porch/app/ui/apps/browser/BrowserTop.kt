@@ -75,15 +75,15 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.sp
 
-/** The one bar of the Browser, on top as in Chrome (the owner's wish): Home, the address, a new tab, the tabs and the menu. */
+/** The one bar of the Browser, on top as in Chrome (the owner's wish): Home, the address, Minimize, a new tab, the tabs and the menu. */
 @Composable
-internal fun TopBar(look: BarLook, tabs: Int, start: Boolean, onHome: () -> Unit, onLeave: () -> Unit, onType: () -> Unit, onShield: () -> Unit, onNew: () -> Unit, onTabs: () -> Unit, onMenu: () -> Unit, menu: @Composable () -> Unit = {}) {
+internal fun TopBar(look: BarLook, tabs: Int, start: Boolean, onHome: () -> Unit, onLeave: () -> Unit, onType: () -> Unit, onShield: () -> Unit, onNew: () -> Unit, onTabs: () -> Unit, onMenu: () -> Unit, onSmall: () -> Unit = {}, menu: @Composable () -> Unit = {}) {
     val ink = MaterialTheme.colorScheme.onSurface
     val mine = if (look.private) PrivateInk else ink
     Column {
         Row(Modifier.fillMaxWidth().height(58.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (start) IconButton(onClick = onLeave) { Icon(PorchIcons.Back, "Leave the Browser") }
-            else IconButton(onClick = onHome) { Icon(PorchIcons.Home, "Start page") }
+            if (start) BarSign(onLeave) { Icon(PorchIcons.Back, "Leave the Browser") }
+            else BarSign(onHome) { Icon(PorchIcons.Home, "Start page") }
             if (start) Spacer(Modifier.weight(1f))
             else Row(Modifier.weight(1f).height(44.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh)
                 .then(if (look.private) Modifier.border(1.5.dp, PrivateInk, CircleShape) else Modifier)
@@ -95,19 +95,25 @@ internal fun TopBar(look: BarLook, tabs: Int, start: Boolean, onHome: () -> Unit
                 // a long address is cut at the front: the end of a site's name says whose it is
                 Text(look.site.removePrefix("www."), Modifier.weight(1f).padding(end = 14.dp), maxLines = 1, overflow = TextOverflow.StartEllipsis, color = ink)
             }
-            if (!start) IconButton(onClick = onNew) { Icon(PorchIcons.Plus, if (look.private) "New private tab" else "New tab") }
-            IconButton(onClick = onTabs) {
+            // straight to Porch, the page stays in a bubble (the owner's wish: it was hard to find in the menu)
+            if (!start) BarSign(onSmall) { Icon(PorchIcons.Shrink, "Minimize", Modifier.size(21.dp)) }
+            if (!start) BarSign(onNew) { Icon(PorchIcons.Plus, if (look.private) "New private tab" else "New tab") }
+            BarSign(onTabs) {
                 Box(Modifier.size(23.dp).border(2.dp, mine, RoundedCornerShape(7.dp)).semantics { contentDescription = if (tabs == 1) "1 tab" else "$tabs tabs" }, contentAlignment = Alignment.Center) {
                     Text(if (tabs > 99) "∞" else "$tabs", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = mine)
                 }
             }
-            Box { IconButton(onClick = onMenu) { Icon(PorchIcons.More, "Browser menu") }; menu() }
+            Box { BarSign(onMenu) { Icon(PorchIcons.More, "Browser menu") }; menu() }
         }
         Box(Modifier.fillMaxWidth().height(2.dp)) {
             if (look.loading && !start) Box(Modifier.fillMaxWidth(look.progress.coerceIn(8, 100) / 100f).height(2.dp).background(if (look.private) PrivateInk else MaterialTheme.colorScheme.primary))
         }
     }
 }
+
+/** A little narrower than the usual button, so five of them leave room for the address on a small phone. */
+@Composable
+private fun BarSign(onClick: () -> Unit, picture: @Composable () -> Unit) = Box(Modifier.size(width = 42.dp, height = 48.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onClick), contentAlignment = Alignment.Center) { picture() }
 
 /**
  * The address bar while someone types. Before the first letter: what they looked for and opened lately. Then their own pages that fit.

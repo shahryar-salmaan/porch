@@ -549,7 +549,8 @@ class ChatHeadService : Service() {
         }
         if (drag != null) { image.alpha = 0f; badge.alpha = 0f }   // the drag layer is showing the heads
         if (covers > 0) { frame.alpha = 0f; params.flags = params.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE }
-        wm.addView(frame, params)
+        // the permission can be taken away at any moment, and some phones refuse although it is given: then no heads, never a crash
+        if (runCatching { wm.addView(frame, params) }.isFailure) { stopSelf(); return head }
         heads[chatId] = head; lying.add(chatId)
         if (chatId == LIST) order.add(0, chatId) else order.add(chatId)
         return head
@@ -954,13 +955,29 @@ class ChatHeadService : Service() {
             pieces.asReversed().forEach { layer.addView(it.view, FrameLayout.LayoutParams(dp(68), dp(68))) }
             val p = WindowManager.LayoutParams(
                 WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT, overlayType,
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
-                    WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS, PixelFormat.TRANSLUCENT,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
+                    if (Build.VERSION.SDK_INT >= 33) WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL else WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
+                PixelFormat.TRANSLUCENT,
             ).apply { gravity = Gravity.TOP or Gravity.START; wholeScreen() }
+            if (Build.VERSION.SDK_INT >= 33) letTouchesThrough(p)
             if (runCatching { wm.addView(layer, p) }.isFailure) return false
             android.view.Choreographer.getInstance().postFrameCallback(this)
             return true
         }
+
+        /**
+         * Since Android 12 a layer over other apps marked "not touchable" is drawn at 80% at most: the heads went dim while
+         * they moved, and the app below was seen through the opening chat (1 Jan 2027). So it takes touches, but nowhere.
+         */
+        @androidx.annotation.RequiresApi(33)
+        private fun letTouchesThrough(p: WindowManager.LayoutParams) = layer.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) {
+                if (runCatching { checkNotNull(v.rootSurfaceControl).setTouchableRegion(android.graphics.Region()) }.isSuccess) return
+                p.flags = p.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                v.post { runCatching { wm.updateViewLayout(v, p) } }
+            }
+            override fun onViewDetachedFromWindow(v: View) = Unit
+        })
 
         /** Where the finger wants the front head. */
         fun to(toX: Float, toY: Float) {
@@ -980,7 +997,8 @@ class ChatHeadService : Service() {
             if (!leaving) moveBin()
             if (settling == null && goal == null && (held || pull > 0f)) place()
             // the heads behind trail after the front one instead of moving as one block
-            if (settling == null && goal == null) pieces.forEachIndexed { depth, it ->
+            // (only touched, they stay where they are: in the row they bunched up with every tap)
+            if (settling == null && goal == null && !pressed) pieces.forEachIndexed { depth, it ->
                 if (depth > 0) { val k = 0.42f / depth; val front = pieces[0]; it.put(it.x + (front.x - it.x) * k, it.y + (front.y + minOf(depth, 2) * dp(7) * (1 - pull) - it.y) * k) }
             }
             android.view.Choreographer.getInstance().postFrameCallback(this)
@@ -1026,7 +1044,7 @@ class ChatHeadService : Service() {
         anim.addUpdateListener {
             val f = it.animatedValue as Float
             d.pieces.forEachIndexed { depth, p ->
-                val (x, y) = place(depth); val (fx, fy) = from[depth]
+                val (x, y) = place(depth); val (fx, fy) = from.getOrNull(depth) ?: return@forEachIndexed
                 p.put(fx + (x - fx) * f, fy + (y - fy) * f)
             }
         }

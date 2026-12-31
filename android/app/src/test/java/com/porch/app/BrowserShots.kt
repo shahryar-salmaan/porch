@@ -31,6 +31,8 @@ class BrowserShots {
     @Test fun elsewhere() = shot("browser-start-elsewhere", true) { frame(BarLook(), start = true) { StartPage(false, kept, {}, {}, {}, {}, {}, GoOn("Some project", "https://github.com/a"), sync = SyncStage.Elsewhere, now = 1_100_000) } }
     @Test fun menu() { listOf(false, true).forEach { d -> shot("browser-menu", d) { MenuBody(MenuLook(page = true, marked = true, back = true, stopped = 8, tools = Tool.of(Tool.USUAL), on = setOf(Tool.Computer)), acts) {} } } }
     @Test fun private() = shot("browser-private", true) { frame(BarLook(private = true), start = true) { StartPage(true, kept, {}, {}, {}, {}) } }
+    @Config(qualifiers = "w360dp-h640dp-xhdpi")
+    @Test fun bar() = shot("browser-bar-small") { Column { TopBar(BarLook("en.wikipedia.org", true), 3, false, {}, {}, {}, {}, {}, {}, {}); com.porch.app.ui.settings.CrashCard(false) {} } }
     @Test fun unsafe() = shot("browser-unsafe") { frame(BarLook("bank.example.com", false)) { TroublePage(Trouble.Unsafe, "bank.example.com", {}, {}, {}, {}) } }
     @Test fun ad() = shot("browser-ad", true) { frame(BarLook("www.facebook.com", true), offer = true) { TroublePage(Trouble.Ad, "ads.example.com", {}, {}, {}, {}) } }
     @Test fun typing() = shot("browser-typing", true) { Typing("", {}, {}, { suggestions(it, kept.marks, kept.visits) }, "Google", lately(listOf(Visit("https://www.google.com/search?q=train+to+sylhet", "", 3)) + kept.visits), { "copied" }) }
