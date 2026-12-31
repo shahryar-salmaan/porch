@@ -243,6 +243,13 @@ object ChatCache {
         if (com.porch.app.data.leavesHole(newer, com.porch.app.data.NEWS_MOST, last)) startOf.remove(chatId)
         val merged = com.porch.app.data.joinNews(now.messages, newer, com.porch.app.data.NEWS_MOST, last)
         keep(context, profileId, chatId, now.copy(messages = merged))
+        caughtUp.emit(chatId to merged)
+    }
+    /** What a push brought, for the chat if it was opened meanwhile. */
+    val caughtUp = kotlinx.coroutines.flow.MutableSharedFlow<Pair<String, List<Message>>>(extraBufferCapacity = 8)
+    /** What a chat's screen has now; unseen, it never writes over newer messages. */
+    fun note(chatId: String, value: Loaded, seen: Boolean) {
+        loaded[chatId] = if (seen) value else value.copy(messages = com.porch.app.data.keepNewer(value.messages, loaded[chatId]?.messages.orEmpty()))
     }
 
     private val gettingReady = java.util.concurrent.atomic.AtomicReference<String?>(null)
@@ -1116,6 +1123,8 @@ private fun OneChat(
     /** What came in since we last had everything. */
     suspend fun refreshNews() { val since = upTo[0]; attempt { Repo.messagesAfter(chatId, since) }.onSuccess { mergeNews(it, since) } }
 
+    LaunchedEffect(chatId) { ChatCache.caughtUp.collect { (id, all) -> if (id == chatId && messages.isNotEmpty()) mergeNews(all.filter { it.id > 0 }, upTo[0], limit = 1) } }
+
     var markedRead by remember(chatId, me.id) { mutableStateOf(0L) }
     suspend fun markRead() {
         if (com.porch.app.data.ViewAs.on) return
@@ -1209,7 +1218,7 @@ private fun OneChat(
     // you saw last, not the copy from when you first opened it. Saved on the phone on leaving.
     LaunchedEffect(chatId) {
         snapshotFlow { if (loaded && info != null) ChatCache.Loaded(info, members, messages.filter { it.id > 0 }.takeLast(300)) else null }
-            .collect { if (it != null) ChatCache.loaded[chatId] = it }
+            .collect { if (it != null) ChatCache.note(chatId, it, seen = Notifier.visibleChatId == chatId) }
     }
     DisposableEffect(chatId) {
         onDispose { ChatCache.loaded[chatId]?.let { ChatCache.keep(context, me.id, chatId, it) } }
@@ -1376,6 +1385,7 @@ private fun OneChat(
             when (e) {
                 Lifecycle.Event.ON_RESUME -> {
                     // what came in by push while this chat was kept ready: there from the first frame
+                    live = false   // (simply there, not sliding in)
                     if (resumes > 0) ChatCache.loaded[chatId]?.messages?.let { mergeNews(it.filter { m -> m.id > 0 }, upTo[0], limit = 1) }
                     resumes++; Notifier.visibleChatId = chatId; if (!inBubble) Notifier.clearChat(context, chatId)
                     if (insidePorch) com.porch.app.notify.ChatHeads.setInAppChat(chatId)
