@@ -1,3 +1,4 @@
+import { takeShared } from '../lib/shared.js';
 import { GenderQuestion } from './ReportProblem.jsx';
 import { newOnFirstPage } from '../lib/newPosts.js';
 import { usePin } from '../lib/pins.js';
@@ -125,7 +126,7 @@ function AddPhotoCard() {
 export function Composer({ communityId = null }) {
   const { me, rel } = useApp();
   const t = useT();
-  const [text, setText] = useState('');
+  const [text, setText] = useState(() => (communityId ? '' : takeShared()));   // shared from another app
   // your default audience (Settings > Privacy), or Public
   const preferred = me.default_audience || 'public';
   const startAudience = me.is_page ? 'public' : me.is_private && preferred === 'public' ? 'friends' : preferred;

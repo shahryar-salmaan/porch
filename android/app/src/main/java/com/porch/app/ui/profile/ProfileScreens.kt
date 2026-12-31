@@ -384,7 +384,7 @@ fun ProfileScreen(
                 if (p != null) Box {
                     IconButton(onClick = { menu = true }) { Icon(PorchIcons.More, "More") }
                     DropdownMenu(menu, { menu = false }) {
-                        DropdownMenuItem(text = { Text("Share profile link") }, leadingIcon = { Icon(PorchIcons.Share, null) },
+                        DropdownMenuItem(text = { Text("Share profile") }, leadingIcon = { Icon(PorchIcons.Share, null) },
                             onClick = { menu = false; shareProfile(context, p) })
                         if (p.id == me.id && !com.porch.app.data.ViewAs.on) DropdownMenuItem(text = { Text("View as") }, leadingIcon = { Icon(PorchIcons.Eye, null) },
                             onClick = { menu = false; onPreview() })
@@ -621,7 +621,7 @@ internal fun OwnProfileButtons(onEdit: () -> Unit, onStyle: (() -> Unit)? = null
     }
     Box(Modifier.size(38.dp).clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh)
         .clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = "Share profile", onClick = onShare), contentAlignment = Alignment.Center) {
-        Icon(PorchIcons.Share, "Share profile", Modifier.size(18.dp))
+        Icon(PorchIcons.Qr, "Share profile", Modifier.size(19.dp))
     }
 }
 
@@ -1380,7 +1380,10 @@ private fun shareGroup(context: android.content.Context, g: Community) {
 /** Opens the share sheet with a link to this profile. */
 private fun profileUrl(p: Profile): String = "${BuildConfig.SITE_URL.trimEnd('/')}/@${p.username}"
 
-private fun shareProfile(context: android.content.Context, p: Profile) {
+/** Their QR card, with every way to share it. */
+private fun shareProfile(context: android.content.Context, p: Profile) { if (BuildConfig.SITE_URL.startsWith("http")) QrCard.of = p else shareLink(context, p) }
+
+internal fun shareLink(context: android.content.Context, p: Profile) {
     val site = BuildConfig.SITE_URL.trimEnd('/')
     val link = if (site.startsWith("http")) profileUrl(p) else "porch://u/${p.username}"
     val send = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, link) }

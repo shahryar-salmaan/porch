@@ -46,6 +46,8 @@ internal class StoryPiece(val id: Int, text: String = "", val sticker: String? =
     var turn by mutableFloatStateOf(0f)
     /** Its own size on the screen, before [scale]. */
     var box = IntSize.Zero
+    /** Which of a post's photos its card shows. */
+    var photo by mutableIntStateOf(0)
     val isWords get() = sticker == null && pill == null && post == null
 }
 
@@ -111,6 +113,8 @@ internal class StoryDraft(startPhoto: Uri? = null, startPieces: List<StoryPiece>
     val fill get() = film?.let { fillZoom(it.w, it.h) } ?: fillZoom(shape.width, shape.height)
     /** The post on it, unless its card was thrown away: then the story has nothing to do with it any more. */
     val postId: Long? get() = pieces.firstNotNullOfOrNull { it.post?.id }
+    /** The photo of the post on it, for the colours around when the story has no photo of its own. */
+    val postPhoto: String? get() = pieces.firstOrNull { it.post != null }?.let { p -> p.post!!.photoUrls.let { if (it.isEmpty()) null else it[p.photo % it.size] } }
     val started get() = media != null || pieces.isNotEmpty() || inks.isNotEmpty()
     fun clear() { media = null; moving = false; isFilm = false; film = null; cut = null; pieces.clear(); inks.clear(); caption = ""; place(); ground = Ground.FromPhoto }
     val paint: List<Color> get() = (ground as? Ground.Paint)?.colors ?: own

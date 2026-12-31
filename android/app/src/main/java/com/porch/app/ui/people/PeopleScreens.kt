@@ -93,6 +93,8 @@ fun FriendsScreen(onOpenProfile: (String) -> Unit, onFindPeople: () -> Unit) {
 
     Scaffold(topBar = {
         PorchTopBar(title = { com.porch.app.ui.components.BarTitle("Friends") }, big = true, actions = {
+            // your own card to show, and the scanner for theirs
+            if (!com.porch.app.data.ViewAs.on) IconButton(onClick = { com.porch.app.ui.profile.QrCard.of = AppState.me?.active }) { Icon(PorchIcons.Qr, "Add with a QR code") }
             IconButton(onClick = onFindPeople) { Icon(PorchIcons.AddPeople, "Find people") }
         })
     }) { pad ->

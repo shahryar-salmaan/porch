@@ -91,9 +91,9 @@ private fun Panel(title: String, onDone: () -> Unit, left: @Composable () -> Uni
 @Composable
 internal fun GroundPanel(d: StoryDraft, onTake: (() -> Unit)?, onDone: () -> Unit) = Panel("Background", onDone) {
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = Space.md), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (d.media != null) {
+        if (d.media != null || d.postPhoto != null) {
             val full = d.fill > 1f && d.zoom >= d.fill
-            RoundTool(PorchIcons.Fill, if (full) "Show the whole photo" else "Fill the screen", on = full) { d.place(if (full) 1f else d.fill) }
+            if (d.media != null) RoundTool(PorchIcons.Fill, if (full) "Show the whole photo" else "Fill the screen", on = full) { d.place(if (full) 1f else d.fill) }
             if (onTake != null) RoundTool(PorchIcons.Dropper, "Take a colour from the photo", onClick = onTake)
             PaintDot(d.own, d.ground == Ground.FromPhoto, "The photo's colours") { d.ground = Ground.FromPhoto }
             if (!d.isFilm && android.os.Build.VERSION.SDK_INT >= 31) RoundTool(PorchIcons.Photo, "A soft copy of the photo", on = d.ground == Ground.Blur) { d.ground = Ground.Blur }

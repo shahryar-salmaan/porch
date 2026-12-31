@@ -2141,7 +2141,7 @@ input.ma-check { width: 20px; height: 20px; flex: none; margin: 0; }
 .wallet-cat { display: block; width: 100%; margin: 4px 0; padding: 7px 8px; border: 0; border-radius: 12px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; } .wallet-cat.on { background: var(--soft); } .wallet-bar i { transition: width .4s; } .wallet-bar { height: 6px; border-radius: 3px; margin-top: 5px; overflow: hidden; background: rgba(229, 72, 77, .14); } .wallet-bar i { display: block; height: 100%; border-radius: 3px; background: #e5484d; }
 .wallet-bar.ok { background: rgba(31, 163, 91, .14); } .wallet-bar.ok i { background: #1fa35b; }
 .wallet-emoji { flex: none; width: 40px; height: 40px; border-radius: 50%; background: var(--soft); display: grid; place-items: center; font-size: 20px; }
-.wallet-row > strong { flex: none; } .wallet-in { color: #1fa35b; }
+.wallet-row > strong { flex: none; } .wallet-plan .ma-open .small { white-space: normal; } .wallet-in { color: #1fa35b; }
 .wallet-amount { display: flex; align-items: center; gap: 6px; font-size: 30px; font-weight: 700; } .wallet-amount input { font-size: 30px; font-weight: 700; padding: 6px 10px; }
 .wallet-picks { display: flex; flex-wrap: wrap; gap: 4px; } .wallet-picks button { width: 40px; height: 40px; border: 2px solid transparent; border-radius: 50%; background: none; font-size: 21px; cursor: pointer; padding: 0; } .wallet-picks button.on { background: var(--soft); border-color: var(--ink); }
 
@@ -2791,3 +2791,8 @@ button.note-pic { padding: 0; border: 0; background: none; cursor: pointer; }
 .ms-dot { display: inline-block; flex: none; width: 11px; height: 11px; margin: 0 4px; border-radius: 50%; background: var(--dot); }
 .ms-quiet { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 4px 0 10px; padding: 6px 6px 6px 12px; border-radius: 16px; background: rgba(255, 69, 58, .12); }
 .ms-quiet > button:first-child { flex: 1; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+
+/* QR card */
+.qr-sheet canvas { display: block; width: min(300px, 74%); margin: 4px auto 0; aspect-ratio: 1080 / 1500; border-radius: 22px; background: var(--soft); }
+.qr-colors { display: flex; justify-content: center; gap: 10px; } .qr-colors button { width: 34px; height: 34px; padding: 0; border: 3px solid var(--card); border-radius: 50%; cursor: pointer; } .qr-colors button.on { box-shadow: 0 0 0 2px var(--ink); }
+.qr-actions { justify-content: center; flex-wrap: wrap; gap: 8px; }

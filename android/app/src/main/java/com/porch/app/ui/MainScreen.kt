@@ -270,6 +270,8 @@ fun MainScreen() {
     LaunchedEffect(Unit) { AppState.quoteRequests.collect { write(ComposeRoute(quoteOf = it)) } }
     com.porch.app.ui.home.PostToStory()
     com.porch.app.ui.settings.StatusClock()
+    com.porch.app.ui.components.ShareIntoPorch(onPost = { write(ComposeRoute()) })
+    com.porch.app.ui.profile.QrCardHere()
     LaunchedEffect(Unit) { AppState.composeRequests.collect { write(ComposeRoute()) } }
 
     // Push: save this phone's address, and ask for permission once, after sign-in (not at first launch).

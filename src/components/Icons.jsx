@@ -6,8 +6,7 @@ import {
   Crop, Crown, Ellipsis, Eye, FileText, Flag, Globe, GraduationCap, House, Image, ImagePlay, Info, Laptop, Link,
   Lock, LogOut, MicOff, Phone, PhoneOff, Mail, MailOpen, Map, MapPin, Pin, MessageCircle, Mic, PenLine, Pause, Pencil, Play, Plus, 
   Reply, Search, Settings, Shield, ShieldCheck, Smartphone, Sprout, Square, Star, Sticker, Tag, Trash2, UserPlus, UserRound,
-  Users, VolumeX, X, Archive, ArchiveRestore, ArrowLeftRight, Banknote, CalendarDays, Circle, CreditCard, Landmark, LayoutGrid, ListChecks, MoonStar, Palette, PiggyBank, Shapes, SquareCheck, StickyNote, Wallet, Download as DownloadIcon, ChartBarBig,
-} from 'lucide-react';
+  Users, VolumeX, X, Archive, ArchiveRestore, ArrowLeftRight, Banknote, CalendarDays, Circle, CreditCard, Landmark, LayoutGrid, ListChecks, MoonStar, Palette, PiggyBank, Shapes, SquareCheck, StickyNote, Wallet, Download as DownloadIcon, ChartBarBig, QrCode } from 'lucide-react';
 
 // Porch's own: a coin with the little house, and a paper plane that flies straight (PorchIcons.kt has the same)
 const own = (...paths) => ({ size, strokeWidth, className, style, fill = 'none', ...rest }) => (
@@ -102,6 +101,7 @@ const icons = {
   school: GraduationCap,
   cake: Cake,
   link: Link,
+  qr: QrCode,
   map: Map,
   phone: Smartphone,
   laptop: Laptop,

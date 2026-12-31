@@ -275,6 +275,7 @@ const en = {
   dl_onComputer: 'Get it on your phone',
   dl_onComputerHelp: 'Point your Android phone\'s camera at the code, or open this link on the phone:',
   dl_copyLink: 'Copy link',
+  qr_title: 'QR code', qr_alt: 'QR code for {link}', qr_color: 'Colour of the card', qr_failed: "The card couldn't be made. Please try again.",
   ownerAuthHelp: 'Verify with an authenticator app before starting an investigation. Verification lasts ten minutes.',
   ownerSetup: 'Set up an authenticator',
   ownerSetupInfo: 'Scan this code privately in your authenticator app. Confirming a new authenticator signs you out on other devices. Keep access to your authenticator.',

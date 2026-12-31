@@ -50,6 +50,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleLink(intent: Intent?) {
+        if (com.porch.app.ui.components.ShareInto.read(this, intent)) { com.porch.app.data.ViewAs.leave(); return }   // shared from another app
         val sent = intent?.data ?: return
         // porch.bd/@nadia, tapped anywhere on the phone, opens their profile here
         val uri = if (sent.scheme == "https") com.porch.app.ui.porchWebLink(sent.toString(), BuildConfig.SITE_URL)?.let { android.net.Uri.parse(it.appUri()) } ?: return else sent

@@ -10,6 +10,7 @@ import { fastPhoto } from '../lib/photoHost.js';
 import { Suspense, useCallback, useEffect, useState } from 'react';
 import { useDismiss } from '../lib/useDismiss.js';
 import { Composer } from './Feed.jsx';
+import { QrSheet } from './QrCard.jsx';
 import { Icon } from './Icons.jsx';
 import { supabase } from '../supabase.js';
 import { SwitchTo, signOutText } from './SavedAccounts.jsx';
@@ -682,6 +683,7 @@ function ProfileMenu({ profile, isMe, onPreview, blocked, friends, onUnfriend, o
   const t = useT();
   const { me, accountId } = useApp();
   const [open, setOpen] = useState(false);
+  const [card, setCard] = useState(false);
   const link = `${window.location.origin}/@${encodeURIComponent(profile.username)}`;
   async function share() {
     setOpen(false);
@@ -700,6 +702,7 @@ function ProfileMenu({ profile, isMe, onPreview, blocked, friends, onUnfriend, o
   const ref = useDismiss(open, useCallback(() => setOpen(false), []));
   return (
     <div className="menu-wrap profile-more" ref={ref}>
+      {card && <QrSheet profile={profile} onClose={() => setCard(false)} />}
       <button className="btn icon-only" aria-label={t('moreOptions')} onClick={() => setOpen(!open)}><Icon name="more" size={20} /></button>
       {open && (
         <div className="menu">
@@ -715,6 +718,7 @@ function ProfileMenu({ profile, isMe, onPreview, blocked, friends, onUnfriend, o
             catch { window.prompt(t('dl_copyLink'), link); }
           }}><Icon name="copy" size={18} /> {t('dl_copyLink')}</button>
           <button onClick={share}><Icon name="link" size={18} /> {t('shareProfile')}</button>
+          <button onClick={() => { setOpen(false); setCard(true); }}><Icon name="qr" size={18} /> {t('qr_title')}</button>
           {!isMe && friends && <button onClick={() => { setOpen(false); onUnfriend(); }}><Icon name="friends" size={18} /> {t('unfriend')}</button>}
           {!isMe && <button onClick={report}><Icon name="flag" size={18} /> {t('reportProfile')}</button>}
           {!isMe && <button className="danger-text" onClick={() => { setOpen(false); onBlock(); }}><Icon name="close" size={18} /> {blocked ? t('unblock') : t('block')}</button>}

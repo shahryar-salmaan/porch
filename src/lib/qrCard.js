@@ -12,13 +12,19 @@ export function isDot(n, r, c) {
   return !corner && !(Math.abs(r - mid) <= half && Math.abs(c - mid) <= half);
 }
 
+/** The middle of the three corners: the card's colour, dark enough for every scanner. */
+export const eyeColor = (hex) => `#${[1, 3, 5].map((i) => Math.floor(parseInt(hex.slice(i, i + 2), 16) * 0.5).toString(16).padStart(2, '0')).join('')}`;
+
 const picture = (src) => new Promise((done) => {
   if (!src) { done(null); return; }
   const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => done(i); i.onerror = () => done(null); i.src = src;
 });
 
+const firstPicture = async (all) => { for (const src of all) { const p = await picture(src); if (p) return p; } return null; };
+
+/** [avatar]: where their picture may be, the first that opens is used; none: their first letter. */
 export async function drawCard(canvas, { name, username, avatar, colors }) {
-  const [{ default: QR }, face, logo] = await Promise.all([import('qrcode'), picture(avatar), picture('/icon-512.png'), document.fonts?.ready]);
+  const [{ default: QR }, face, logo] = await Promise.all([import('qrcode'), firstPicture(avatar), picture('/icon-512.png'), document.fonts?.ready]);
   const code = QR.create(profileLink(username), { errorCorrectionLevel: 'H' }).modules, n = code.size;
   canvas.width = CARD_W; canvas.height = CARD_H;
   const g = canvas.getContext('2d'), font = getComputedStyle(document.body).fontFamily;
@@ -31,7 +37,7 @@ export async function drawCard(canvas, { name, username, avatar, colors }) {
   g.beginPath(); g.arc(540, 230, 122, 0, 7); g.fill();
   g.save(); g.beginPath(); g.arc(540, 230, 110, 0, 7); g.clip();
   if (face) { const s = Math.max(220 / face.width, 220 / face.height); g.drawImage(face, 540 - (face.width * s) / 2, 230 - (face.height * s) / 2, face.width * s, face.height * s); }
-  else { g.fillStyle = back; g.fillRect(430, 120, 220, 220); g.fillStyle = '#fff'; g.font = `700 100px ${font}`; g.textAlign = 'center'; g.fillText((name || username).slice(0, 1).toUpperCase(), 540, 266); }
+  else { g.fillStyle = back; g.fillRect(430, 120, 220, 220); g.fillStyle = '#fff'; g.font = `700 100px ${font}`; g.textAlign = 'center'; g.fillText([...(name || username)][0].toUpperCase(), 540, 266); }
   g.restore();
   g.textAlign = 'center';
   const fit = (text, size, weight, most) => { let s = size; do { g.font = `${weight} ${s}px ${font}`; s -= 2; } while (s > 26 && g.measureText(text).width > most); };
@@ -43,7 +49,7 @@ export async function drawCard(canvas, { name, username, avatar, colors }) {
   for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (code.get(r, c) && isDot(n, r, c)) { g.beginPath(); g.arc(x0 + (c + 0.5) * m, y0 + (r + 0.5) * m, m * 0.46, 0, 7); g.fill(); }
   for (const [c, r] of [[0, 0], [n - 7, 0], [0, n - 7]]) {
     const x = x0 + c * m, y = y0 + r * m;
-    g.fillStyle = ink; round(x, y, 7 * m, 7 * m, 2.1 * m); g.fill(); g.fillStyle = '#fff'; round(x + m, y + m, 5 * m, 5 * m, 1.4 * m); g.fill(); g.fillStyle = colors[1]; round(x + 2 * m, y + 2 * m, 3 * m, 3 * m, 0.9 * m); g.fill();
+    g.fillStyle = ink; round(x, y, 7 * m, 7 * m, 2.1 * m); g.fill(); g.fillStyle = '#fff'; round(x + m, y + m, 5 * m, 5 * m, 1.4 * m); g.fill(); g.fillStyle = eyeColor(colors[1]); round(x + 2 * m, y + 2 * m, 3 * m, 3 * m, 0.9 * m); g.fill();
   }
   if (logo) { const s = size * 0.19; g.save(); round(540 - s / 2, y0 + size / 2 - s / 2, s, s, s * 0.26); g.clip(); g.drawImage(logo, 540 - s / 2, y0 + size / 2 - s / 2, s, s); g.restore(); }
   g.fillStyle = '#6b6b6b'; g.font = `500 32px ${font}`; g.fillText('Scan to find me on Porch', 540, 1242);

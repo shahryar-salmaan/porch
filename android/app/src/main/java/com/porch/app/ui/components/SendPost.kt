@@ -53,7 +53,9 @@ import com.porch.app.data.Repo
 import com.porch.app.data.attempt
 import com.porch.app.ui.theme.Space
 import kotlinx.coroutines.async
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 // Sending a post to a friend: the chat gets a message holding the post's link,
 // and chats show that link as a small preview. Whether the person may see the
@@ -111,12 +113,19 @@ fun sharePostOutside(context: Context, id: Long) {
     context.startActivity(Intent.createChooser(send, "Share post").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
 }
 
+/** The page to cut a video, known only once the sheet is drawn. */
+private class CutFirst { var pick: MediaPick? = null }
+@Composable private fun rememberUpdatedSend() = remember { CutFirst() }
+
 private data class SendTarget(val key: String, val chatId: String?, val profileId: String?, val name: String, val sub: String, val avatar: String?)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-/** Sends a post, or forwards a message (post = null): its words, photos or a voice message, copied into the other chat. */
-fun SendPostSheet(post: FeedPost?, onDismiss: () -> Unit, forward: com.porch.app.data.Message? = null) {
+/**
+ * Sends a post, or forwards a message (post = null): its words, photos or a voice message, copied into the other chat.
+ * [shared]: what another app gave Porch (ShareInto.kt); it can also become a post, a story or a note.
+ */
+internal fun SendPostSheet(post: FeedPost?, onDismiss: () -> Unit, forward: com.porch.app.data.Message? = null, shared: Shared? = null, onPost: () -> Unit = {}, onStory: () -> Unit = {}) {
     val me = AppState.me ?: return
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -125,6 +134,9 @@ fun SendPostSheet(post: FeedPost?, onDismiss: () -> Unit, forward: com.porch.app
     var query by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
     val sent = remember { mutableStateMapOf<String, Boolean>() } // false = sending, true = sent
+
+    var film by remember { mutableStateOf<FilmCut?>(null) }
+    var waiting by remember { mutableStateOf<SendTarget?>(null) }
 
     LaunchedEffect(me.id) {
         val (gotChats, gotFriends) = kotlinx.coroutines.coroutineScope {
@@ -141,15 +153,30 @@ fun SendPostSheet(post: FeedPost?, onDismiss: () -> Unit, forward: com.porch.app
                 if (it.kind == "group") it.avatarUrl else it.otherAvatar)
         }
         val inChat = chats.mapNotNull { it.otherId }.toSet()
-        targets = list + friends.filter { it.id !in inChat }.map { SendTarget("f-${it.id}", null, it.id, it.displayName, "@${it.username}", it.avatarUrl) }
+        val first = shared?.chat?.removePrefix("chat_")   // picked already in the phone's own list
+        targets = list.sortedByDescending { it.chatId == first } + friends.filter { it.id !in inChat }.map { SendTarget("f-${it.id}", null, it.id, it.displayName, "@${it.username}", it.avatarUrl) }
     }
 
+    // what came from another app goes through the outbox, like anything written in the chat: also without internet
+    suspend fun give(s: Shared, chatId: String) {
+        val f = film
+        if (f != null) com.porch.app.data.Outbox.addVideo(chatId, me.id, s.text, null, f)
+        else {
+            val paths = withContext(Dispatchers.IO) { com.porch.app.data.Outbox.keepPhotos(s.media) { readChatPhoto(context, it) } }
+            com.porch.app.data.Outbox.add(com.porch.app.data.Pending(id = -System.nanoTime(), chatId = chatId, profileId = me.id, body = s.text,
+                photoPath = paths.firstOrNull(), additionalPhotoPaths = paths.drop(1), createdAt = java.time.Instant.now().toString()))
+        }
+    }
+    val cut = rememberUpdatedSend()
     fun send(t: SendTarget) {
         if (sent.containsKey(t.key)) return
+        // a video is cut first, once for everyone
+        if (shared?.video == true && film == null) { waiting = t; cut.pick?.take(shared.media); return }
         sent[t.key] = false
         scope.launch {
             attempt {
                 val chatId = t.chatId ?: Repo.startDirectChat(t.profileId!!)
+                if (shared != null) { give(shared, chatId); if (note.isNotBlank()) Repo.sendMessage(chatId, me.id, note.trim().take(4000)); return@attempt }
                 val voice = forward?.audioUrl?.takeIf { forward.isVoice }
                 if (voice != null) Repo.sendVoice(chatId, me.id, com.porch.app.ui.chats.VoiceFiles.bytes(voice), (forward.audioMs ?: 0).toLong(), wave = forward.audioWave, ext = voice.substringAfterLast('.', "m4a"), forwarded = true)
                 else Repo.sendMessage(chatId, me.id, post?.let { postLink(it.id) } ?: forward?.body.orEmpty().take(4000),
@@ -160,13 +187,25 @@ fun SendPostSheet(post: FeedPost?, onDismiss: () -> Unit, forward: com.porch.app
         }
     }
 
+    cut.pick = rememberMediaPick(1, chat = true, havePhotos = false, onPhotos = {}) { film = it; waiting?.let(::send); waiting = null }
+
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = state, containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
         Column(Modifier.padding(horizontal = Space.lg).navigationBarsPadding()) {
-            Text(if (post != null) "Send to" else "Forward to", style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold))
+            Text(if (shared != null) "Share to Porch" else if (post != null) "Send to" else "Forward to", style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold))
             if (forward?.isVoice == true) Box(Modifier.padding(top = Space.sm).clip(RoundedCornerShape(18.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest).padding(horizontal = 8.dp, vertical = 4.dp)) {
                 com.porch.app.ui.chats.VoicePlayer(forward.audioUrl.orEmpty(), (forward.audioMs ?: 0).toLong(), MaterialTheme.colorScheme.onSurface, forward.audioWave)
             }
             forward?.photoUrls?.takeIf { it.isNotEmpty() }?.let { ForwardedPhotos(it) }
+            shared?.let { SharedPreview(it) }
+            if (!com.porch.app.data.ViewAs.on && (shared != null || post != null)) Row(Modifier.fillMaxWidth().padding(top = Space.sm)) {
+                if (shared != null) QuickPlace(PorchIcons.Edit, "New post", onClick = onPost)
+                if (shared != null && shared.media.isNotEmpty()) QuickPlace(PorchIcons.Plus, "Your story", onClick = onStory)
+                if (shared != null && shared.media.isEmpty()) QuickPlace(PorchIcons.Note, "Note") { onDismiss(); noteFrom(me.id, shared.text) }
+                if (post != null) {
+                    QuickPlace(PorchIcons.Plus, "Your story") { onDismiss(); AppState.storyRequests.tryEmit(post) }
+                    QuickPlace(PorchIcons.Share, "Other apps") { onDismiss(); sharePostOutside(context, post.id) }
+                }
+            }
             Spacer(Modifier.size(Space.sm))
             OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), placeholder = { Text("Search") },
                 leadingIcon = { Icon(PorchIcons.Search, null) }, singleLine = true, shape = RoundedCornerShape(14.dp))
@@ -197,15 +236,7 @@ fun SendPostSheet(post: FeedPost?, onDismiss: () -> Unit, forward: com.porch.app
             }
             OutlinedTextField(note, { if (it.length <= 500) note = it }, Modifier.fillMaxWidth().padding(top = Space.sm),
                 placeholder = { Text("Add a message (optional)") }, shape = RoundedCornerShape(14.dp), maxLines = 3)
-            if (post != null) Row(
-                Modifier.fillMaxWidth().padding(vertical = Space.md).clip(RoundedCornerShape(14.dp))
-                    .clickable { onDismiss(); sharePostOutside(context, post.id) }.padding(vertical = 12.dp),
-                horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(PorchIcons.Link, null, Modifier.size(20.dp))
-                Spacer(Modifier.width(Space.sm))
-                Text("Share outside Porch", fontWeight = FontWeight.SemiBold)
-            }
+            Spacer(Modifier.size(Space.md))
         }
     }
 }

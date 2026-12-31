@@ -228,6 +228,7 @@ object Notifier {
         val shortcut = ShortcutInfoCompat.Builder(context, shortcutId)
             .setShortLabel(if (chatKind == "group") chatName else lastOther?.senderName ?: chatName)
             .setLongLived(true)
+            .setCategories(setOf("com.porch.app.category.CHAT"))   // also at the top of the phone's Share list (res/xml/shortcuts.xml)
             .setIcon(icon)
             .setLocusId(LocusIdCompat(shortcutId))
             .setIntent(Intent(Intent.ACTION_VIEW, uri, context, MainActivity::class.java))

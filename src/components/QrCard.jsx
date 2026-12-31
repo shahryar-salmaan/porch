@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useT } from '../lib/i18n.jsx';
 import { showError, toast } from '../lib/feedback.jsx';
-import { photoHost } from '../lib/photoHost.js';
+import { fastPhoto } from '../lib/photoHost.js';
 import { CARD_COLORS, drawCard, profileLink } from '../lib/qrCard.js';
 import { Icon } from './Icons.jsx';
 import { Sheet } from './apps/Shared.jsx';
@@ -17,7 +18,7 @@ export function QrSheet({ profile, onClose }) {
     let on = true;
     // drawn aside first, so quick changes of colour never mix
     const c = document.createElement('canvas');
-    drawCard(c, { name, username, avatar: photoHost(avatar), colors: CARD_COLORS[color] || CARD_COLORS[0] }).then(() => {
+    drawCard(c, { name, username, avatar: [fastPhoto(avatar), avatar], colors: CARD_COLORS[color] || CARD_COLORS[0] }).then(() => {
       if (!on || !canvas.current) return;
       canvas.current.width = c.width; canvas.current.height = c.height; canvas.current.getContext('2d').drawImage(c, 0, 0); setReady(true);
     }, (e) => on && showError(e));
@@ -33,15 +34,15 @@ export function QrSheet({ profile, onClose }) {
       if (navigator.canShare?.({ files: [f] })) await navigator.share({ files: [f], text: profileLink(username) }); else await saveIt();
     } catch (e) { if (e?.name !== 'AbortError') toast(t('qr_failed')); }
   }
-  return (
+  return createPortal(
     <Sheet title={t('qr_title')} onClose={onClose} className="qr-sheet">
       <canvas ref={canvas} role="img" aria-label={t('qr_alt', { link: profileLink(username) })} />
       <div className="qr-colors">{CARD_COLORS.map((c, i) => <button key={c[0]} type="button" className={i === color ? 'on' : ''} aria-label={t('qr_color')} aria-pressed={i === color} style={{ background: `linear-gradient(135deg, ${c})` }} onClick={() => { setColor(i); localStorage.setItem('porch-qr-color', i); }} />)}</div>
       <div className="row qr-actions">
         <button type="button" className="btn primary" disabled={!ready} onClick={share}><Icon name="send" size={18} /> {t('share')}</button>
         <button type="button" className="btn" disabled={!ready} onClick={saveIt}><Icon name="download" size={18} /> {t('save')}</button>
-        <button type="button" className="btn" onClick={() => navigator.clipboard.writeText(profileLink(username)).then(() => toast(t('linkCopied')), () => toast(profileLink(username)))}><Icon name="link" size={18} /> {t('copyLink')}</button>
+        <button type="button" className="btn" onClick={() => navigator.clipboard.writeText(profileLink(username)).then(() => toast(t('linkCopied')), () => toast(profileLink(username)))}><Icon name="link" size={18} /> {t('dl_copyLink')}</button>
       </div>
-    </Sheet>
+    </Sheet>, document.body,
   );
 }
