@@ -41,8 +41,8 @@ class BrowserShots {
     @Test fun tabs() = shot("browser-tabs", true) { val t = listOf(Tab(false, "https://www.facebook.com/", "Facebook"), Tab(false), Tab(false, "https://en.wikipedia.org/", "Wikipedia").apply { picture = page() }, Tab(false, "https://a.com/", "A"), Tab(false, "https://b.com/", "B"))
         TabsBody(t, t[0], false, SavedTab("https://a.com/", "A"), true, {}, {}, {}, {}, {}, {}, {}, listOf(OtherPhone("x", "Galaxy A15", listOf(SavedTab("https://www.prothomalo.com/", "Prothom Alo"))))) }
     @Test fun reading() = shot("browser-reading") { ReadingPage(Article("The quiet return of the river ferry", "By Someone", listOf(Article.Part("p", "On most mornings the first boat leaves before the light does. ".repeat(6)), Article.Part("h", "A slower road"), Article.Part("q", "People forgot how close the river is."), Article.Part("l", "Four boats a day"), Article.Part("p", "The timetable is painted by hand. ".repeat(9)))), "example.com", 100) {} }
-    @Test fun tools() { listOf(false, true).forEach { d -> shot("browser-tools", d) { ToolsBody(true, false, setOf(Tool.Computer), Tool.of(Tool.USUAL), {}, {}, false, {}) } }
-        shot("browser-tools-choose", true) { ToolsBody(true, false, emptySet(), Tool.of(Tool.USUAL), {}, {}, true, {}) } }
+    @Test fun tools() { listOf(false, true).forEach { d -> (0..2).forEach { p -> shot("browser-tools-$p", d) { ToolsBody(true, false, setOf(Tool.Computer), Tool.of(Tool.USUAL), {}, {}, false, {}, {}, p) } } }
+        shot("browser-tools-choose", true) { ToolsBody(true, false, emptySet(), Tool.of(Tool.USUAL), {}, {}, true, {}, {}) } }
     private val asked = listOf(Asked("https://news.example.com/a", AskedKind.Page, false), Asked("https://news.example.com/films/river%20ferry.mp4", AskedKind.Video, false), Asked("https://news.example.com/img/boat.jpg?w=3", AskedKind.Picture, false), Asked("https://ads.example.net/x.js", AskedKind.Script, true))
     @Test fun log() = shot("browser-log", true) { LogBody(asked) {} }
     @Test fun files() = shot("browser-files", true) { FilesBody(filesIn(asked), {}, {}) }

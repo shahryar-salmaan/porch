@@ -53,4 +53,9 @@ class BrowserToolsTest {
         assertEquals(usual, ShowAs.Phone.name(usual)); assertFalse(ShowAs.Tablet.name(usual).contains("Mobile")); assertTrue(ShowAs.IPhone.name(usual).contains("iPhone"))
         assertEquals(Tool.USUAL.size, Tool.of(Tool.USUAL + "GoneTool").size); assertEquals("porch://apps/browser?open=https%3A%2F%2Fa.com%2F%3Fa%3D1", shortcutLink("https://a.com/?a=1"))
     }
+
+    @Test fun `every tool stands on one page, ten at most`() {
+        assertEquals(Tool.entries.toSet(), TOOL_PAGES.flatten().toSet()); assertEquals(Tool.entries.size, TOOL_PAGES.flatten().size)
+        assertEquals(emptyList<Int>(), TOOL_PAGES.map { it.size }.filter { it > 10 })
+    }
 }
