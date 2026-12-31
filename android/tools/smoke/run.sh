@@ -118,6 +118,22 @@ sh_ am start -n $PKG/.MainActivity > /dev/null
 look home "Rain on the roof"
 go() { sh_ am start -n $PKG/.MainActivity -a android.intent.action.VIEW -d "porch://$2" > /dev/null 2>&1; look "$1" "$3"; }
 go chat c/cccccccc-cccc-4ccc-8ccc-cccccccccccc "Bring the blue umbrella"
+echo "== chat heads"
+# up over the phone's home screen, opened, closed, held, dragged and put away
+still_there() { sleep "$2"; adb exec-out screencap -p > "$OUT/$1.png"; ! crashed || { grep -v '^-----' crash.txt | cut -c1-400 | head -40 | tee "$OUT/crash.txt"; fail "The finished app closes by itself ($1)."; }; echo "ok  $1"; }
+sh_ appops set $PKG SYSTEM_ALERT_WINDOW allow
+D=$(sh_ wm density | tail -1 | grep -oE '[0-9]+$'); W_=$(sh_ wm size | tail -1 | grep -oE '[0-9]+x' | tr -d x); HX=$((W_ - 30 * D / 160)); HY=$((194 * D / 160))
+go heads-chats chats "Open chat heads"; tap "Open chat heads"; sleep 2; sh_ input keyevent 3; still_there heads-up 2
+sh_ input tap $HX $HY; look heads-list "Nadia Rahman"; tap "[^\"]*Bring the blue umbrella"; sleep 3; look heads-chat "Bring the blue umbrella"
+sh_ input keyevent 4; sleep 1; sh_ input keyevent 4; still_there heads-closed 2
+sh_ input tap $HX $HY; look heads-again "Bring the blue umbrella"; sh_ input keyevent 3; sleep 2
+sh_ input swipe $HX $HY $HX $HY 2500 & sleep 1; still_there heads-held 0; wait $! || true
+sh_ input keyevent 3; sleep 2; sh_ input swipe $HX $HY 120 $((HY + 700)) 900; still_there heads-moved 1
+# Android draws a layer over other apps weaker when it lets touches through the plain way (since Android 12)
+[ "$(sh_ getprop ro.build.version.sdk | tr -d '\r')" -lt 33 ] || ! sh_ logcat -d | grep -F "App $PKG has a system alert window" || fail "Android draws the chat heads' layer at 80%."
+go heads-off chats "Close chat heads"; tap "Close chat heads"; sleep 1; sh_ appops set $PKG SYSTEM_ALERT_WINDOW default
+[ "${TEST_ANDROID:-30}" = 30 ] || { echo "The chat heads work on Android $TEST_ANDROID."; exit 0; }
+go chat-after-heads c/cccccccc-cccc-4ccc-8ccc-cccccccccccc "Bring the blue umbrella"
 # files go through the helper: a chat's photo and voice message get their link there, a sticker is saved there
 asked() { local end=$((SECONDS + ${PATIENCE:-25} * SLOW)); until grep -qE -- "$1" "$W/requests.log"; do [ $SECONDS -lt $end ] || { tail -20 "$W/requests.log"; if crashed; then grep -v '^-----' crash.txt | cut -c1-400 | head -40; fi; fail "The app never asked for this: $1"; }; sleep 1; done; echo "ok  $1"; }
 asked "200 POST porch-photos[^ ]*/sign"; asked "200 GET porch-photos[^ ]*/object/sign/chat-media"
@@ -177,14 +193,21 @@ sh_ input swipe 540 1700 540 700 300; sleep 1; look browser-menu-end "Browser se
 tap "The same on all your phones"; look browser-phones "Sign in once, on every phone"
 # the tools: the list, a page's source and log, saving it and reading what was saved
 sh_ input keyevent 4; sleep 1
-tool() { tap_at 929 $BAR; sleep 1; sh_ input swipe 540 1700 540 700 300; sleep 1; look browser-dots "All tools"; tap "All tools"; look browser-tools "Reading view"; [ -z "${3:-}" ] || { sh_ input swipe 540 1900 540 700 300; sleep 1; words > /dev/null; }; tap "$1"; look "browser-$2" "$4"; }
-tool "Save page" save "" "Page saved"; tap Show; look browser-saved "Saved pages"; tap_at 400 $((BAR + 64)); sleep 3; look browser-saved-page "Open the page itself"
+# "All tools" has three pages to slide through; the number says how far
+tool() {
+  local n y; tap_at 929 $BAR; sleep 1; sh_ input swipe 540 1700 540 700 300; sleep 1; look browser-dots "All tools"; tap "All tools"; look browser-tools "Reading view"
+  # shellcheck disable=SC2046
+  set -- "$@" $(place "Reading view"); y=${6:-1700}
+  for n in $(seq "$3"); do sh_ input swipe 950 "$y" 150 "$y" 200; sleep 1; done; words > /dev/null
+  tap "$1"; look "browser-$2" "$4"
+}
+tool "Save page" save 0 "Page saved"; tap Show; look browser-saved "Saved pages"; tap_at 400 $((BAR + 64)); sleep 3; look browser-saved-page "Open the page itself"
 sh_ input keyevent 4; sleep 1; sh_ input keyevent 4; sleep 1
-tool "Page source" source end "Search in the source"; sh_ input keyevent 4; sleep 1
-tool "Network log" log end "things asked for"; sh_ input keyevent 4; sleep 1
-tool "Hide an ad" hide end "Tap what you want to hide"; tap_at 500 400; look browser-hide-picked "Take more"; sh_ input keyevent 4; sleep 1
+tool "Page source" source 2 "Search in the source"; sh_ input keyevent 4; sleep 1
+tool "Network log" log 2 "things asked for"; sh_ input keyevent 4; sleep 1
+tool "Hide an ad" hide 1 "Tap what you want to hide"; tap_at 500 400; look browser-hide-picked "Take more"; sh_ input keyevent 4; sleep 1
 # made small: the bubble floats over Porch, and goes back to the same page
-tap_at 929 $BAR; look browser-small-menu "Minimize"; tap Minimize; look browser-small "Hide the bubble"; tap "en.wikipedia.org"; sleep 2; look browser-again "Browser menu"
+tap_at 929 $BAR; look browser-small-menu "Minimize"; sh_ input keyevent 4; sleep 1; tap_at 633 $BAR; look browser-small "Hide the bubble"; tap "en.wikipedia.org"; sleep 2; look browser-again "Browser menu"
 # Back goes from the web page to the start page, never straight out of the Browser
 sh_ input keyevent 4; look browser-back "Continue"
 # "Continue" opens the page again, the house goes back to the start page

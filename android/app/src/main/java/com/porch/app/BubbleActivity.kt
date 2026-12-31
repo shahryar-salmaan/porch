@@ -333,7 +333,7 @@ class FloatingChatActivity : BubbleActivity() {
         val heads = com.porch.app.notify.ChatHeadService.current
         FloatingChatFrame(shown, ::close, gap, heads?.let { { it.stackMiddle() } }, com.porch.app.notify.ChatHeadService.sheetUp.value, ::putAway) {
             content()
-            com.porch.app.ui.components.MessagesHere(windowOpen)
+            com.porch.app.ui.components.MessagesHere(windowOpen, above = com.porch.app.ui.components.ABOVE_BOX)
         }
     }
 }

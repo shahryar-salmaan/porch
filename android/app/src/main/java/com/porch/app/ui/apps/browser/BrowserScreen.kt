@@ -184,7 +184,7 @@ fun BrowserScreen(onBack: () -> Unit) {
                 typing -> {}
                 else -> TopBar(BarLook(tab.coming?.let(::siteOf) ?: siteOf(tab.troubleAt.takeIf { tab.trouble != null } ?: tab.url), secure = tab.coming == null && tab.trouble == null && tab.url.isNotEmpty(), loading = tab.progress < 100 || tab.coming != null,
                     progress = tab.progress, private = tab.private), b.tabs.count { it.private == tab.private }, start = tab.empty,
-                    onHome = { w.offer = null; b.home(tab) }, onLeave = ::leavePage, onType = { typing = true }, onShield = { if (trouble(tab)) shield = true }, onNew = { b.add(tab.private) }, onTabs = { b.shoot(tab); over = Over.Tabs }, onMenu = { menu = true }) {
+                    onHome = { w.offer = null; b.home(tab) }, onLeave = ::leavePage, onType = { typing = true }, onShield = { if (trouble(tab)) shield = true }, onNew = { b.add(tab.private) }, onTabs = { b.shoot(tab); over = Over.Tabs }, onMenu = { menu = true }, onSmall = acts.small) {
                     val loading = tab.progress < 100 || tab.coming != null
                     BrowserMenu(menu, MenuLook(page = tab.url.isNotEmpty() && tab.trouble == null, marked = store.kept.marks.any { it.url == tab.url }, back = !tab.empty, forward = tab.canForward || tab.ahead != null, loading = loading,
                         stopped = tab.stopped, blocking = store.kept.block && siteOf(tab.url) !in store.kept.allowed, apart = BrowserTabs.keepsApart, private = tab.private, tools = Tool.of(store.kept.menu), on = toolsOn(b, tab)), onDismiss = { menu = false }, act = acts)

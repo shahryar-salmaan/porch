@@ -306,6 +306,7 @@ fun MainScreen() {
             "apps" -> id?.takeIf { it in setOf("notes", "tasks", "calendar", "wallet", "prayer", "games", "streaks", "coins", "shop", "trip", "browser") }?.let { if (it == "browser") com.porch.app.ui.apps.browser.PorchLinks.fromHome(context, uri.getQueryParameter("open")); nav.navigate(MiniAppRoute(it)) { launchSingleTop = true } }
             "notifications" -> nav.navigate(NotificationsRoute) { launchSingleTop = true }
             "friends" -> goTab(FriendsRoute)
+            "chats" -> goTab(ChatsRoute)
             "update" -> update = runCatching { UpdateChecker.check() }.getOrNull().also { if (it == null) AppState.toast("You have the newest version.") }
         }
     }
@@ -343,7 +344,7 @@ fun MainScreen() {
                         }
                     }
                 }
-                SnackbarHost(snackbar)
+                SnackbarHost(snackbar, if (dest?.hasRoute(ChatRoute::class) == true) Modifier.imePadding().padding(bottom = com.porch.app.ui.components.ABOVE_BOX) else Modifier)
             }
         },
         bottomBar = {

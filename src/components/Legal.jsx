@@ -6,7 +6,7 @@ function RecoveryText({ name }) { const t = useT(); return <li>{t(name)}</li>; }
 // Terms of Service and Privacy Policy. Plain words on purpose.
 // When you change either one in a way that matters, bump TERMS_VERSION (src/config.js) and
 // the date: new accounts record which version they agreed to.
-const UPDATED = '31 December 2026';
+const UPDATED = '1 January 2027';
 
 function Page({ title, signedIn, children }) {
   const t = useT();
@@ -162,7 +162,7 @@ export function Privacy({ signedIn }) {
         <li><strong>Gender:</strong> only if you tell us, and you can choose "Prefer not to say", change it or take it away in Edit profile, where you also choose who sees it. If you told us before it could be on a profile, that answer is only counted in our totals.</li>
         <li><strong>Totals:</strong> we count things like country, city, age group, gender, language, app and what people use, to understand who {app} is for and make it better. The owner of {app} sees these as numbers, not as a list of people.</li>
         <li><strong>Limits and appeals:</strong> if we limit, suspend or ban an account, we keep what was decided, why and by whom, and your appeal with our answer. You see the reason and can appeal once for each decision, from the line at the top of Home. Only staff who take such decisions can read appeals. They are deleted with your account.</li>
-        <li><strong>Problem reports:</strong> what you write in "Report a problem", the screenshots you add, and your app version and device. Only you, the owner and the staff who answer reports can see them. They are kept until we delete the report or you delete your account.</li>
+        <li><strong>Problem reports:</strong> what you write in "Report a problem", the screenshots you add, and your app version and device. If the Android app closes unexpectedly, it asks before sending the technical details of what failed. Only you, the owner and the staff who answer reports can see them. They are kept until we delete the report or you delete your account.</li>
         <li><strong>Removed posts and comments:</strong> when our team removes one, a copy is kept for 30 days, only so the owner of {app} can put it back if it was a mistake.</li>
         <li><strong>Technical:</strong> a notification token for your phone, the app version, the kind of phone or browser and its language, and basic logs needed to keep the service secure.</li>
         <li><strong>Mini apps (Notes, Tasks, Calendar, Wallet, Streaks):</strong> what you write in them, kept in our database so it is there on the website and on a new phone, and also on your phone by the Android app so it works offline. The website keeps no copy in your browser. For Streaks, that is what you are quitting, when you started, relapses and check-ins with any notes, mood and urge levels you add. For the Wallet, that includes bills, savings goals, and money you lent or borrowed with the names you write; those people aren't told. Other people can't see it, and moderators and admins cannot read it. Notes, Tasks, Calendar and Wallet can be part of a safety review (see below). Streaks is never shown to anyone but you, and its reminders never say what you are quitting. Prayer-time settings stay on your phone or in your browser.</li>
