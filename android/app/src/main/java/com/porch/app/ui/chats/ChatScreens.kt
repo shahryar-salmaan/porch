@@ -1133,6 +1133,7 @@ private fun OneChat(
     LaunchedEffect(chatId) { ChatCache.caughtUp.collect { (id, all) -> if (id == chatId && messages.isNotEmpty()) mergeNews(all.filter { it.id > 0 }, upTo[0], limit = 1) } }
 
     var markedRead by remember(chatId, me.id) { mutableStateOf(0L) }
+    val since = remember(chatId, me.id) { SinceOpened() }   // for the line above the new messages
     suspend fun markRead() {
         if (com.porch.app.data.ViewAs.on) return
         val newest = messages.lastOrNull() ?: return
@@ -1175,6 +1176,7 @@ private fun OneChat(
             }.onSuccess { (newer, m, i) ->
                 mergeNews(newer, last)
                 members = m
+                since.set(m, me.id, upTo[0])
                 info = i
                 error = if (i == null) "This chat isn't available. You may have left it." else null
             }.isSuccess
@@ -1201,7 +1203,7 @@ private fun OneChat(
                 val fresh = msgs.map { it.id }.toSet()
                 val from = msgs.firstOrNull()?.id
                 if (from == null) messages.clear() else messages.removeAll { it.id >= from && it.id !in fresh }
-                mergeNews(msgs, had, limit = 40); olderDone = msgs.size < 40; error = null
+                mergeNews(msgs, had, limit = 40); since.set(m, me.id, upTo[0]); olderDone = msgs.size < 40; error = null
                 if (olderDone) ChatCache.startOf[chatId] = messages.firstOrNull()?.id ?: 0
                 ChatCache.keep(context, me.id, chatId, ChatCache.Loaded(i, m, msgs))
                 if (i == null) error = "This chat isn't available. You may have left it."
@@ -1682,6 +1684,7 @@ private fun OneChat(
                         Modifier.background(androidx.compose.ui.graphics.Brush.verticalGradient(
                             listOf(accent.copy(alpha = 0.13f), accent.copy(alpha = 0.025f), accent.copy(alpha = 0.1f))))
                     } ?: Modifier
+                    val new = remember(shown, since.readTo, since.newest, olderDone) { if (com.porch.app.data.ViewAs.on) null else newHere(shown, since.readTo, since.newest, me.id, olderDone) }
                     LazyColumn(state = listState, modifier = Modifier.fillMaxSize().onPlaced { screenAt[1] = it }.then(backdrop), reverseLayout = true,
                         contentPadding = PaddingValues(start = Space.md, end = Space.md, top = Space.sm, bottom = 2.dp),
                         verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.Bottom)) {
@@ -1712,6 +1715,7 @@ private fun OneChat(
                                     Modifier.riseIn(live), follows = dotsFollow, pop = live)
                             }))
                         }
+                        val newFirst = new?.first
                         itemsIndexed(shown.asReversed(), key = { _, m -> Outbox.keyOf(m.id) }) { idx, m ->
                             val at = shown.lastIndex - idx   // its place from the oldest
                             val prev = shown.getOrNull(at - 1)
@@ -1730,9 +1734,10 @@ private fun OneChat(
                                 val timeLine = needsTimeLine(prev, m)
                                 if (timeLine) ChatTimeLine(m.createdAt)
                                 val mine = m.senderId == me.id
+                                if (m.id == newFirst) NewLine()
                                 if (m.kind == "system") ChatEventLine(m.body, m.senderId == me.id) else {
-                                    val first = timeLine || !sameGroup(prev, m)
-                                    val lastInGroup = (!sameGroup(m, next) && !(idx == 0 && dotsFollow)) || (next != null && needsTimeLine(m, next))
+                                    val first = timeLine || m.id == newFirst || !sameGroup(prev, m)
+                                    val lastInGroup = (!sameGroup(m, next) && !(idx == 0 && dotsFollow)) || (next != null && (next.id == newFirst || needsTimeLine(m, next)))
                                     val sender = byId[m.senderId]?.profile
                                     CompositionLocalProvider(LocalChatTheme provides ChatStyle.of(info?.theme, shopThemes), LocalListGrowth provides growth, com.porch.app.calls.LocalCaller provides caller) {
                                     MessageBubble(
@@ -1780,6 +1785,7 @@ private fun OneChat(
                             }
                             else if (shown.isEmpty()) EmptyState(PorchIcons.Message, "No messages yet", "Say hello!") }
                     }
+                    NewPill(new, new?.first?.let { Outbox.keyOf(it) }, since, listState, Modifier.align(Alignment.TopCenter).padding(Space.sm)) { jumpTo(it) }
                     // Scrolled up to read older messages: a round button back to the newest.
                     androidx.compose.animation.AnimatedVisibility(
                         !nearEnd && shown.size > 8,
@@ -2561,7 +2567,7 @@ private fun ChatSearchSheet(chatId: String, clearedId: Long, nameOf: (String) ->
                             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { if (!m.isExpired()) onPick(m.id) }.padding(vertical = 10.dp, horizontal = 4.dp)) {
                                 Text((m.senderId?.let(nameOf) ?: "Someone") + " · " + com.porch.app.ui.components.timeAgo(m.createdAt),
                                     style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text(m.body, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
+                                Text(com.porch.app.ui.people.marked(com.porch.app.ui.people.searchSnippet(m.body, term), term), maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
                             }
                         }
                     }

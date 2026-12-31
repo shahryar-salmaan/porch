@@ -177,6 +177,7 @@ class OwnerShots {
                 senderName = null, senderAvatar = null, showAvatar = who == "bub", quoted = null, quotedName = "", reactions = if (i == 2) listOf(com.porch.app.data.MessageReaction(3, "a", "love")) else emptyList(),
                 onLongPress = {}, onReply = {}, onOpenReactions = {}, onOpenSender = {}, onOpenProfile = {}) }
         } }
+        shot("new-messages", true) { Column(androidx.compose.ui.Modifier.padding(12.dp)) { com.porch.app.ui.chats.NewPillBody("12 new messages") {}; com.porch.app.ui.chats.NewLine() } }
         shot("story-over", true) { Column(androidx.compose.ui.Modifier.padding(horizontal = 12.dp)) {
             listOf("Story" to "So beautiful!", "Eid Mubarak everyone, see you all at the mela tomorrow" to "Same to you").forEachIndexed { i, (story, w) -> com.porch.app.ui.chats.MessageBubble(
                 com.porch.app.data.Message(i + 1L, "c", "p$i", w, createdAt = "2026-01-02T10:00:00Z", storyRef = com.porch.app.data.StoryRef(4, text = story)), i == 1, first = true, last = true,

@@ -76,7 +76,7 @@ internal fun searchSnippet(body: String, query: String, around: Int = 90): Strin
 
 /** The text with every place that fits what was typed in bold. */
 @Composable
-private fun marked(text: String, query: String): androidx.compose.ui.text.AnnotatedString {
+internal fun marked(text: String, query: String): androidx.compose.ui.text.AnnotatedString {
     val q = query.trim().trimStart('@', '#')
     val ink = MaterialTheme.colorScheme.onSurface
     return remember(text, q, ink) {
