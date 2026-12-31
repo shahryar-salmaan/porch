@@ -117,6 +117,7 @@ class ChatHeadDragTest {
         val drawn = (0 until l.childCount).map { l.getChildAt(it) }.dropWhile { it !is BinCircle }.drop(1)   // back to front
         val sheet = l.getChildAt(0) as OpeningSheet
         assertTrue("the window opens with the tap, before Android has brought it: ${sheet.grown}", sheet.grown > 0.2f)
+        assertEquals("the chat itself grows with it", sheet.grown, ChatHeadService.grown.floatValue, 0f)
         assertEquals(5, drawn.size)
         assertTrue("on its way up: ${drawn.last().translationY} of $fromY", drawn.last().translationY < fromY * 0.8f)
         assertEquals("the real one can't be seen meanwhile", 0f, front.getChildAt(0).alpha, 0f)
@@ -130,7 +131,7 @@ class ChatHeadDragTest {
         pass(500)
         assertEquals("the sheet stays until the chat is drawn", 1f, sheet.grown, 0f); assertTrue(ChatHeadService.sheetUp.value)
         service.get().windowReady(); pass(300)
-        assertTrue(!ChatHeadService.sheetUp.value)
+        assertTrue(!ChatHeadService.sheetUp.value); assertEquals(1f, ChatHeadService.grown.floatValue, 0f)
         assertNull("the real ones took over", layer())
         heads.forEachIndexed { i, h -> assertEquals(row[i], at(h).x.toFloat(), 1f); assertEquals(1f, (h as ViewGroup).getChildAt(0).alpha, 0f) }
 
@@ -151,6 +152,7 @@ class ChatHeadDragTest {
         pass(500)
         assertNull(layer()); home()
         touch(MotionEvent.ACTION_DOWN); pass(48); touch(MotionEvent.ACTION_UP); pass(80); service.get().chatClosed(now = true); pass(700)
+        assertEquals("never left half open", 1f, ChatHeadService.grown.floatValue, 0f)
         assertNull(layer()); home(); assertEquals(1f, front.getChildAt(0).alpha, 0f)
         service.destroy(); pass(100)
     }

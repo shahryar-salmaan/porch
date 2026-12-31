@@ -331,7 +331,7 @@ class FloatingChatActivity : BubbleActivity() {
         val gap = if (com.porch.app.notify.ChatHeadService.current != null) 76.dp else 8.dp
         // The window grows out of the stack of heads and shrinks back into it, like Messenger.
         val heads = com.porch.app.notify.ChatHeadService.current
-        FloatingChatFrame(shown, ::close, gap, heads?.let { { it.stackMiddle() } }, com.porch.app.notify.ChatHeadService.sheetUp.value, ::putAway) {
+        FloatingChatFrame(shown, ::close, gap, heads?.let { { it.stackMiddle() } }, com.porch.app.notify.ChatHeadService.sheetUp.value, ::putAway, { com.porch.app.notify.ChatHeadService.grown.floatValue }) {
             content()
             com.porch.app.ui.components.MessagesHere(windowOpen, above = com.porch.app.ui.components.ABOVE_BOX)
         }
@@ -355,10 +355,12 @@ fun FloatingChatFrame(
     shown: MutableTransitionState<Boolean>, onClose: () -> Unit, topGap: androidx.compose.ui.unit.Dp = 8.dp,
     /** Where the stack of heads is on the screen, in pixels: the window opens from there. Null: slide up from the bottom. */
     headAt: (() -> androidx.compose.ui.geometry.Offset)? = null,
-    /** A sheet grows in the window's place already (see OpeningSheet): the window is simply there behind it. */
+    /** A sheet grows in the window's place already (see OpeningSheet): the window goes along behind it, see [grown]. */
     sheetUp: Boolean = false,
     /** Closing, and as good as gone: no need to hold up the app below until the very end of the movement. */
     onAlmostGone: () -> Unit = {},
+    /** How far the sheet has grown: the window grows with it. Read while drawing only. */
+    grown: () -> Float = { 1f },
     content: @Composable () -> Unit,
 ) {
     val scrim by animateFloatAsState(if (shown.targetState && !sheetUp) 0.45f else 0f, tween(110), label = "scrim")
@@ -394,7 +396,7 @@ fun FloatingChatFrame(
             if (!shown.targetState) { androidx.compose.runtime.snapshotFlow { size.value < 0.04f }.first { it }; onAlmostGone() }
         }
         Box(Modifier.fillMaxSize().align(Alignment.BottomCenter).graphicsLayer {
-            val s = size.value
+            val s = if (shown.targetState) minOf(size.value, grown()) else size.value
             alpha = (s * 1.7f).coerceIn(0f, 1f)
             if (headAt != null) {
                 val p = headAt()
@@ -460,7 +462,7 @@ internal fun KeptScreens(
     val enter = remember(current) {
         androidx.compose.animation.core.Animatable(if (from != null && from != current && windowSettled && from in kept && !leaves(from, current)) 0f else 1f)
     }
-    LaunchedEffect(current) { enter.animateTo(1f, tween(130, easing = EaseOutCubic)) }   // a short fade, no sliding: like Messenger's
+    LaunchedEffect(current) { enter.animateTo(1f, tween(70, easing = EaseOutCubic)) }   // a short fade, no sliding: longer, and the words of two chats are read through each other
     val moving by remember(current) { androidx.compose.runtime.derivedStateOf { enter.value < 1f } }
     Box(Modifier.fillMaxSize()) {
         kept.forEach { id ->

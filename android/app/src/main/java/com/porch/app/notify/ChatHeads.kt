@@ -290,6 +290,8 @@ class ChatHeadService : Service() {
         @Volatile var minimize: (() -> Unit)? = null
         /** The [OpeningSheet] is up: the real window stands in its place at once instead of growing too. */
         val sheetUp = androidx.compose.runtime.mutableStateOf(false)
+        /** How far the opening has come (0..1): the real window grows with the sheet, so the chat itself comes out of the head. */
+        val grown = androidx.compose.runtime.mutableFloatStateOf(1f)
         /** When the heads will have arrived at the row (uptime). Until then nothing heavy should be done. */
         @Volatile var flyingUntil = 0L
             private set
@@ -857,6 +859,8 @@ class ChatHeadService : Service() {
         /** They have arrived, but the sheet is still up. */
         var landed = false
         val fresh get() = frames < 3
+        /** Counted in time too: on a fast screen three frames are over before the layer is seen, and another head shone through for a moment. */
+        private val since = android.os.SystemClock.uptimeMillis()
         var settling: android.animation.ValueAnimator? = null
         private var x = pieces.firstOrNull()?.x ?: 0f
         private var y = pieces.firstOrNull()?.y ?: 0f
@@ -991,7 +995,8 @@ class ChatHeadService : Service() {
             if (over) return
             // the real heads go once the layer has surely been drawn
             // (looked at again with every frame: whatever showed one of them meanwhile, it must not lie there while the others move)
-            if (++frames >= 3) pieces.forEach { p -> heads[p.id]?.let { if (it.image.alpha != 0f) it.image.alpha = 0f; if (it.badge.alpha != 0f) it.badge.alpha = 0f } }
+            if (frames < 2 || android.os.SystemClock.uptimeMillis() - since >= 45) frames++
+            if (frames >= 3) pieces.forEach { p -> heads[p.id]?.let { if (it.image.alpha != 0f) it.image.alpha = 0f; if (it.badge.alpha != 0f) it.badge.alpha = 0f } }
             if (frames >= 3) start?.let { start = null; it() }
             if (frames >= 4) unseen?.let { unseen = null; it() }
             if (!leaving) moveBin()
@@ -1057,7 +1062,7 @@ class ChatHeadService : Service() {
     /** The real heads take over, where the drawn ones are now. */
     private fun finishDrag() {
         val d = drag ?: return
-        drag = null; sheetUp.value = false
+        drag = null; sheetUp.value = false; grown.floatValue = 1f
         showReal()
         if (openId != null) lineUp(animate = false) else layoutStack(animate = false)
         d.remove(soon = true)
@@ -1067,7 +1072,7 @@ class ChatHeadService : Service() {
     private fun dropDrag() {
         val d = drag ?: return
         if (d.leaving) return   // it takes itself away, and the heads with it
-        drag = null; sheetUp.value = false
+        drag = null; sheetUp.value = false; grown.floatValue = 1f
         showReal()
         d.remove(soon = false)
     }
@@ -1300,6 +1305,7 @@ class ChatHeadService : Service() {
         d.goal = goal; d.pressed = false; d.landed = false; d.hideBin()
         d.settling?.run { removeAllListeners(); cancel() }
         d.settling = null
+        grown.floatValue = if (sheet) 0f else 1f; if (openId != null) d.sheet?.grown = 1f
         d.join(row)
         val spots = row.mapIndexedNotNull { i, id -> heads[id]?.let { id to spot(i, it) } }.toMap()
         row.asReversed().forEach { id -> d.pieces.firstOrNull { it.id == id }?.view?.bringToFront() }
@@ -1337,7 +1343,7 @@ class ChatHeadService : Service() {
                     w.p.view.scaleX = size; w.p.view.scaleY = size
                     w.p.view.alpha = (w.alpha + (w.to.alpha - w.alpha) * f).coerceIn(0f, 1f)
                 }
-                if (openId != null) d.sheet?.grown = f.coerceAtMost(1f)
+                if (sheet && openId != null) f.coerceIn(0f, 1f).let { g -> d.sheet?.grown = g; grown.floatValue = g }
             }
             anim.addListener(object : android.animation.AnimatorListenerAdapter() {
                 override fun onAnimationEnd(a: android.animation.Animator) {
@@ -1429,7 +1435,7 @@ class ChatHeadService : Service() {
         main.removeCallbacks(neverOpened)
         removePreview()
         heads.clear()
-        order.clear(); lying.clear(); sheetUp.value = false
+        order.clear(); lying.clear(); sheetUp.value = false; grown.floatValue = 1f
         super.onDestroy()
     }
 
