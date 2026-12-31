@@ -122,10 +122,10 @@ private data class SendTarget(val key: String, val chatId: String?, val profileI
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 /**
- * Sends a post, or forwards a message (post = null): its words, photos or a voice message, copied into the other chat.
+ * Sends a post, or forwards messages (post = null), oldest first: their words, photos or a voice message, copied into the other chat.
  * [shared]: what another app gave Porch (ShareInto.kt); it can also become a post, a story or a note.
  */
-internal fun SendPostSheet(post: FeedPost?, onDismiss: () -> Unit, forward: com.porch.app.data.Message? = null, shared: Shared? = null, onPost: () -> Unit = {}, onStory: () -> Unit = {}) {
+internal fun SendPostSheet(post: FeedPost?, onDismiss: () -> Unit, forward: List<com.porch.app.data.Message> = emptyList(), shared: Shared? = null, onPost: () -> Unit = {}, onStory: () -> Unit = {}) {
     val me = AppState.me ?: return
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -134,6 +134,7 @@ internal fun SendPostSheet(post: FeedPost?, onDismiss: () -> Unit, forward: com.
     var query by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
     val sent = remember { mutableStateMapOf<String, Boolean>() } // false = sending, true = sent
+    val gone = remember { HashMap<String, Int>() }   // how many of the messages each chat has already
 
     var film by remember { mutableStateOf<FilmCut?>(null) }
     var waiting by remember { mutableStateOf<SendTarget?>(null) }
@@ -177,10 +178,9 @@ internal fun SendPostSheet(post: FeedPost?, onDismiss: () -> Unit, forward: com.
             attempt {
                 val chatId = t.chatId ?: Repo.startDirectChat(t.profileId!!)
                 if (shared != null) { give(shared, chatId); if (note.isNotBlank()) Repo.sendMessage(chatId, me.id, note.trim().take(4000)); return@attempt }
-                val voice = forward?.audioUrl?.takeIf { forward.isVoice }
-                if (voice != null) Repo.sendVoice(chatId, me.id, com.porch.app.ui.chats.VoiceFiles.bytes(voice), (forward.audioMs ?: 0).toLong(), wave = forward.audioWave, ext = voice.substringAfterLast('.', "m4a"), forwarded = true)
-                else Repo.sendMessage(chatId, me.id, post?.let { postLink(it.id) } ?: forward?.body.orEmpty().take(4000),
-                    photoUrls = forward?.photoUrls.orEmpty().map { Repo.copyChatPhoto(it, me.id, chatId) }, forwarded = forward != null)
+                if (post != null) Repo.sendMessage(chatId, me.id, postLink(post.id))
+                // (after a failure "Send" goes on where it stopped, so nothing arrives twice)
+                else while ((gone[t.key] ?: 0) < forward.size) { forwardOne(forward[gone[t.key] ?: 0], chatId, me.id); gone[t.key] = (gone[t.key] ?: 0) + 1 }
                 if (note.isNotBlank()) Repo.sendMessage(chatId, me.id, note.trim().take(4000))
             }.onSuccess { sent[t.key] = true }
                 .onFailure { sent.remove(t.key); AppState.toast(Errors.message(it)) }
@@ -192,10 +192,12 @@ internal fun SendPostSheet(post: FeedPost?, onDismiss: () -> Unit, forward: com.
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = state, containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
         Column(Modifier.padding(horizontal = Space.lg).navigationBarsPadding()) {
             Text(if (shared != null) "Share to Porch" else if (post != null) "Send to" else "Forward to", style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold))
-            if (forward?.isVoice == true) Box(Modifier.padding(top = Space.sm).clip(RoundedCornerShape(18.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest).padding(horizontal = 8.dp, vertical = 4.dp)) {
-                com.porch.app.ui.chats.VoicePlayer(forward.audioUrl.orEmpty(), (forward.audioMs ?: 0).toLong(), MaterialTheme.colorScheme.onSurface, forward.audioWave)
+            val one = forward.singleOrNull()
+            if (forward.size > 1) Text("${forward.size} messages", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (one?.isVoice == true) Box(Modifier.padding(top = Space.sm).clip(RoundedCornerShape(18.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest).padding(horizontal = 8.dp, vertical = 4.dp)) {
+                com.porch.app.ui.chats.VoicePlayer(one.audioUrl.orEmpty(), (one.audioMs ?: 0).toLong(), MaterialTheme.colorScheme.onSurface, one.audioWave)
             }
-            forward?.photoUrls?.takeIf { it.isNotEmpty() }?.let { ForwardedPhotos(it) }
+            one?.photoUrls?.takeIf { it.isNotEmpty() }?.let { ForwardedPhotos(it) }
             shared?.let { SharedPreview(it) }
             if (!com.porch.app.data.ViewAs.on && (shared != null || post != null)) Row(Modifier.fillMaxWidth().padding(top = Space.sm)) {
                 if (shared != null) QuickPlace(PorchIcons.Edit, "New post", onClick = onPost)
@@ -239,6 +241,13 @@ internal fun SendPostSheet(post: FeedPost?, onDismiss: () -> Unit, forward: com.
             Spacer(Modifier.size(Space.md))
         }
     }
+}
+
+/** One message into another chat: its words, and its photos or voice as a copy of their own. */
+private suspend fun forwardOne(m: com.porch.app.data.Message, chatId: String, me: String) {
+    val voice = m.audioUrl?.takeIf { m.isVoice }
+    if (voice != null) Repo.sendVoice(chatId, me, com.porch.app.ui.chats.VoiceFiles.bytes(voice), (m.audioMs ?: 0).toLong(), wave = m.audioWave, ext = voice.substringAfterLast('.', "m4a"), forwarded = true)
+    else Repo.sendMessage(chatId, me, m.body.take(4000), photoUrls = m.photoUrls.map { Repo.copyChatPhoto(it, me, chatId) }, forwarded = true)
 }
 
 /** The photos that are about to be forwarded, small. */
