@@ -172,7 +172,7 @@ go notifications notifications "Porch has a new look"
 go friends friends "Friends"
 go notes apps/notes "Notes"; tap "New note"; look new-note "Title"; sh_ input keyevent 4; sh_ input keyevent 4
 go calendar apps/calendar "Calendar"
-go wallet apps/wallet "Wallet"
+go wallet apps/wallet "Wallet"; tap Cash; look wallet-new "How much is in it now"; tap Save; look wallet-home "Total balance"; tap "Add money in or out"; look wallet-entry "What for"; tap 5; tap 000; tap Food; tap Save; look wallet-spent "Where it went"; tap Cash; look wallet-account "Set balance"; sh_ input keyevent 4
 go games apps/games "Coin match"; tap Ludo; look how-to-play "Find a player"
 go chess game/solo:chess "Your move"; tap "e2, white pawn"; tap e4; look chess-move "e4, white pawn"; tap "Turn sounds off"; look chess-quiet "Turn sounds on"
 # typed <box> <text> <button>: the button moves up with the keyboard, so look again where it is before pressing it
@@ -212,7 +212,7 @@ tool "Page source" source 2 "Search in the source"; sh_ input keyevent 4; sleep 
 tool "Network log" log 2 "things asked for"; sh_ input keyevent 4; sleep 1
 tool "Hide an ad" hide 1 "Tap what you want to hide"; tap_at 500 400; look browser-hide-picked "Take more"; sh_ input keyevent 4; sleep 1
 # made small: the bubble floats over Porch, and goes back to the same page
-tap_at 929 $BAR; look browser-small-menu "Minimize"; sh_ input keyevent 4; sleep 1; tap_at 633 $BAR; look browser-small "Hide the bubble"; tap "en.wikipedia.org"; sleep 2; look browser-again "Browser menu"
+tap_at 929 $BAR; look browser-small-menu "Minimize"; sh_ input keyevent 4; sleep 1; tap_at 633 $BAR; look browser-small "Back to en.wikipedia.org"; sleep 5; look browser-circle "Back to en.wikipedia.org"; tap "Back to en.wikipedia.org"; sleep 2; look browser-again "Browser menu"
 # Back goes from the web page to the start page, never straight out of the Browser
 sh_ input keyevent 4; look browser-back "Continue"
 # "Continue" opens the page again, the house goes back to the start page

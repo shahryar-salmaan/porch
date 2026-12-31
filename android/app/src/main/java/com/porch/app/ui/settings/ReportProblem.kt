@@ -171,7 +171,7 @@ internal fun ProblemsTab(onOpenProfile: (String) -> Unit) {
     var deleting by remember { mutableStateOf<Problem?>(null) }
     var busy by remember { mutableStateOf<Long?>(null) }
     LaunchedEffect(part, reload) {
-        attempt { Problems.forStaff(part == 1) }.onSuccess { rows = it; end = it.size < 40; error = null }.onFailure { error = Errors.message(it) }
+        attempt { Problems.forStaff(part == 1) }.onSuccess { rows = it; end = it.size < 40; error = null; if (reload > 0) com.porch.app.data.StaffWaiting.refresh() }.onFailure { error = Errors.message(it) }
     }
     fun act(p: Problem, after: String? = null, what: suspend () -> Unit) {
         if (busy != null) return
@@ -207,8 +207,9 @@ internal fun ProblemCard(p: Problem, busy: Boolean, onOpenProfile: (String) -> U
                 Text(p.name.orEmpty(), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
                 Text("${kindName(p.kind)} · ${timeAgo(p.createdAt)}" + if (p.status == "doing") " · looking into it" else "", style = MaterialTheme.typography.bodySmall, color = quiet)
             }
+            PassOn(p)
         }
-        Text(p.body, style = MaterialTheme.typography.bodyMedium)
+        ProblemWords(p.body)
         if (p.files.isNotEmpty()) ProblemPictures(p.files)
         if (p.device.isNotBlank()) Text(p.device, style = MaterialTheme.typography.bodySmall, color = quiet)
         if (p.answer.isNotBlank()) Text("Answered: ${p.answer}" + (p.handledBy?.let { " (@$it)" } ?: ""), style = MaterialTheme.typography.bodySmall, color = quiet)
@@ -225,6 +226,32 @@ internal fun ProblemCard(p: Problem, busy: Boolean, onOpenProfile: (String) -> U
             androidx.compose.material3.IconButton(enabled = !busy, onClick = onDelete) { Icon(PorchIcons.Trash, "Delete", tint = quiet) }
         }
     } }
+}
+
+/** Copy it, or send it on to another app: the words and the phone, never who sent it. */
+@Composable
+private fun PassOn(p: Problem) {
+    val context = LocalContext.current
+    val quiet = MaterialTheme.colorScheme.onSurfaceVariant
+    androidx.compose.material3.IconButton(onClick = {
+        context.getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(android.content.ClipData.newPlainText("Porch", com.porch.app.data.problemText(p)))
+        if (android.os.Build.VERSION.SDK_INT < 33) AppState.toast("Copied")   // (newer phones say it themselves)
+    }) { Icon(PorchIcons.Copy, "Copy", Modifier.size(20.dp), tint = quiet) }
+    androidx.compose.material3.IconButton(onClick = {
+        val send = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, com.porch.app.data.problemText(p))
+        runCatching { context.startActivity(android.content.Intent.createChooser(send, null)) }
+    }) { Icon(PorchIcons.Share, "Share", Modifier.size(20.dp), tint = quiet) }
+}
+
+/** What somebody wrote; of a crash only what went wrong, the lines of code open with a tap. */
+@Composable
+private fun ProblemWords(body: String) {
+    val short = com.porch.app.data.crashInShort(body)
+    if (short == null) { Text(body, style = MaterialTheme.typography.bodyMedium); return }
+    var open by rememberSaveable(body) { mutableStateOf(false) }
+    Text("Porch closed unexpectedly", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+    Text(if (open) com.porch.app.data.tidyCrash(body).substringAfter("\n") else short, style = MaterialTheme.typography.bodySmall)
+    TextButton(onClick = { open = !open }, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) { Text(if (open) "Hide the details" else "Show the details") }
 }
 
 /** Loaded only when asked for; kept in memory only. */

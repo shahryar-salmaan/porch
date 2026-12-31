@@ -116,6 +116,8 @@ internal class StoryDraft(startPhoto: Uri? = null, startPieces: List<StoryPiece>
     /** The photo of the post on it, for the colours around when the story has no photo of its own. */
     val postPhoto: String? get() = pieces.firstOrNull { it.post != null }?.let { p -> p.post!!.photoUrls.let { if (it.isEmpty()) null else it[p.photo % it.size] } }
     val started get() = media != null || pieces.isNotEmpty() || inks.isNotEmpty()
+    /** A post on a story that nothing was added to yet: leaving it throws nothing away. */
+    val onlyPost get() = media == null && inks.isEmpty() && caption.isBlank() && pieces.singleOrNull()?.post != null
     fun clear() { media = null; moving = false; isFilm = false; film = null; cut = null; pieces.clear(); inks.clear(); caption = ""; place(); ground = Ground.FromPhoto }
     val paint: List<Color> get() = (ground as? Ground.Paint)?.colors ?: own
 }

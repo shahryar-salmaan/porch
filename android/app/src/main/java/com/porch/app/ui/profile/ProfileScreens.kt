@@ -653,6 +653,7 @@ fun MeScreen(
         }
     }
     LaunchedEffect(me.id, status) { refreshCounts() }
+    LaunchedEffect(me.id, me.staffRole) { com.porch.app.data.StaffWaiting.refresh() }
     val p = me.active
     Scaffold(topBar = {
         PorchTopBar(title = { com.porch.app.ui.components.BarTitle(p.username.ifBlank { "Profile" }) }, big = true, actions = {
@@ -660,7 +661,7 @@ fun MeScreen(
                 Box { Icon(PorchIcons.Bell, "Notifications"); if (unread > 0) com.porch.app.ui.components.CountBadge(unread, Modifier.align(Alignment.TopEnd).offset(x = 8.dp, y = (-6).dp)) }
             }
             IconButton(onClick = { switching = true }) { Icon(PorchIcons.Swap, "Switch profile or sign out") }
-            if (me.staffRole != null) IconButton(onClick = { onOpenSettings("staff") }) { Icon(PorchIcons.Admin, "Admin") }
+            if (me.staffRole != null) AdminButton { onOpenSettings("staff") }
             IconButton(onClick = { onOpenSettings(null) }) { Icon(PorchIcons.Settings, "Settings") }
         })
     }) { pad ->
@@ -1517,4 +1518,11 @@ object ProfileMemory {
     @Synchronized fun ownCounts(viewer: String) = countCache[viewer]
     @Synchronized fun putOwnCounts(viewer: String, counts: FollowCounts) { countCache[viewer] = counts }
     @Synchronized fun clear() { seen.clear(); badgeCache.clear(); countCache.clear(); postCache.clear(); justAsked.clear() }
+}
+
+/** Admin, with how much waits for this staff member. */
+@Composable
+private fun AdminButton(onClick: () -> Unit) = IconButton(onClick = onClick) {
+    val n = com.porch.app.data.StaffWaiting.all
+    Box { Icon(PorchIcons.Admin, "Admin"); if (n > 0) com.porch.app.ui.components.CountBadge(n, Modifier.align(Alignment.TopEnd).offset(x = 8.dp, y = (-6).dp)) }
 }

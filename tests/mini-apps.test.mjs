@@ -163,3 +163,21 @@ test('apps together: a note becomes a task, the Wallet stands in the Calendar', 
   const days = moneyDays([p('rent', 'bill', '2026-12-31', { repeats: 'month', day: 31 }), p('tanvir', 'lent', '2026-12-31'), p('phone', 'goal', '2026-12-31'), p('old', 'borrowed', '2026-12-31', { done: true })], '2027-02-28');
   assert.deepEqual(Object.entries(days).map(([d, l]) => `${d} ${l.map((x) => x.id)}`), ['2026-12-31 rent,tanvir', '2027-01-31 rent', '2027-02-28 rent']);
 });
+
+test('wallet: accounts, cards and the calendar (the Android app has the same examples)', async () => {
+  const W = await import('../src/lib/apps/wallet.js');
+  const e = (kind, amount, happened_on, category = 'Food', to_account_id = null) => ({ account_id: 'a', kind, amount, happened_on, category, to_account_id });
+  const accounts = [{ id: 'a', kind: 'cash', currency: 'BDT', opening: 30 }, { id: 'v', kind: 'card', currency: 'BDT' }, { id: 'd', kind: 'card', currency: 'BDT' }, { id: 'u', kind: 'cash', currency: 'USD' }];
+  assert.deepEqual(W.haveAndOwe(accounts, { a: 100, v: -40, d: 50.5, u: 9 }, 'BDT'), [150.5, 40]);
+  assert.deepEqual([W.dueNext(20, '2026-12-20'), W.dueNext(15, '2026-12-20'), W.dueNext(31, '2027-02-03')], ['2026-12-20', '2027-01-15', '2027-02-28']);
+  assert.equal(W.withBalance(accounts[0], 100, 200).opening, 130);
+  const list = [e('expense', 30, '2026-12-02'), e('expense', 5.5, '2026-12-02', 'Rent'), e('income', 90, '2026-12-02', 'Salary'), e('transfer', 7, '2026-12-03', '', 'b'), e('expense', 1, '2026-11-30', 'Rent'), e('expense', 2, '2026-08-01', 'Fun')];
+  assert.deepEqual(W.dayTotals(list, '2026-12'), { 2: [90, 35.5] });
+  assert.deepEqual(W.usedFirst(['Food', 'Transport', 'Rent', 'Fun'], list, 'expense', '2026-12-20'), ['Rent', 'Food', 'Transport', 'Fun']);
+  assert.deepEqual(W.sharesOf([['a', 9], ['b', 8], ['c', 7], ['d', 6], ['e', 5], ['f', 3], ['g', 2]]), [['a', 9], ['b', 8], ['c', 7], ['d', 6], ['e', 5], ['', 5]]);
+  const move = e('transfer', 500, '2026-12-20', '', 'b');
+  assert.deepEqual(W.feeEntry(move, 9.25, 'f', 'bKash'), { id: 'f', account_id: 'a', kind: 'expense', amount: 9.25, to_account_id: null, category: 'Fees', note: 'Moved to bKash', happened_on: '2026-12-20' });
+  assert.equal(W.feeEntry(move, 0, 'f', 'x'), null); assert.equal(W.feeEntry(e('expense', 5, '2026-12-20'), 9, 'f', 'x'), null);
+  assert.equal(W.accountColor({ kind: 'mobile', color: '' }), '#C2185B'); assert.equal(W.accountColor({ kind: 'mobile', color: '#0B7285' }), '#0B7285');
+  assert.deepEqual(['Food', ' fees', 'Pets'].map(W.categoryColor), ['#E8743B', '#7A8594', '#E8743B']);
+});

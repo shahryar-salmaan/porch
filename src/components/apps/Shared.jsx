@@ -6,11 +6,11 @@ import { Icon } from '../Icons.jsx';
 import { LoadFailed } from '../Bits.jsx';
 
 /** The top of a mini app: back, its name, and its buttons. */
-export function AppHead({ title, back = '#/apps', children }) {
+export function AppHead({ title, back = '#/apps', onBack, children }) {
   const t = useT();
   return (
     <div className="ma-head">
-      <a className="icon-btn" href={back} aria-label={t('back')}><Icon name="arrowBack" size={22} /></a>
+      {onBack ? <button type="button" className="icon-btn" onClick={onBack} aria-label={t('back')}><Icon name="arrowBack" size={22} /></button> : <a className="icon-btn" href={back} aria-label={t('back')}><Icon name="arrowBack" size={22} /></a>}
       <h2 className="grow">{title}</h2>
       {children}
     </div>

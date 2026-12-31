@@ -180,6 +180,8 @@ class PostListModel(
     private val cursor: (FeedPost) -> String = { it.createdAt },
     val profileId: String? = null,
     private val visit: FeedVisit? = null,   // For You only
+    // opened again, this list is there at once (kept in memory only) and then checked
+    private val keptAs: String? = null,
     private val load: suspend (before: String?) -> List<FeedPost>,
 ) : ViewModel() {
     val posts = mutableStateListOf<FeedPost>()
@@ -310,6 +312,7 @@ class PostListModel(
         }
         // a profile you were just on: its posts are there at once, then checked again
         if (profileId != null && me != null) com.porch.app.ui.profile.ProfileMemory.posts(me, profileId)?.let { posts.addAll(it.first); pinned = it.second }
+        if (keptAs != null && me != null) (com.porch.app.ui.components.LastSeen.get("$me/$keptAs") as? List<*>)?.let { posts.addAll(it.filterIsInstance<FeedPost>()) }
         refresh()
         // your comments count at once under the post, in every list it is in
         viewModelScope.launch {
@@ -324,6 +327,7 @@ class PostListModel(
     private fun keepForNextTime() {
         val me = AppState.me?.id ?: return
         if (profileId != null) com.porch.app.ui.profile.ProfileMemory.putPosts(me, profileId, posts.take(20), pinned)
+        if (keptAs != null) com.porch.app.ui.components.LastSeen.put("$me/$keptAs", posts.take(20))
     }
 
     // Keep the ranking we checked so tapping the pill cannot fetch a different page.
@@ -686,11 +690,11 @@ fun SavedPostsScreen(onBack: () -> Unit, onOpenProfile: (String) -> Unit, onOpen
     val profileId = AppState.me?.id ?: return
     // collections (090): "All" or one collection
     var collection by rememberSaveable { mutableStateOf<String?>(null) }
-    var collections by remember { mutableStateOf<List<Pair<String, Int>>>(emptyList()) }
+    var collections by com.porch.app.ui.components.rememberLast<List<Pair<String, Int>>>("saved-collections", emptyList())
     val model = viewModel(key = "saved-posts-$profileId-${collection.orEmpty()}") {
-        PostListModel(cursor = { checkNotNull(it.bookmarkId).toString() }, load = { Repo.savedPosts(it?.toLong(), collection) })
+        PostListModel(keptAs = "saved/${collection.orEmpty()}", cursor = { checkNotNull(it.bookmarkId).toString() }, load = { Repo.savedPosts(it?.toLong(), collection) })
     }
-    suspend fun loadCollections() { collections = runCatching { Repo.savedCollections() }.getOrDefault(emptyList()) }
+    suspend fun loadCollections() { runCatching { Repo.savedCollections() }.onSuccess { collections = it } }
     LaunchedEffect(Unit) { loadCollections() }
     androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
         if (model.loadedOnce) model.refresh()

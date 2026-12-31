@@ -362,7 +362,7 @@ private fun ReportsSection(onOpenProfile: (String) -> Unit) {
     LaunchedEffect(open, reload) {
         rows = StaffCache.reports[open]
         attempt { Repo.modReports(open) }
-            .onSuccess { rows = it; StaffCache.reports[open] = it }
+            .onSuccess { rows = it; StaffCache.reports[open] = it; if (reload > 0) com.porch.app.data.StaffWaiting.refresh() }
             .onFailure { if (rows == null) rows = emptyList(); AppState.toast(Errors.message(it)) }
     }
     Note("You only see what was reported. Private chats stay private.")
@@ -513,7 +513,8 @@ private fun StaffSection(onOpenProfile: (String) -> Unit) {
     val home = tabs.first() == "Overview"
     androidx.activity.compose.BackHandler(home && tab != 0) { tab = 0 }
     // the Overview shows every tool itself
-    if (tabs.size > 1 && !(home && tab == 0)) com.porch.app.ui.components.PillTabs(tabs, tab, { tab = it })
+    if (tabs.size > 1 && !(home && tab == 0)) com.porch.app.ui.components.PillTabs(tabs, tab, { tab = it }, badges = tabs.map(com.porch.app.data.StaffWaiting::of))
+    LaunchedEffect(tab) { com.porch.app.data.StaffWaiting.refresh() }
     when (tabs.getOrNull(tab)) {
         "Verification" -> VerificationTab(onOpenProfile)
         "Appeals" -> AppealsTab(onOpenProfile)

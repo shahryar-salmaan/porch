@@ -163,3 +163,56 @@ internal fun walletCsv(entries: List<WalletEntry>, accounts: Map<String, WalletA
         listOf(e.happenedOn, when (e.kind) { "income" -> "Got"; "expense" -> "Spent"; else -> "Moved" }, num(e.amount), a?.currency ?: "BDT", cell(a?.name ?: ""), cell(accounts[e.toAccountId]?.name ?: ""), cell(e.category), cell(e.note)).joinToString(",") + "\r\n"
     }
 }
+
+// ---------- accounts, cards and the calendar (update 182) ----------
+
+/** What you have and what you owe on cards, in one currency. A card in minus is a debt, not money you have less of. */
+internal fun haveAndOwe(accounts: List<WalletAccount>, now: Map<String, Double>, currency: String): Pair<Double, Double> {
+    val (owed, rest) = accounts.filter { it.currency == currency }.partition { it.kind == "card" && (now[it.id] ?: 0.0) < 0 }
+    return cents(rest.sumOf { now[it.id] ?: 0.0 }) to cents(-owed.sumOf { now[it.id] ?: 0.0 })
+}
+
+/** The next day a card must be paid, today included. */
+internal fun dueNext(day: Int, today: LocalDate): LocalDate {
+    fun on(m: YearMonth) = m.atDay(minOf(day, m.lengthOfMonth()))
+    val m = YearMonth.from(today)
+    return on(m).takeIf { it >= today } ?: on(m.plusMonths(1))
+}
+
+/** What came in and went out on each day of a month: day of the month to (in, out). */
+internal fun dayTotals(entries: List<WalletEntry>, month: YearMonth): Map<Int, Pair<Double, Double>> =
+    entries.filter { !it.deleted && it.kind != "transfer" && it.happenedOn.startsWith(month.toString()) }.groupBy { it.happenedOn.substring(8, 10).toInt() }
+        .mapValues { (_, l) -> cents(l.filter { it.kind == "income" }.sumOf { it.amount }) to cents(l.filter { it.kind == "expense" }.sumOf { it.amount }) }
+
+/** The names you used most in the last 90 days first, the others in the order they had. */
+internal fun usedFirst(names: List<String>, entries: List<WalletEntry>, kind: String, today: LocalDate): List<String> {
+    val from = today.minusDays(90).toString()
+    val count = entries.filter { !it.deleted && it.kind == kind && it.happenedOn >= from }.groupingBy { it.category.lowercase() }.eachCount()
+    return names.sortedByDescending { count[it.lowercase()] ?: 0 }
+}
+
+/** The biggest five, and the rest together under "". */
+internal fun sharesOf(byCategory: List<Pair<String, Double>>): List<Pair<String, Double>> =
+    if (byCategory.size <= 6) byCategory else byCategory.take(5) + ("" to cents(byCategory.drop(5).sumOf { it.second }))
+
+/** What moving money cost, written down as its own entry; null when it cost nothing. */
+internal fun feeEntry(move: WalletEntry, fee: Double?, id: String, to: String): WalletEntry? =
+    if (move.kind != "transfer" || fee == null || cents(fee) <= 0) null
+    else WalletEntry(id, move.profileId, move.accountId, "expense", cents(fee), category = "Fees", note = "Moved to $to".take(300), happenedOn = move.happenedOn)
+
+/** The account with [real] in it: only what it started with changes, so nothing counts as spent or got. */
+internal fun withBalance(a: WalletAccount, now: Double, real: Double) = a.copy(opening = cents(a.opening + real - now))
+
+/** An account's colour: the one you chose, or one for its kind. */
+internal val walletColors = listOf("#157A45", "#C2185B", "#1D5FBF", "#6A3FC0", "#B4530A", "#0B7285", "#B3261E", "#4A5568")
+internal fun accountColor(a: WalletAccount): String = a.color.takeIf { it in walletColors } ?: when (a.kind) {
+    "cash" -> walletColors[0]; "mobile" -> walletColors[1]; "bank" -> walletColors[2]; "card" -> walletColors[3]; "savings" -> walletColors[4]; else -> walletColors[7] }
+
+/** A category's colour: its own, or for one of yours always the same one, worked out from its name. */
+private val categoryHexes = listOf("#E8743B", "#2F8FD8", "#C99700", "#12A594", "#D6409F", "#8E6C4E", "#E5484D", "#5B5BD6", "#30A46C", "#9D5BD2", "#6BA539", "#7A8594")
+private val categoryPlaces = listOf("food", "transport", "bills", "mobile & internet", "shopping", "rent", "health", "education", "family", "fun", "groceries", "fees")
+internal fun categoryHex(name: String): String {
+    val n = name.trim().lowercase()
+    val at = categoryPlaces.indexOf(n)
+    return categoryHexes[if (at >= 0) at else n.sumOf { it.code } % categoryHexes.size]
+}

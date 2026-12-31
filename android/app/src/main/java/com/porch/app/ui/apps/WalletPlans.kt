@@ -75,7 +75,7 @@ import java.time.temporal.ChronoUnit
 
 // The Wallet's second and third page: bills, lent and borrowed, goals and the month's budget; and reports.
 
-private fun signed(sign: String, v: Double) = (if (v < 0) "−" else "") + sign + money(kotlin.math.abs(v))
+private fun signed(sign: String, v: Double) = (if (v < 0) "−" else "") + sign + seen(kotlin.math.abs(v))
 
 /** "Today", "in 3 days", "2 days late". */
 internal fun dueText(d: LocalDate, today: LocalDate): String = when (val n = ChronoUnit.DAYS.between(today, d)) {
@@ -115,11 +115,11 @@ internal fun BudgetLine(budget: Double, spent: Double, sign: String, onClick: ()
     val color = if (left < 0) SpendRed else if (spent > budget * 0.85) Amber else WalletGreen
     Column(Modifier.padding(horizontal = Space.lg, vertical = 4.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(MaterialTheme.colorScheme.surfaceContainerLow).clickable(onClickLabel = "Change the budget", onClick = onClick).padding(14.dp)) {
         Row {
-            Text(if (left >= 0) "$sign${money(left)} left this month" else "$sign${money(-left)} over budget", Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
-            Text("of $sign${money(budget)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(if (left >= 0) "$sign${seen(left)} left this month" else "$sign${seen(-left)} over budget", Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+            Text("of $sign${seen(budget)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Bar((spent / budget).toFloat(), color)
-        if (left > 0) Text("About $sign${money(Math.floor(aDay))} a day until the month ends", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
+        if (left > 0) Text("About $sign${seen(Math.floor(aDay))} a day until the month ends", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
     }
 }
 private val Amber = Color(0xFFD29A00)
@@ -166,7 +166,7 @@ internal fun ComingUp(plans: List<WalletPlan>, cats: List<WalletCategory>, onPay
 private fun BillRow(p: WalletPlan, cats: List<WalletCategory>, today: LocalDate, onPay: (WalletPlan) -> Unit, onOpen: (WalletPlan) -> Unit) {
     val due = p.due()
     PlanRow(p.emoji.ifBlank { categoryEmoji(p.category, cats) }, p.name, listOfNotNull(due?.let { dueText(it, today).replaceFirstChar { c -> c.uppercase() } }, repeatText(p.repeats).takeIf { p.repeats != "none" }, "adds itself".takeIf { p.auto }).joinToString(" · "),
-        (if (p.flow == "income") "+" else "") + symbol(p.currency) + money(p.amount), late = due != null && due < today, button = if (due != null && due <= today.plusDays(7)) (if (p.flow == "income") "Got it" else "Paid") else null, onButton = { onPay(p) }) { onOpen(p) }
+        (if (p.flow == "income") "+" else "") + symbol(p.currency) + seen(p.amount), late = due != null && due < today, button = if (due != null && due <= today.plusDays(7)) (if (p.flow == "income") "Got it" else "Paid") else null, onButton = { onPay(p) }) { onOpen(p) }
 }
 
 @Composable
@@ -180,23 +180,23 @@ internal fun PlansPage(plans: List<WalletPlan>, entries: List<WalletEntry>, now:
         val b = budgets.firstOrNull { it.currency == main }
         if (b != null) BudgetLine(b.amount, spentNow, symbol(main)) { onOpen(b) }
         else if (budgets.isEmpty()) Hint("Choose how much you want to spend in a month, and the Wallet tells you how much a day is left.")
-        budgets.filter { it !== b }.forEach { Hint("${symbol(it.currency)}${money(it.amount)} a month in ${it.currency}") { onOpen(it) } }
+        budgets.filter { it !== b }.forEach { Hint("${symbol(it.currency)}${seen(it.amount)} a month in ${it.currency}") { onOpen(it) } }
 
         val bills = open.filter { it.kind == "bill" }.sortedBy { it.nextOn ?: "9" }
         val rest = remember(bills, today) { billsUntil(bills, YearMonth.from(today).atEndOfMonth()).filter { it.first.currency == main && it.first.flow == "expense" }.sumOf { it.first.amount } }
-        Head("Bills and regular money", if (rest > 0) "${symbol(main)}${money(rest)} still to pay this month" else "", { onNew("bill") }, "Add")
+        Head("Bills and regular money", if (rest > 0) "${symbol(main)}${seen(rest)} still to pay this month" else "", { onNew("bill") }, "Add")
         if (bills.isEmpty()) Hint("Rent, internet, subscriptions, school fees, or your salary. You get a reminder on the day.")
         else Box2 { bills.forEach { BillRow(it, cats, today, onPay, onOpen) } }
 
         val debts = open.filter(::isDebt).sortedWith(compareBy({ it.nextOn ?: "9" }, { it.name.lowercase() }))
         fun total(kind: String) = debts.filter { it.kind == kind && it.currency == main }.sumOf { debtLeft(it, entries) }
-        val sums = remember(debts, entries, main) { listOfNotNull(total("lent").takeIf { it > 0 }?.let { "${symbol(main)}${money(it)} to get" }, total("borrowed").takeIf { it > 0 }?.let { "${symbol(main)}${money(it)} to give back" }).joinToString(" · ") }
+        val sums = remember(debts, entries, main, WalletEyes.closed) { listOfNotNull(total("lent").takeIf { it > 0 }?.let { "${symbol(main)}${seen(it)} to get" }, total("borrowed").takeIf { it > 0 }?.let { "${symbol(main)}${seen(it)} to give back" }).joinToString(" · ") }
         Head("Lent and borrowed", sums, { onNew("lent") }, "Add")
         if (debts.isEmpty()) Hint("Who owes you, and whom you owe. It isn't counted as spending.")
         else Box2 { debts.forEach { p ->
             val left = debtLeft(p, entries); val due = p.due()
-            PlanRow(p.emoji.ifBlank { if (p.kind == "lent") "🤝" else "🫴" }, p.name, listOfNotNull(if (p.kind == "lent") "Owes you" else "You owe", "of ${symbol(p.currency)}${money(p.amount)}".takeIf { left < p.amount }, due?.let { dueText(it, today) }).joinToString(" · "),
-                symbol(p.currency) + money(left), late = due != null && due < today, button = if (p.kind == "lent") "Got back" else "Pay back", onButton = { onPay(p) }) { onOpen(p) }
+            PlanRow(p.emoji.ifBlank { if (p.kind == "lent") "🤝" else "🫴" }, p.name, listOfNotNull(if (p.kind == "lent") "Owes you" else "You owe", "of ${symbol(p.currency)}${seen(p.amount)}".takeIf { left < p.amount }, due?.let { dueText(it, today) }).joinToString(" · "),
+                symbol(p.currency) + seen(left), late = due != null && due < today, button = if (p.kind == "lent") "Got back" else "Pay back", onButton = { onPay(p) }) { onOpen(p) }
         } }
 
         val goals = open.filter { it.kind == "goal" }.sortedBy { it.nextOn ?: "9" }
@@ -207,7 +207,7 @@ internal fun PlansPage(plans: List<WalletPlan>, entries: List<WalletEntry>, now:
         val old = plans.filter { it.done }.sortedByDescending { it.updatedAt ?: "9" }
         var all by remember { mutableStateOf(false) }
         if (old.isNotEmpty()) TextButton({ all = !all }, Modifier.padding(start = Space.xs, top = Space.sm)) { Text(if (all) "Hide finished ones" else "Finished (${old.size})") }
-        if (all) Box2 { old.take(50).forEach { p -> PlanRow(p.emoji.ifBlank { "✅" }, p.name, when (p.kind) { "lent" -> "Lent"; "borrowed" -> "Borrowed"; "goal" -> "Saved for"; else -> "Bill" }, symbol(p.currency) + money(p.amount)) { onOpen(p) } } }
+        if (all) Box2 { old.take(50).forEach { p -> PlanRow(p.emoji.ifBlank { "✅" }, p.name, when (p.kind) { "lent" -> "Lent"; "borrowed" -> "Borrowed"; "goal" -> "Saved for"; else -> "Bill" }, symbol(p.currency) + seen(p.amount)) { onOpen(p) } } }
     }
 }
 
@@ -224,13 +224,13 @@ private fun GoalRow(p: WalletPlan, now: Map<String, Double>, today: LocalDate, o
             Text(p.emoji.ifBlank { "🎯" }, fontSize = 22.sp, modifier = Modifier.width(36.dp))
             Column(Modifier.weight(1f)) {
                 Text(p.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text("$sign${money(saved)} of ${money(p.amount)} · ${minOf(100, Math.floor(saved * 100 / p.amount).toInt())}%", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("$sign${seen(saved)} of ${seen(p.amount)} · ${minOf(100, Math.floor(saved * 100 / p.amount).toInt())}%", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (saved >= p.amount) { if (!ViewAs.on) FilledTonalButton({ onSave(p.copy(done = true)) }) { Text("Done 🎉") } }
             else if (p.accountId == null && !ViewAs.on) FilledTonalButton({ adding = true }) { Text("Put aside") }
         }
         Bar((saved / p.amount).toFloat(), WalletGreen)
-        if (each != null) Text("$sign${money(Math.ceil(each))} a month to have it by ${p.due()!!.format(DateTimeFormatter.ofPattern("MMMM yyyy", java.util.Locale.ENGLISH))}", Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (each != null) Text("$sign${seen(Math.ceil(each))} a month to have it by ${p.due()!!.format(DateTimeFormatter.ofPattern("MMMM yyyy", java.util.Locale.ENGLISH))}", Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
     if (adding) AskAmount("Put aside for ${p.name}", sign, onDismiss = { adding = false }) { onSave(p.copy(saved = cents(maxOf(0.0, p.saved + it)))); adding = false }
 }
@@ -314,7 +314,7 @@ internal fun PlanSheet(start: WalletPlan, accounts: List<WalletAccount>, cats: L
             if (exists && (isDebt(p) || p.kind == "bill")) {
                 val history = remember(entries) { entries.filter { it.planId == p.id }.sortedByDescending { it.happenedOn } }
                 if (history.isNotEmpty()) Label("So far")
-                history.take(12).forEach { e -> Row { Text(dayLabel(LocalDate.parse(e.happenedOn)), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium); Text((if (e.kind == "income") "+" else "−") + symbol(p.currency) + money(e.amount), style = MaterialTheme.typography.bodyMedium) } }
+                history.take(12).forEach { e -> Row { Text(dayLabel(LocalDate.parse(e.happenedOn)), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium); Text((if (e.kind == "income") "+" else "−") + symbol(p.currency) + seen(e.amount), style = MaterialTheme.typography.bodyMedium) } }
             }
             // a friendly line to send, in Porch or anywhere else; the person reads and changes it first
             if (!ViewAs.on && exists && start.kind == "lent" && !start.done) TextButton({ close { com.porch.app.ui.components.ShareInto.got = com.porch.app.ui.components.Shared(askBack(start, entries), emptyList(), false) } }) {
@@ -358,12 +358,14 @@ internal fun ReportsPage(month: YearMonth, flows: List<WalletEntry>, all: List<W
     Column(Modifier.padding(bottom = 24.dp)) {
         val kept = cents(r.earned - r.spent)
         Row(Modifier.padding(horizontal = Space.lg), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Tile("Got", sign + money(r.earned), "", Modifier.weight(1f)); Tile("Spent", sign + money(r.spent), "$sign${money(Math.round(r.aDay).toDouble())} a day", Modifier.weight(1f))
+            Tile("Got", sign + seen(r.earned), "", Modifier.weight(1f)); Tile("Spent", sign + seen(r.spent), "$sign${seen(Math.round(r.aDay).toDouble())} a day", Modifier.weight(1f))
         }
         Row(Modifier.padding(horizontal = Space.lg, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Tile(if (kept < 0) "More out than in" else "Kept", signed(sign, kept), if (r.earned > 0 && kept >= 0) "${Math.round(kept * 100 / r.earned)}% of what you got" else "", Modifier.weight(1f))
-            Tile("Biggest", r.biggest?.let { sign + money(it.amount) } ?: "Nothing yet", r.biggest?.let { it.note.ifBlank { it.category } } ?: "", Modifier.weight(1f))
+            Tile("Biggest", r.biggest?.let { sign + seen(it.amount) } ?: "Nothing yet", r.biggest?.let { it.note.ifBlank { it.category } } ?: "", Modifier.weight(1f))
         }
+        val where = remember(flows, month) { flows.filter { it.kind == "expense" && it.happenedOn.startsWith(month.toString()) }.groupBy { it.category.ifBlank { "Other" } }.map { (k, v) -> k to cents(v.sumOf { it.amount }) }.sortedByDescending { it.second } }
+        if (where.isNotEmpty()) { Head("Where it went"); Box2 { SpentRing(where, cats, sign) } }
         if (r.changes.isNotEmpty()) {
             Head("Against the month before", if (month == YearMonth.from(today)) "This month isn't over yet" else "")
             Box2 { r.changes.forEach { (c, a, b) ->
@@ -371,12 +373,19 @@ internal fun ReportsPage(month: YearMonth, flows: List<WalletEntry>, all: List<W
                 Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("${categoryEmoji(c, cats)}  $c", Modifier.weight(1f))
                     Icon(if (by > 0) PorchIcons.Up else PorchIcons.Down, if (by > 0) "more" else "less", Modifier.size(18.dp), tint = if (by > 0) SpendRed else WalletGreen)
-                    Text(sign + money(kotlin.math.abs(by)) + if (by > 0) " more" else " less", Modifier.padding(start = 4.dp), style = MaterialTheme.typography.bodyMedium)
+                    Text(sign + seen(kotlin.math.abs(by)) + if (by > 0) " more" else " less", Modifier.padding(start = 4.dp), style = MaterialTheme.typography.bodyMedium)
                 }
             } }
         }
         Head("Everything together", "At the end of each month")
-        Box2 { WorthLine(worth, sign) }
+        Box2 {
+            WorthLine(worth, sign)
+            if (worth.size > 1) Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
+                listOf("The month began with" to worth[worth.size - 2].second, (if (month == YearMonth.from(today)) "Now" else "It ended with") to worth.last().second).forEach { (l, v) ->
+                    Column(Modifier.weight(1f)) { Text(l, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant); Text(signed(sign, v), fontWeight = FontWeight.SemiBold) }
+                }
+            }
+        }
         if (!ViewAs.on) TextButton(onExport, Modifier.padding(start = Space.sm, top = Space.sm)) { Icon(PorchIcons.Download, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Save everything as a table (Excel)") }
     }
 }
@@ -399,7 +408,7 @@ private fun WorthLine(worth: List<Pair<YearMonth, Double>>, sign: String) {
         Text(signed(sign, v), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         Text(m.format(DateTimeFormatter.ofPattern("MMMM yyyy", java.util.Locale.ENGLISH)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Box(Modifier.fillMaxWidth().height(130.dp).padding(top = 12.dp)) {
-            Canvas(Modifier.matchParentSize().semantics { contentDescription = worth.joinToString { (a, b) -> "$a ${money(b)}" } }) {
+            Canvas(Modifier.matchParentSize().semantics { contentDescription = worth.joinToString { (a, b) -> "$a ${seen(b)}" } }) {
                 val pad = 6.dp.toPx()
                 fun x(i: Int) = (i + 0.5f) * size.width / worth.size
                 fun y(d: Double) = pad + ((high - d) / (high - low)).toFloat() * (size.height - 2 * pad)

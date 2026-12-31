@@ -54,7 +54,7 @@ internal fun AppealsTab(onOpenProfile: (String) -> Unit) {
     var reload by remember { mutableStateOf(0) }
     var busy by remember { mutableStateOf(false) }
     LaunchedEffect(part, reload) {
-        attempt { Limits.forStaff(part == 1) }.onSuccess { rows = it; end = it.size < 40; error = null }.onFailure { error = Errors.message(it) }
+        attempt { Limits.forStaff(part == 1) }.onSuccess { rows = it; end = it.size < 40; error = null; if (reload > 0) com.porch.app.data.StaffWaiting.refresh() }.onFailure { error = Errors.message(it) }
     }
     PillTabs(listOf("Open", "Done"), part, { part = it })
     val list = rows

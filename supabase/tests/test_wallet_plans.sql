@@ -14,6 +14,11 @@ insert into public.wallet_entries (id, profile_id, account_id, kind, amount, to_
 select test.expect_error(format($$insert into public.wallet_entries (id, profile_id, account_id, kind, amount, to_amount) values (gen_random_uuid(), %L, '17400000-0000-0000-0000-000000000001', 'expense', 5, 5)$$, :'p_bob'), 'to_amount');
 select test.expect_error(format($$insert into public.wallet_plans (id, profile_id, kind, amount) values (gen_random_uuid(), %L, 'loan', 5)$$, :'p_bob'), 'check constraint');
 select test.expect_error($$delete from public.wallet_plans$$, 'permission denied');
+-- credit cards (update 182)
+update public.wallet_accounts set kind = 'card', credit_limit = 50000, due_day = 15 where id = '17400000-0000-0000-0000-000000000001';
+select test.ok((select credit_limit = 50000 and due_day = 15 from public.wallet_accounts where id = '17400000-0000-0000-0000-000000000001'), 'a card has a limit and a day to pay');
+select test.expect_error($$update public.wallet_accounts set due_day = 32 where id = '17400000-0000-0000-0000-000000000001'$$, 'wallet_accounts_due_day_ok');
+select test.expect_error($$update public.wallet_accounts set credit_limit = -1 where id = '17400000-0000-0000-0000-000000000001'$$, 'wallet_accounts_credit_limit_ok');
 select set_config('request.jwt.claim.sub', :'carol', false);
 select test.ok((select count(*) from public.wallet_plans) = 0, 'nobody else sees plans');
 select test.expect_error(format($$insert into public.wallet_plans (id, profile_id, kind, amount) values (gen_random_uuid(), %L, 'goal', 5)$$, :'p_bob'), 'row-level security');

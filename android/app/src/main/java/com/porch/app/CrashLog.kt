@@ -78,10 +78,13 @@ internal fun shortCrash(text: String, most: Int = 1900): String {
         else if (l.first().isWhitespace() && at.startsWith("...")) Unit
         else if (errors.isEmpty() || at.startsWith("Caused by:")) errors.add(mutableListOf(at.substringBefore("JSON input").trim().take(220)))
     }
-    val out = StringBuilder("Porch closed unexpectedly\n").append(top.joinToString("\n"))
+    val out = StringBuilder("Porch closed unexpectedly\n").append(top.joinToString("\n"))   // (the long build number stands in every line: said once, more lines fit)
     val cause = errors.lastOrNull()
     (listOfNotNull(cause) + errors.dropLast(1)).forEachIndexed { i, e -> out.append("\n\n").append(e.take(if (i == 0) 16 else 6).joinToString("\n")) }
-    return out.toString().take(most).trim()
+    val tidy = com.porch.app.data.tidyCrash(out.toString())
+    if (tidy.length <= most) return tidy.trim()
+    val build = tidy.lines().last().takeIf { it.startsWith("Build ") }.orEmpty()
+    return (tidy.take(most - build.length - 1).trim() + "\n" + build).trim()
 }
 
 /** After a crash: "Porch closed unexpectedly" with a button that sends the details to us. */

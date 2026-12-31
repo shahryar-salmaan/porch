@@ -35,9 +35,11 @@ select test.ok(public.my_limits() -> 0 -> 'appeal' ->> 'status' = 'open', 'waiti
 select set_config('request.jwt.claim.sub', :'m', false);
 select id as a1 from public.staff_appeals() \gset
 select test.ok((select not can_answer from public.staff_appeals()), 'M decided it, so someone else answers');
+select test.ok((public.staff_waiting() ->> 'appeals')::int = 0, 'so it does not wait for M');
 select test.expect_error(format('select public.answer_appeal(%s, true)', :a1), 'appeal_own');
 select set_config('request.jwt.claim.sub', :'n', false);
 select test.ok((public.admin_overview() ->> 'open_appeals')::int = 1, 'counted');
+select test.ok((public.staff_waiting() ->> 'appeals')::int = 1, 'and waits for N');
 select test.expect_error(format('select public.answer_appeal(%s, false)', :a1), 'reason_needed');
 select public.answer_appeal(:a1, true, 'Sorry about that.');
 select test.expect_error(format('select public.answer_appeal(%s, true)', :a1), 'appeal_done');

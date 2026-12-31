@@ -77,7 +77,6 @@ fun AdminDashboard(tools: List<String>, onOpenTab: (String) -> Unit, onOpenProfi
     var error by remember { mutableStateOf<String?>(null) }
     var days by remember { mutableStateOf(DashboardCache.days) }
     var usage by remember { mutableStateOf(DashboardCache.usage) }
-    var bots by remember { mutableStateOf(0) }
     var newest by remember { mutableStateOf(DashboardCache.newest) }
     val me = AppState.me
     // counted again every 30 seconds, only while this page is on screen
@@ -97,7 +96,6 @@ fun AdminDashboard(tools: List<String>, onOpenTab: (String) -> Unit, onOpenProfi
         // all four at once, not one after another
         kotlinx.coroutines.coroutineScope {
             launch { runCatching { Repo.adminOverview() }.onSuccess { data = it; DashboardCache.data = it }.onFailure { if (data == null) error = Errors.message(it) } }
-            if (me?.can("bots.review") == true) launch { runCatching { StaffBots.waiting() }.onSuccess { bots = it } }
             launch { runCatching { Repo.adminActivity() }.onSuccess { days = it; DashboardCache.days = it } }
             launch { runCatching { Repo.adminUsage() }.onSuccess { usage = it; DashboardCache.usage = it } }
             if (me?.can("users.view") == true) launch { runCatching { Repo.adminUsers("", "people", limit = 6) }.onSuccess { newest = it; DashboardCache.newest = it } }
@@ -108,7 +106,7 @@ fun AdminDashboard(tools: List<String>, onOpenTab: (String) -> Unit, onOpenProfi
     fun n(k: String) = d[k]?.jsonPrimitive?.intOrNull ?: 0
     Column(Modifier.padding(horizontal = Space.lg, vertical = Space.sm), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (me?.can("users.view") == true) FindPerson { onOpenTab("People") }
-        ToolGrid(tools, mapOf("Reports" to n("open_reports"), "Appeals" to n("open_appeals"), "Verification" to n("pending_verification"), "Bots" to bots), onOpenTab)
+        ToolGrid(tools, tools.associateWith(com.porch.app.data.StaffWaiting::of), onOpenTab)
         active?.let { ActiveNow(it, people, onOpenProfile) }
         if (days.size >= 2) TodayCard(days.last(), days[days.size - 2])
         if (me?.staffRole == "owner") TopPeople(onOpenProfile)

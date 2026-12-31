@@ -616,6 +616,8 @@ fun MessageSheet(
     onRemove: (() -> Unit)? = null,
     /** Pick this one and others, to do something with all of them. */
     onSelect: (() -> Unit)? = null,
+    /** When it was sent and who has seen it. */
+    onInfo: (() -> Unit)? = null,
 ) {
     val state = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
@@ -678,6 +680,7 @@ fun MessageSheet(
                 if (m.body.isNotBlank()) SheetAction(PorchIcons.Copy, if (onlyLink) "Copy link" else "Copy text") { close(onCopy) }
                 if (onForward != null && m.canBeForwarded()) SheetAction(PorchIcons.Forward, "Forward") { close(onForward) }
                 if (onSelect != null && canBePicked(m)) SheetAction(PorchIcons.SquareCheck, "Select messages") { close(onSelect) }
+                if (onInfo != null) SheetAction(PorchIcons.Info, "Message info") { close(onInfo) }
                 // Add a photo or sticker to your stickers
                 val porchSticker = m.imageUrl?.let { Stickers.isSticker(it) && Stickers.isPorch(Stickers.nameOf(it)) } == true
                 if (m.imageUrl != null && m.additionalImageUrls.isEmpty() && !porchSticker) {

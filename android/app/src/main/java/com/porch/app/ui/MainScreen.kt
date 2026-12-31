@@ -344,7 +344,12 @@ fun MainScreen() {
                         }
                     }
                 }
-                SnackbarHost(snackbar, if (dest?.hasRoute(ChatRoute::class) == true) Modifier.imePadding().padding(bottom = com.porch.app.ui.components.ABOVE_BOX) else Modifier)
+                SnackbarHost(snackbar, when {
+                    dest?.hasRoute(ChatRoute::class) == true -> Modifier.imePadding().padding(bottom = com.porch.app.ui.components.ABOVE_BOX)
+                    // over the round button on Home and Chats, not on top of it
+                    onTab && tabs[pager.currentPage].route.let { it == HomeRoute || it == ChatsRoute } -> Modifier.padding(bottom = 76.dp)
+                    else -> Modifier
+                })
             }
         },
         bottomBar = {

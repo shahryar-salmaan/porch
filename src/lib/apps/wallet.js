@@ -3,7 +3,8 @@ import { addDays, addMonths, daysInMonth } from './dates.js';
 // The Wallet's sums, the same as in the Android app. The category names are saved with each entry,
 // so both must use exactly these.
 const EXPENSE = [['Food', '🍛'], ['Transport', '🛺'], ['Bills', '💡'], ['Mobile & internet', '📶'], ['Shopping', '🛍️'], ['Rent', '🏠'],
-  ['Health', '💊'], ['Education', '📚'], ['Family', '👨‍👩‍👧'], ['Fun', '🎉'], ['Gifts', '🎁'], ['Charity', '🤲']];
+  ['Health', '💊'], ['Education', '📚'], ['Family', '👨‍👩‍👧'], ['Fun', '🎉'], ['Gifts', '🎁'], ['Charity', '🤲'],
+  ['Groceries', '🛒'], ['Snacks & tea', '☕'], ['Fees', '🧾']];
 const INCOME = [['Salary', '💼'], ['Business', '🏪'], ['Freelance', '💻'], ['Gift', '🎁'], ['Tuition', '📖']];
 export const ACCOUNT_KINDS = ['cash', 'mobile', 'bank', 'card', 'savings', 'other'];
 export const CURRENCIES = ['BDT', 'USD', 'EUR', 'GBP', 'INR', 'SAR', 'AED', 'MYR', 'SGD', 'CAD', 'AUD', 'JPY'];
@@ -180,4 +181,51 @@ export function walletCsv(entries, byId) {
   const rows = [...entries].sort((a, b) => (a.happened_on + (a.created_at || '9') < b.happened_on + (b.created_at || '9') ? -1 : 1));
   return '\uFEFFDate,Type,Amount,Currency,Account,To,Category,Note\r\n' + rows.map((e) => [e.happened_on, type[e.kind], round2(e.amount).toFixed(2), byId[e.account_id]?.currency || 'BDT',
     cell(byId[e.account_id]?.name || ''), cell(byId[e.to_account_id]?.name || ''), cell(e.category), cell(e.note)].join(',') + '\r\n').join('');
+}
+
+// ---------- accounts, cards and the calendar (update 182), the same as WalletLogic.kt ----------
+
+/** What you have and what you owe on cards, in one currency. A card in minus is a debt, not money you have less of. */
+export function haveAndOwe(accounts, now, currency) {
+  let have = 0, owe = 0;
+  for (const a of accounts) if (a.currency === currency) { const b = now[a.id] || 0; if (a.kind === 'card' && b < 0) owe -= b; else have += b; }
+  return [round2(have), round2(owe)];
+}
+/** The next day a card must be paid, today included. */
+export function dueNext(day, today) {
+  const on = (m) => `${m}-${String(Math.min(day, daysInMonth(m))).padStart(2, '0')}`;
+  const m = today.slice(0, 7);
+  return on(m) >= today ? on(m) : on(addMonths(m, 1));
+}
+/** What came in and went out on each day of a month: { day: [in, out] }. */
+export function dayTotals(entries, month) {
+  const out = {};
+  for (const e of entries) if (!e.deleted && e.kind !== 'transfer' && e.happened_on.startsWith(month)) {
+    const d = (out[Number(e.happened_on.slice(8, 10))] ||= [0, 0]), i = e.kind === 'income' ? 0 : 1;
+    d[i] = round2(d[i] + Number(e.amount));
+  }
+  return out;
+}
+/** The names you used most in the last 90 days first, the others in the order they had. */
+export function usedFirst(names, entries, kind, today) {
+  const from = addDays(today, -90), count = {};
+  for (const e of entries) if (!e.deleted && e.kind === kind && e.happened_on >= from) { const c = e.category.toLowerCase(); count[c] = (count[c] || 0) + 1; }
+  return [...names].sort((a, b) => (count[b.toLowerCase()] || 0) - (count[a.toLowerCase()] || 0));
+}
+/** The biggest five, and the rest together under "". */
+export const sharesOf = (byCategory) => (byCategory.length <= 6 ? byCategory : [...byCategory.slice(0, 5), ['', round2(byCategory.slice(5).reduce((n, [, v]) => n + v, 0))]]);
+/** What moving money cost, written down as its own entry; null when it cost nothing. */
+export const feeEntry = (move, fee, id, to) => (move.kind !== 'transfer' || !fee || round2(fee) <= 0 ? null
+  : { id, account_id: move.account_id, kind: 'expense', amount: round2(fee), to_account_id: null, category: 'Fees', note: `Moved to ${to}`.slice(0, 300), happened_on: move.happened_on });
+/** The account with `real` in it: only what it started with changes, so nothing counts as spent or got. */
+export const withBalance = (a, now, real) => ({ ...a, opening: round2(Number(a.opening) + real - now) });
+/** An account's colour: the one you chose, or one for its kind. */
+export const WALLET_COLORS = ['#157A45', '#C2185B', '#1D5FBF', '#6A3FC0', '#B4530A', '#0B7285', '#B3261E', '#4A5568'];
+export const accountColor = (a) => (WALLET_COLORS.includes(a.color) ? a.color : WALLET_COLORS[{ cash: 0, mobile: 1, bank: 2, card: 3, savings: 4 }[a.kind] ?? 7]);
+/** A category's colour: its own, or for one of yours always the same one, worked out from its name. */
+const CATEGORY_COLORS = ['#E8743B', '#2F8FD8', '#C99700', '#12A594', '#D6409F', '#8E6C4E', '#E5484D', '#5B5BD6', '#30A46C', '#9D5BD2', '#6BA539', '#7A8594'];
+const CATEGORY_PLACES = ['food', 'transport', 'bills', 'mobile & internet', 'shopping', 'rent', 'health', 'education', 'family', 'fun', 'groceries', 'fees'];
+export function categoryColor(name) {
+  const n = name.trim().toLowerCase(), at = CATEGORY_PLACES.indexOf(n);
+  return CATEGORY_COLORS[at >= 0 ? at : Array.from({ length: n.length }, (_, i) => n.charCodeAt(i)).reduce((a, b) => a + b, 0) % CATEGORY_COLORS.length];
 }

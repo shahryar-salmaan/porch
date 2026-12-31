@@ -188,12 +188,12 @@ private fun SmallBoard(kind: String, size: Int) = Box(Modifier.size(size.dp).cli
 
 @Composable
 internal fun LookingPill(kind: String, seconds: Long, coins: Int = 0, onOpen: () -> Unit, onStop: () -> Unit) {
-    Surface(shape = RoundedCornerShape(26.dp), color = MaterialTheme.colorScheme.inverseSurface, contentColor = MaterialTheme.colorScheme.inverseOnSurface, shadowElevation = 6.dp) {
+    Surface(shape = RoundedCornerShape(26.dp), color = floatColor, contentColor = MaterialTheme.colorScheme.onSurface, border = floatEdge, shadowElevation = 6.dp) {
         Row(Modifier.clickable(onClickLabel = "Open the search", onClick = onOpen).padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             SmallBoard(kind, 34)
             Column(Modifier.padding(start = 9.dp, top = 8.dp, bottom = 8.dp)) {
                 Text(if (coins > 0) "Coin match…" else "Still looking…", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                Text("${gameName(kind)} · ${com.porch.app.calls.callTime(seconds)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.inverseOnSurface.copy(alpha = 0.7f), maxLines = 1)
+                Text("${gameName(kind)} · ${com.porch.app.calls.callTime(seconds)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
             }
             IconButton(onClick = onStop) { Icon(PorchIcons.Close, "Stop looking", Modifier.size(18.dp)) }
         }
@@ -202,14 +202,14 @@ internal fun LookingPill(kind: String, seconds: Long, coins: Int = 0, onOpen: ()
 
 @Composable
 internal fun FoundCard(kind: String, left: Int, coins: Int = 0, onPlay: () -> Unit, onNo: () -> Unit) {
-    Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.inverseSurface, contentColor = MaterialTheme.colorScheme.inverseOnSurface, shadowElevation = 8.dp, modifier = Modifier.fillMaxWidth()) {
+    Surface(shape = RoundedCornerShape(24.dp), color = floatColor, contentColor = MaterialTheme.colorScheme.onSurface, border = floatEdge, shadowElevation = 8.dp, modifier = Modifier.fillMaxWidth()) {
         Row(Modifier.padding(start = 12.dp, top = 10.dp, bottom = 10.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             SmallBoard(kind, 44)
             Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                 Text(if (coins > 0) "Coin match found!" else "Player found!", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1)
-                Text("${gameName(kind)} · waiting $left s", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.inverseOnSurface.copy(alpha = 0.7f), maxLines = 1)
+                Text("${gameName(kind)} · waiting $left s", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
             }
-            Button(onClick = onPlay, colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.inverseOnSurface, contentColor = MaterialTheme.colorScheme.inverseSurface)) { Text("Play", fontWeight = FontWeight.Bold) }
+            Button(onClick = onPlay) { Text("Play", fontWeight = FontWeight.Bold) }
             IconButton(onClick = onNo) { Icon(PorchIcons.Close, "Not now", Modifier.size(18.dp)) }
         }
     }

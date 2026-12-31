@@ -5,6 +5,7 @@ import { useT } from '../lib/i18n.jsx';
 import { ask, showError, toast } from '../lib/feedback.jsx';
 import { hourName, percent, placeName } from '../lib/insights.js';
 import { deleteProblem, problemPictures } from '../lib/problems.js';
+import { crashInShort, problemText, tidyCrash } from '../lib/crashText.js';
 import { Avatar } from './Bits.jsx';
 
 // The owner's page about who uses Porch, what each staff member did, and problem reports (database update 151).
@@ -139,6 +140,9 @@ export function ProblemsAdmin() {
 
 function ProblemRow({ p, reload }) {
   const t = useT();
+  const [open, setOpen] = useState(false);
+  const short = crashInShort(p.body);
+  const copy = () => navigator.clipboard?.writeText(problemText(p)).then(() => toast(t('prob_copied')), () => {});
   const [answering, setAnswering] = useState(false);
   const [answer, setAnswer] = useState('');
   const [busy, setBusy] = useState(false);
@@ -156,7 +160,7 @@ function ProblemRow({ p, reload }) {
         <Avatar profile={{ id: p.profile_id, display_name: p.name, avatar_url: p.avatar }} size={40} />
         <span className="grow"><strong>{p.name}</strong><span className="muted small block">{t(`prob_${p.kind}`)} · {t.ago(p.created_at)}{p.status === 'doing' ? ` · ${t('prob_doing')}` : ''}</span></span>
       </a>
-      <p className="prob-words">{p.body}</p>
+      {short ? <><p className="prob-words"><strong>{t('prob_crash')}</strong>{'\n'}<span className="small">{open ? tidyCrash(p.body).split('\n').slice(1).join('\n') : short}</span></p><button type="button" className="link-btn small" aria-expanded={open} onClick={() => setOpen(!open)}>{t(open ? 'prob_less' : 'prob_more')}</button></> : <p className="prob-words">{p.body}</p>}
       {p.files.length > 0 && !pictures && <button className="btn small" onClick={() => problemPictures(p.files).then(setPictures, showError)}>{t('prob_see', { n: p.files.length })}</button>}
       {pictures && <div className="prob-shots">{pictures.map((u) => <a key={u} href={u} target="_blank" rel="noreferrer"><img src={u} alt={t('prob_shot')} /></a>)}</div>}
       {p.device && <p className="muted small">{p.device}</p>}
@@ -168,6 +172,7 @@ function ProblemRow({ p, reload }) {
         </form>
       )}
       <div className="row wrap">
+        <button type="button" className="btn small" onClick={copy}>{t('copy')}</button>
         <button className="btn small" disabled={busy} onClick={() => setAnswering(!answering)}>{t(answering ? 'cancel' : 'prob_answer')}</button>
         {p.status === 'new' && <button className="btn small" disabled={busy} onClick={() => status('doing')}>{t('prob_doing')}</button>}
         <button className="btn small" disabled={busy} onClick={() => status(p.status === 'done' ? 'new' : 'done')}>{t(p.status === 'done' ? 'prob_again' : 'prob_done')}</button>

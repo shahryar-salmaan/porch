@@ -87,14 +87,11 @@ export default function Admin({ tab: wanted }) {
 
   // Little numbers on the menu: what is waiting for someone.
   useEffect(() => {
-    if (!can('stats.view')) return;
     (async () => {
-      const r = await supabase.rpc('admin_overview');
-      const waiting = can('bots.review') ? await supabase.rpc('bots_waiting') : { data: 0 };
-      const count = waiting.data || 0;
-      if (!r.error) setCounts({ reports: r.data.open_reports, verification: r.data.pending_verification, bots: count });
+      const { data } = await supabase.rpc('staff_waiting');
+      if (data) setCounts(data);
     })();
-  }, [version, can]);
+  }, [version, tab]);
 
   return (
     <div className="admin">
@@ -213,7 +210,8 @@ function Overview({ go, counts, openPerson }) {
 
   const waiting = [
     ['reports', counts.reports, 'adm_wait_reports', 'shield'],
-    ['appeals', s.open_appeals || 0, 'adm_wait_appeals', 'undo'],
+    ['appeals', counts.appeals, 'adm_wait_appeals', 'undo'],
+    ['problems', counts.problems, 'adm_wait_problems', 'markUnread'],
     ['verification', counts.verification, 'adm_wait_verification', 'verified'],
     ['bots', counts.bots, 'adm_wait_bots', 'bot'],
   ].filter(([key, n]) => TABS.find(([k, p]) => k === key && p !== 'announce' && (can(p) || k === 'appeals' && n > 0)));

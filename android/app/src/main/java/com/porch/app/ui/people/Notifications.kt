@@ -312,10 +312,12 @@ fun NotificationsScreen(
                         val same = rows!!.filter { it.kind == "follow_request" && it.actor?.id == n.actor!!.id }.map { it.id }.toSet()
                         remove(same) { Repo.respondFollowRequest(profileId, n.actor!!.id, accept) }
                     }
+                    // The filters stay above the list, and each filter has a list of its own: with one list for all,
+                    // the old rows were still fading out over the new ones.
+                    Column(Modifier.fillMaxSize()) {
+                    com.porch.app.ui.components.PillTabs(NotificationFilter.entries.map { it.label }, filter.ordinal, { filter = NotificationFilter.entries[it] })
+                    androidx.compose.runtime.key(filter) {
                     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = Space.xl)) {
-                        item(key = "filters") {
-                            com.porch.app.ui.components.PillTabs(NotificationFilter.entries.map { it.label }, filter.ordinal, { filter = NotificationFilter.entries[it] })
-                        }
                         if (showAsks) {
                             item(key = "asks") {
                                 Row(Modifier.fillMaxWidth().padding(start = Space.lg, end = Space.sm, top = Space.sm), verticalAlignment = Alignment.CenterVertically) {
@@ -378,6 +380,8 @@ fun NotificationsScreen(
                                 )
                             }
                         }
+                    }
+                    }
                     }
                 }
             }

@@ -100,7 +100,7 @@ internal fun StoryPostCard(p: FeedPost, look: PostLook = PostLook.Light, photo: 
     when (look) {
         PostLook.Photo -> Box(Modifier.width(290.dp).clip(RoundedCornerShape(26.dp)).background(Color(0xFF222222))) {
             PostPhoto(url!!, p, Modifier.fillMaxWidth().heightIn(min = 240.dp, max = 400.dp))
-            Box(Modifier.padding(10.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.45f)).padding(start = 5.dp, end = 13.dp, top = 5.dp, bottom = 5.dp)) { Author(p, Color.White, null, 26) }
+            Box(Modifier.padding(10.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.72f)).padding(start = 5.dp, end = 13.dp, top = 5.dp, bottom = 5.dp)) { Author(p, Color.White, null, 26) }
             if (p.body.isNotBlank()) Text(p.body, Modifier.align(Alignment.BottomStart).fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.7f)))).padding(start = 15.dp, end = 15.dp, top = 40.dp, bottom = 15.dp),
                 color = Color.White, fontSize = 15.sp, lineHeight = 20.sp, maxLines = 5, overflow = TextOverflow.Ellipsis)
         }

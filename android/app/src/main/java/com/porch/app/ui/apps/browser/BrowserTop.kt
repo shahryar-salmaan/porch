@@ -271,7 +271,7 @@ internal fun MenuBody(look: MenuLook, act: MenuActs, close: (() -> Unit) -> Unit
         quick(PorchIcons.Share, "Share", look.page, act.shareOut)
         quick(if (look.loading) PorchIcons.Close else PorchIcons.Refresh, if (look.loading) "Stop" else "Load again", look.page || look.loading, act.reload)
     }
-    if (look.page) { line("Minimize", PorchIcons.Shrink, "Do other things in Porch and come back", what = act.small); gap() }
+    if (look.page) { line("Minimize", PorchIcons.Shrink, what = act.small); gap() }
     line("New tab", PorchIcons.Plus, what = act.newTab)
     line("New private tab", PorchIcons.Hide, if (look.apart) null else "Needs a newer Android System WebView: update it in Google Play", on = look.apart, what = act.newPrivate)
     gap()

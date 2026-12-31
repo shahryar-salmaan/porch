@@ -21,3 +21,37 @@ class WalletTest {
         assertEquals(5300.0, balance(bkash, list), 0.001)
     }
 }
+
+/** Accounts, cards and the calendar: the website has the same examples (tests/mini-apps.test.mjs). */
+class WalletCardsTest {
+    private fun e(kind: String, amount: Double, day: String, category: String = "Food", to: String? = null) = WalletEntry("$kind$amount$day$category", "me", "a", kind, amount, to, category, happenedOn = day)
+    private val today = java.time.LocalDate.of(2026, 12, 20)
+
+    @Test fun `a card in minus is owed, not missing`() {
+        val accounts = listOf(WalletAccount("a", "me", "Cash"), WalletAccount("v", "me", "Visa", "card"), WalletAccount("d", "me", "Debit", "card"), WalletAccount("u", "me", "Dollars", currency = "USD"))
+        assertEquals(150.5 to 40.0, com.porch.app.ui.apps.haveAndOwe(accounts, mapOf("a" to 100.0, "v" to -40.0, "d" to 50.5, "u" to 9.0), "BDT"))
+        assertEquals("2026-12-20", com.porch.app.ui.apps.dueNext(20, today).toString()); assertEquals("2027-01-15", com.porch.app.ui.apps.dueNext(15, today).toString())
+        assertEquals("2027-02-28", com.porch.app.ui.apps.dueNext(31, java.time.LocalDate.of(2027, 2, 3)).toString())
+        assertEquals(130.0, com.porch.app.ui.apps.withBalance(accounts[0].copy(opening = 30.0), 100.0, 200.0).opening, 0.0)
+    }
+    @Test fun `days, most used and shares`() {
+        val list = listOf(e("expense", 30.0, "2026-12-02"), e("expense", 5.5, "2026-12-02", "Rent"), e("income", 90.0, "2026-12-02", "Salary"), e("transfer", 7.0, "2026-12-03", "", "b"), e("expense", 1.0, "2026-11-30", "Rent"), e("expense", 2.0, "2026-08-01", "Fun"))
+        assertEquals(mapOf(2 to (90.0 to 35.5)), com.porch.app.ui.apps.dayTotals(list, java.time.YearMonth.of(2026, 12)))
+        assertEquals(listOf("Rent", "Food", "Transport", "Fun"), com.porch.app.ui.apps.usedFirst(listOf("Food", "Transport", "Rent", "Fun"), list, "expense", today))
+        assertEquals(listOf("a" to 9.0, "b" to 8.0, "c" to 7.0, "d" to 6.0, "e" to 5.0, "" to 5.0), com.porch.app.ui.apps.sharesOf(listOf("a" to 9.0, "b" to 8.0, "c" to 7.0, "d" to 6.0, "e" to 5.0, "f" to 3.0, "g" to 2.0)))
+    }
+    @Test fun `a fee is its own entry`() {
+        val move = e("transfer", 500.0, "2026-12-20", "", "b")
+        com.porch.app.ui.apps.feeEntry(move, 9.25, "f", "bKash")!!.let { assertEquals(listOf("expense", 9.25, "Fees", "Moved to bKash", "a"), listOf(it.kind, it.amount, it.category, it.note, it.accountId)) }
+        assertEquals(null, com.porch.app.ui.apps.feeEntry(move, 0.0, "f", "x")); assertEquals(null, com.porch.app.ui.apps.feeEntry(e("expense", 5.0, "2026-12-20"), 9.0, "f", "x"))
+    }
+    @Test fun `colours`() {
+        assertEquals("#C2185B", com.porch.app.ui.apps.accountColor(WalletAccount("b", "me", "bKash", "mobile"))); assertEquals("#0B7285", com.porch.app.ui.apps.accountColor(WalletAccount("b", "me", "x", color = "#0B7285")))
+        assertEquals(listOf("#E8743B", "#7A8594", "#E8743B"), listOf("Food", " fees", "Pets").map { com.porch.app.ui.apps.categoryHex(it) })
+    }
+    @Test fun `the number pad`() {
+        fun type(vararg k: String) = k.fold("") { t, x -> com.porch.app.ui.apps.padKey(t, x) }
+        assertEquals("5000", type("5", "000")); assertEquals("", type("000", "+")); assertEquals("0.25", type(".", "2", "5", "9", ".")); assertEquals("12×3", type("1", "2", "+", "×", "3")); assertEquals("7", type("0", "7", "1", "back"))
+        assertEquals("12,500+0.50", com.porch.app.ui.apps.grouped("12500+0.50"))
+    }
+}

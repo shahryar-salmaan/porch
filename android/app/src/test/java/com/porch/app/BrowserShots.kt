@@ -52,5 +52,5 @@ class BrowserShots {
     @Test fun saved() = shot("browser-saved", true) { SavedBody(listOf(SavedPage("1", "https://en.wikipedia.org/wiki/Ferry", "Ferry", 1, 1_400_000), SavedPage("2", "https://a.com/", "Rice pudding", 1, 90_000)), {}, {}, {}) }
     @Test fun hiding() = shot("browser-hide", true) { Column { PickBar(null, 2, {}, {}, {}, {}); PickBar(Picked("a", 3, 3), 0, {}, {}, {}, {}); ListenBar(true, 1.25f, {}, {}, {}); TextSizeRow(115) {} } }
     @Test fun noTabs() = shot("browser-no-tabs", true) { TabsBody(emptyList(), Tab(false), false, SavedTab("https://a.com/", "A"), true, {}, {}, {}, {}, {}, {}, {}) }
-    @Test fun small() = listOf(false, true).forEach { d -> shot("browser-mini", d) { Column { MiniPill(Tab(false, "https://en.wikipedia.org/wiki/Ferry", "Ferry"), {}, {}); MiniPill(Tab(true, "https://a.com/", "A"), {}, {}) } } }
+    @Test fun small() = listOf(false, true).forEach { d -> shot("browser-mini", d) { Column { listOf(true, false).forEach { w -> MiniPill(Tab(false, "https://en.wikipedia.org/wiki/Ferry", "Ferry"), w, {}, {}); MiniPill(Tab(true, "https://a.com/", "A"), w, {}, {}) } } } }
 }

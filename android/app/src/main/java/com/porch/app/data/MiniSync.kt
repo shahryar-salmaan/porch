@@ -370,6 +370,8 @@ data class WalletAccount(
     val currency: String = "BDT",
     val opening: Double = 0.0,
     val color: String = "",
+    /** null: not a credit card; 0: one whose limit wasn't told (update 182). */ @kotlinx.serialization.SerialName("credit_limit") val creditLimit: Double? = null,
+    /** The day of the month a credit card must be paid. */ @kotlinx.serialization.SerialName("due_day") val dueDay: Int? = null,
     val archived: Boolean = false,
     override val deleted: Boolean = false,
     @kotlinx.serialization.SerialName("created_at") val createdAt: String? = null,

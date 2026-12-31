@@ -50,6 +50,9 @@ class StoryMakerShots {
         org.junit.Assert.assertEquals(1L, d.postId)
         page(d, name = "story-post")
         assertLooks(post)
+        // nothing added yet: leaving asks nothing; with words of your own it does
+        val same = draftWith(post); nextLook(same.pieces[0]); org.junit.Assert.assertTrue(same.onlyPost)
+        same.caption = "So true"; org.junit.Assert.assertFalse(same.onlyPost)
         // the card thrown away: the story has nothing to do with the post any more
         d.pieces.clear(); org.junit.Assert.assertNull(d.postId)
     }
