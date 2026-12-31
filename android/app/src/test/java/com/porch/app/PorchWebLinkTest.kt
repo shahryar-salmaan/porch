@@ -10,6 +10,9 @@ class PorchWebLinkTest {
 
     @Test fun sharedRoutesOpenInsidePorch() {
         assertEquals("porch://u/lumi_bot", porchWebLink("$site/#/u/lumi_bot", site)?.appUri())
+        assertEquals("porch://u/nadia", porchWebLink("https://porch.bd/@Nadia", site)?.appUri())
+        assertEquals("porch://u/lumi_bot", porchWebLink("https://www.porch.bd/@lumi_bot/", site)?.appUri())
+        listOf("https://porch.bd/@", "https://porch.bd/@nadia/x", "https://porch.bd/@a..b", "https://porch.bd/get/", "https://example.com/@nadia", "http://porch.bd/@nadia").forEach { assertNull(it, porchWebLink(it, site)) }
         assertEquals("porch://p/123", porchWebLink("$site/#/p/123", site)?.appUri())
         assertEquals("porch://g/porch-news", porchWebLink("$site/#/g/porch-news", site)?.appUri())
         assertEquals("porch://u/lumi_bot", porchWebLink("$site/?utm_source=chat#/u/Lumi_Bot", site)?.appUri())

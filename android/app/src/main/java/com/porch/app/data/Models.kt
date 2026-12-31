@@ -37,6 +37,8 @@ data class Profile(
     @SerialName("share_tags") val shareTags: Boolean = true,
     /** Only friends and approved followers see posts, stories and details (update 012). */
     @SerialName("is_private") val isPrivate: Boolean = false,
+    /** Whether porch.bd/@name is open to people without an account; null before database update 173. */
+    @SerialName("web_page") val webPage: Boolean? = null,
 )
 
 /** Small profile shape used inside other rows. */

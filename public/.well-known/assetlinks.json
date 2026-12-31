@@ -1,0 +1,8 @@
+[{
+  "relation": ["delegate_permission/common.handle_all_urls"],
+  "target": {
+    "namespace": "android_app",
+    "package_name": "com.porch.app",
+    "sha256_cert_fingerprints": ["08:9B:EC:6C:12:7E:E2:6F:5A:23:0B:CC:97:87:41:19:FC:F7:E2:34:CD:FD:7E:F4:06:43:F5:7A:66:CF:23:08"]
+  }
+}]

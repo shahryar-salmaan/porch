@@ -1,6 +1,7 @@
 import { loadProfileBundle } from './lib/profileBundle.js';
 import { Component, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { accounts, supabase, isConfigured } from './supabase.js';
+import { atName } from './lib/publicPage.js';
 import { APP } from './config.js';
 import { AppContext, useLiveVersion, usePresence } from './lib/live.js';
 import { startScrollMemory } from './lib/scrollMemory.js';
@@ -48,6 +49,7 @@ const PagesList = lazyPage(() => import('./components/Pages.jsx'), 'PagesList');
 const CoinsPage = lazyPage(() => import('./components/Coins.jsx'));
 const CoinShop = lazyPage(() => import('./components/CoinShop.jsx'));
 const Apps = lazyPage(() => import('./components/apps/Apps.jsx'));
+const PublicPage = lazyPage(() => import('./components/PublicPage.jsx'));
 const Terms = lazyPage(() => import('./components/Legal.jsx'), 'Terms');
 const Privacy = lazyPage(() => import('./components/Legal.jsx'), 'Privacy');
 
@@ -131,10 +133,22 @@ function Root() {
   if (!session && route.page === 'download') return <main className="container"><Download /></main>;
   if (!session && route.page === 'terms') return <main className="container"><Suspense fallback={null}><Terms /></Suspense></main>;
   if (!session && route.page === 'privacy') return <main className="container"><Suspense fallback={null}><Privacy /></Suspense></main>;
-  if (!session) return <Auth />;
+  // Somebody's public page (update 173): porch.bd/@name, or an older link to their profile. Joining there leads back to them.
+  const visiting = atName(window.location.pathname);
+  if (visiting && session && !window.location.search.includes('look')) return <GoTo url={`/#/u/${visiting}`} />;
+  if (visiting) return <Suspense fallback={null}><PublicPage name={visiting} signedIn={!!session} /></Suspense>;
+  if (!session && route.page === 'u' && route.param) return <Suspense fallback={null}><PublicPage key={route.param} name={route.param} /></Suspense>;
+  const joining = ['join', 'signin'].includes(route.page) && route.param;
+  if (session && joining) return <GoTo url={`#/u/${encodeURIComponent(route.param)}`} />;
+  if (!session) return <Auth key={route.page} start={joining && route.page === 'join' ? 'signup' : 'signin'} />;
   // The owner's read-only view: the same site, loaded as the viewed person (the sign-in stays the owner's).
   if (viewAs) return <><ViewBar /><SignedIn accountId={viewAs.account} /></>;
   return <SignedIn accountId={session.user.id} />;
+}
+
+function GoTo({ url }) {
+  useEffect(() => { window.location.replace(url); }, [url]);
+  return null;
 }
 
 let routeScroll = null;

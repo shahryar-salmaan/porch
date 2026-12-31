@@ -92,6 +92,15 @@
                 <data android:host="friends" />
                 <data android:host="update" />
             </intent-filter>
+            <!-- porch.bd/@name: opens here instead of the browser. The website says it's ours (public/.well-known/assetlinks.json). -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" />
+                <data android:host="porch.bd" />
+                <data android:pathPrefix="/@" />
+            </intent-filter>
         </activity>
 
         <!-- The window a chat bubble (chat head) opens. -->

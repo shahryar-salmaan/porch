@@ -415,6 +415,15 @@ function Privacy() {
           </span>
         </label>
       )}
+      {me.web_page !== undefined && !me.is_private && (
+        <label className="radio private-toggle">
+          <input type="checkbox" disabled={busy} checked={me.web_page} onChange={(e) => change({ web_page: e.target.checked })} />
+          <span>
+            <strong>{t('pub_setting')}</strong>
+            <span className="muted small" style={{ display: 'block', marginTop: 4, lineHeight: 1.4 }}>{t('pub_settingHint', { link: `porch.bd/@${me.username}` })}</span>
+          </span>
+        </label>
+      )}
       <p className="small muted">{t('whoSeesStatus')}</p>
       {options.map((o) => (
         <label key={o.value} className="radio">

@@ -312,6 +312,7 @@ internal fun PrivacySection() {
                     p = when (field) {
                         "review_tags" -> p.copy(reviewTags = value)
                         "is_private" -> p.copy(isPrivate = value)
+                        "web_page" -> p.copy(webPage = value)
                         else -> p.copy(shareTags = value)
                     }
                     AppState.reload()
@@ -334,6 +335,11 @@ internal fun PrivacySection() {
         // Online status is only ever shown to friends.
         PickRow("Who sees you online", PorchIcons.Eye, listOf(Pick("friends", "Friends"), Pick("nobody", "Nobody")),
             if (p.statusVisibility == "everyone") "friends" else p.statusVisibility) { save("status_visibility", it) }
+    }
+    p.webPage?.takeIf { !p.isPrivate }?.let { open ->
+        SettingsCard {
+            ToggleRow("Public page", open, "Anyone can open porch.bd/@${p.username}, also without an account. It shows only what you share with everyone.", PorchIcons.Globe) { saveFlag("web_page", it) }
+        }
     }
     SettingsCard("Who can reach you") {
         PickRow("Start a chat with you", PorchIcons.Message, listOf(Pick("everyone", "Everyone"), Pick("friends", "Friends"), Pick("nobody", "Nobody")), p.messagePrivacy,

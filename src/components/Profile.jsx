@@ -674,12 +674,15 @@ function AdminTools({ profile, badges, onChanged }) {
   );
 }
 
+// (before database update 173 there are no public pages)
+const pageOpen = (p) => p.web_page === true && !p.is_private;
+
 // The "⋯" next to the profile buttons: share link, report, unfriend, block.
 function ProfileMenu({ profile, isMe, onPreview, blocked, friends, onUnfriend, onBlock }) {
   const t = useT();
   const { me, accountId } = useApp();
   const [open, setOpen] = useState(false);
-  const link = `${window.location.origin}/#/u/${encodeURIComponent(profile.username)}`;
+  const link = `${window.location.origin}/@${encodeURIComponent(profile.username)}`;
   async function share() {
     setOpen(false);
     try {
@@ -701,6 +704,7 @@ function ProfileMenu({ profile, isMe, onPreview, blocked, friends, onUnfriend, o
       {open && (
         <div className="menu">
           {onPreview && <button onClick={() => { setOpen(false); onPreview(); }}><Icon name="eye" size={18} /> {t('viewAsMine')}</button>}
+          {isMe && pageOpen(profile) && <a href={`/@${encodeURIComponent(profile.username)}?look`} target="_blank" rel="noreferrer" onClick={() => setOpen(false)}><Icon name="globe" size={18} /> {t('pub_mine')}</a>}
           {isMe && <SwitchTo onDone={() => setOpen(false)} />}
           {isMe && [['saved', 'bookmark', 'savedPosts'], ['coins', 'coins', 'coinsWord'], ['shop', 'shop', 'shop']].map(([to, icon, label]) => (
             <a key={to} href={`#/${to}`} onClick={() => setOpen(false)}><Icon name={icon} size={18} /> {t(label)}</a>

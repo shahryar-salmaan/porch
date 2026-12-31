@@ -67,7 +67,7 @@ object Repo {
     }
 
     /** Same as the website's TERMS_VERSION (src/components/Legal.jsx). */
-    const val TERMS_VERSION = "2026-12-29"
+    const val TERMS_VERSION = "2026-12-31"
 
     /** A connection of its own, kept nowhere: what it signs in to never replaces the sign-in in use. */
     private suspend fun <T> beside(work: suspend (Auth) -> T): T {

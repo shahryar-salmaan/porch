@@ -1377,7 +1377,7 @@ private fun shareGroup(context: android.content.Context, g: Community) {
 }
 
 /** Opens the share sheet with a link to this profile. */
-private fun profileUrl(p: Profile): String = "${BuildConfig.SITE_URL.trimEnd('/')}/#/u/${p.username}"
+private fun profileUrl(p: Profile): String = "${BuildConfig.SITE_URL.trimEnd('/')}/@${p.username}"
 
 private fun shareProfile(context: android.content.Context, p: Profile) {
     val site = BuildConfig.SITE_URL.trimEnd('/')

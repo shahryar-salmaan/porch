@@ -6,7 +6,7 @@ function RecoveryText({ name }) { const t = useT(); return <li>{t(name)}</li>; }
 // Terms of Service and Privacy Policy. Plain words on purpose.
 // When you change either one in a way that matters, bump TERMS_VERSION (src/config.js) and
 // the date: new accounts record which version they agreed to.
-const UPDATED = '29 December 2026';
+const UPDATED = '31 December 2026';
 
 function Page({ title, signedIn, children }) {
   const t = useT();
@@ -199,6 +199,7 @@ export function Privacy({ signedIn }) {
       <h2>Who can see what</h2>
       <ul>
         <li>Posts go to the audience you pick (everyone, friends, a custom list or a group). A private profile shows its posts only to friends and approved followers.</li>
+        <li>Your public page (porch.bd/@ and your username) can be opened by anyone, also without an account. It shows your name, pictures, bio, number of followers, the style you wear, and only the details and latest posts you share with everyone. It never shows your gender, birthday, relationship, friends, stories or comments. Private profiles have no public page. We ask search engines not to list these pages, and you can turn yours off in Settings → Privacy.</li>
         <li>Chats are seen only by the people in them. A safety review (see below) is the only exception. The owner can also see how many messages an account sends and in how many chats, but not to whom or what they say. A message you forward is marked as forwarded, without saying who wrote it first.</li>
         <li>Moderators see content that has been reported to them.</li>
       </ul>

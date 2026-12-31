@@ -20,9 +20,14 @@ private fun linkAt(url: String, siteUrl: String): PorchWebLink? {
     if (site.host == null || !site.scheme.equals("https", ignoreCase = true) ||
         !target.scheme.equals(site.scheme, ignoreCase = true) ||
         !target.host.equals(site.host, ignoreCase = true) || target.rawUserInfo != null ||
-        (if (target.port == -1) 443 else target.port) != (if (site.port == -1) 443 else site.port) ||
-        target.rawPath.orEmpty().trimEnd('/') != site.rawPath.orEmpty().trimEnd('/')
+        (if (target.port == -1) 443 else target.port) != (if (site.port == -1) 443 else site.port)
     ) return null
+    // somebody's public page, porch.bd/@nadia (update 173): their profile
+    PUBLIC_PAGE.matchEntire(target.rawPath.orEmpty())?.takeIf { target.rawFragment.isNullOrEmpty() }?.let {
+        val name = it.groupValues[1].lowercase(Locale.ROOT)
+        return if (USERNAME.matches(name) && !DOUBLE_SEPARATOR.containsMatchIn(name)) PorchWebLink("u", name) else null
+    }
+    if (target.rawPath.orEmpty().trimEnd('/') != site.rawPath.orEmpty().trimEnd('/')) return null
 
     val path = target.rawFragment?.split('/') ?: return null
     if (path.size != 3 || path[0].isNotEmpty()) return null
@@ -36,6 +41,7 @@ private fun linkAt(url: String, siteUrl: String): PorchWebLink? {
     return if (valid) PorchWebLink(path[1], id) else null
 }
 
+private val PUBLIC_PAGE = Regex("/@([A-Za-z0-9._-]+)/?")
 private val USERNAME = Regex("[a-z0-9][a-z0-9._-]{1,18}[a-z0-9]")
 private val DOUBLE_SEPARATOR = Regex("[._-]{2}")
 private val GROUP_SLUG = Regex("[a-z0-9-]{3,40}")

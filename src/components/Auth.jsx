@@ -14,7 +14,7 @@ import { isAndroid } from '../lib/getApp.js';
 import { TERMS_VERSION } from '../config.js';
 
 // [adding]: somebody is signed in (their profile) and adds another account beside it.
-export default function Auth({ adding = null, accountId = null }) {
+export default function Auth({ adding = null, accountId = null, start = 'signin' }) {
   const t = useT();
   const full = adding && accounts.others(accountId).length + 1 >= MOST_ACCOUNTS;
   const [byCode, setByCode] = useState(false);
@@ -22,7 +22,7 @@ export default function Auth({ adding = null, accountId = null }) {
   const [newPassword, setNewPassword] = useState('');
   const [confirmation, setConfirmation] = useState('');
   const clearRecovery = () => { setCode(''); setNewPassword(''); setConfirmation(''); };
-  const [mode, setMode] = useState('signin'); // signin | signup | reset
+  const [mode, setMode] = useState(start); // signin | signup | reset
   const [form, setForm] = useState({ email: '', password: '', username: '', name: '', gender: '', terms: true }); // Terms box starts ticked (owner's choice); unticking blocks sign-up
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');

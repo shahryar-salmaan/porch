@@ -48,7 +48,9 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleLink(intent: Intent?) {
-        val uri = intent?.data ?: return
+        val sent = intent?.data ?: return
+        // porch.bd/@nadia, tapped anywhere on the phone, opens their profile here
+        val uri = if (sent.scheme == "https") com.porch.app.ui.porchWebLink(sent.toString(), BuildConfig.SITE_URL)?.let { android.net.Uri.parse(it.appUri()) } ?: return else sent
         if (uri.scheme != "porch") return
         if (uri.host == Backend.AUTH_HOST) {
             // A sign-in link from an email (confirm address, or reset password).
