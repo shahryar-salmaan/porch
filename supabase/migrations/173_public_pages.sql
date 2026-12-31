@@ -3,7 +3,7 @@ begin;
 -- It shows only what the person already shows to everyone. Nothing for private profiles, suspended accounts,
 -- or people who turned it off (profiles.web_page); the answer is then the same as for a name nobody has.
 -- Never in it: gender, birthday, relationship, friends, stories, comments, status, coins, or who shares an account.
--- The rule web.pages switches all pages on. It starts off: the privacy page promises to tell people in the app first.
+-- The rule web.pages closes all pages at once when set to 0.
 -- Safe to run again.
 set local lock_timeout = '2s';
 alter table public.profiles add column if not exists web_page boolean not null default true;
@@ -14,7 +14,7 @@ declare d text := pg_get_functiondef('porch_private.rule_catalog()'::regprocedur
 begin
   if position('web.pages' in d) = 0 then
     if position('    ('||chr(39)||'bots.on'||chr(39) in d) = 0 then raise exception 'migration 173: rule_catalog looks different'; end if;
-    execute replace(d, '    (''bots.on''', '    (''web.pages'',                 ''Profiles'',     ''Public pages'',                      ''porch.bd/@name opens without an account and shows what each person shows to everyone. 0 closes them all.'', 0, 0, 1),
+    execute replace(d, '    (''bots.on''', '    (''web.pages'',                 ''Profiles'',     ''Public pages'',                      ''porch.bd/@name opens without an account and shows what each person shows to everyone. 0 closes them all.'', 1, 0, 1),
     (''bots.on''');
   end if;
 end $do$;

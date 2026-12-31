@@ -126,8 +126,8 @@ export function Terms({ signedIn }) {
 
       <h2>9. Changes</h2>
       <p>
-        We may update these terms. If a change matters, we will tell you in the app before it takes effect. Using {app}
-        after that means you accept the new terms.
+        {app} is still growing, so we may update these terms from time to time. The date at the top shows the latest version. Using {app}
+        after an update means you accept the new terms.
       </p>
 
       <h2>10. Contact</h2>
@@ -226,7 +226,7 @@ export function Privacy({ signedIn }) {
       </ul>
 
       <h2>Changes</h2>
-      <p>If we change this policy in a way that matters, we'll tell you in the app first.</p>
+      <p>{app} is still growing, so we may update this policy when features are added or changed. The date at the top shows the latest version.</p>
     </Page>
   );
 }

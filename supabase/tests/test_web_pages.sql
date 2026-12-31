@@ -13,8 +13,9 @@ insert into public.posts (author_id, body, audience) values (:'pid','for everyon
 insert into public.posts (author_id, body, audience, hidden_from_profile) values (:'pid','hidden one','public',true);
 insert into public.posts (author_id, body, audience, quote_of) select :'pid','a quote','public', id from public.posts where author_id=:'pid' and body='for friends';
 
-select test.ok(public.public_page('page173') is null, 'all pages are closed until the owner opens them');
-insert into porch_private.rules(key,value) values ('web.pages',1) on conflict (key) do update set value=1;
+insert into porch_private.rules(key,value) values ('web.pages',0) on conflict (key) do update set value=0;
+select test.ok(public.public_page('page173') is null, 'the owner can close all pages at once');
+delete from porch_private.rules where key='web.pages';
 set local role anon;
 select test.ok(public.public_page(' Page173 ') #>> '{profile,display_name}' = 'Page Person', 'opens without an account');
 select test.ok((select jsonb_agg(x->>'body') from jsonb_array_elements(public.public_page('page173')->'posts') x) = '["for everyone"]', 'only their posts for everyone');
