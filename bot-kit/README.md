@@ -4,7 +4,7 @@ A Porch bot is an account that your own program runs.
 
 A bot can:
 
-- read messages in its chats and answer them, with words, photos, polls and reactions
+- read messages in its chats and answer them, with words, photos, voice messages, polls and reactions
 - answer when someone writes `@yourbot` in a group, in a post or in a comment
 - help run a group: remove people, change the name, give nicknames, pin messages
 - post on its own profile (after Porch says yes)
@@ -195,6 +195,7 @@ What it can use:
 | `ctx.reply('Hi')` | answers them, in a chat or in the comments |
 | `ctx.send('Hi')` | writes without quoting |
 | `ctx.reply('Look', { photo: 'cat.jpg' })` | with a photo: a file or a web address, 2 MB at most |
+| `ctx.reply('', { voice: 'hello.m4a' })` | a voice message: an m4a, mp3 or wav file or a web address, a minute and 1 MB at most. Only in chats. Mp3 and wav show the shape of the voice best. Words go in a message before it |
 | `ctx.send('Tea?', { poll: ['Yes', 'No'] })` | a poll |
 | `ctx.react('🔥')` | reacts to their message or post |
 | `ctx.follow()`, `ctx.unfollow('sam')` | follows them, or somebody by username. It may follow you, its followers, people it shares a chat with, bots and pages |
@@ -474,7 +475,7 @@ export default {
 - Bots don't hear other bots.
 - Under posts it can comment only where someone called it, or under its own.
 - Posting and reading the public feed need a yes from Porch: **Settings**, **Developer**, then your bot.
-- At most 30 messages, 10 comments and 60 reactions a minute, 100 comments and 10 posts an hour, and 50 MB of photos a day. The kit slows down by itself. Porch may change these numbers.
+- At most 30 messages, 10 comments and 60 reactions a minute, 100 comments and 10 posts an hour, and 50 MB of photos and voice messages a day. The kit slows down by itself. Porch may change these numbers.
 - At most 3,000 messages a day. A bot that keeps going as fast as it may for half an hour in one day is paused for 24 hours. Porch can also pause a bot; the reason stands in **Settings**, **Developer**. You don't need to do anything: the kit looks again every ten minutes and goes on when it may.
 - When people block your bot, it gets nothing from them. A bot that annoys people or breaks Porch's Terms is taken away.
 

@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import http from 'node:http';
 import https from 'node:https';
+import { soundOf } from './sound.js';
 
 export const sleep = (ms) => new Promise((r) => { setTimeout(r, ms); });
 export class PorchError extends Error {}
@@ -22,15 +23,34 @@ export async function connect(config) {
 }
 
 const MAX_PHOTO = 2 * 1024 * 1024;
-async function photoBytes(stream) {
+const MAX_VOICE = 1024 * 1024;
+const VOICE_MS = 61000;   // a minute, and a little for how files are counted
+const TOO_BIG = { [MAX_PHOTO]: 'a photo can be 2 MB at most', [MAX_VOICE]: 'a voice message can be 1 MB at most' };
+async function bytesOf(stream, most) {
   const chunks = [];
   let size = 0;
   for await (const chunk of stream) {
     size += chunk.length;
-    if (size > MAX_PHOTO) throw new PorchError('a photo can be 2 MB at most');
+    if (size > most) throw new PorchError(TOO_BIG[most]);
     chunks.push(chunk);
   }
   return Buffer.concat(chunks, size);
+}
+
+/** The bytes of a file's path, a web address or a Buffer. */
+async function load(from, most, what) {
+  let bytes = from;
+  if (typeof from === 'string' && /^https?:/.test(from)) {
+    const r = await fetch(from, { signal: AbortSignal.timeout(30000) });
+    if (!r.ok) throw new PorchError(`the ${what}'s address answered ${r.status}`);
+    if (Number(r.headers.get('content-length')) > most) {
+      await r.body?.cancel();
+      throw new PorchError(TOO_BIG[most]);
+    }
+    bytes = await bytesOf(r.body, most);
+  } else if (typeof from === 'string') bytes = await bytesOf(createReadStream(from), most);
+  if (bytes.length > most) throw new PorchError(TOO_BIG[most]);
+  return bytes;
 }
 
 export class Api {
@@ -92,7 +112,7 @@ export class Api {
           if (r.status < 300) throw new PorchError('invalid response from Porch');
           answer = null;
         }
-        if (r.status < 300 && ['send', 'comment', 'post'].includes(name) && !Number.isSafeInteger(answer)) {
+        if (r.status < 300 && ['send', 'voice', 'comment', 'post'].includes(name) && !Number.isSafeInteger(answer)) {
           throw new PorchError('missing confirmation from Porch');
         }
       } catch (e) {
@@ -116,20 +136,20 @@ export class Api {
 
   /** Uploads a photo: a file's path, a web address or bytes (Buffer). For a chat, or for a post when chat is null. */
   async upload(photo, chat = null) {
-    let bytes = photo; let type;
-    if (typeof photo === 'string' && /^https?:/.test(photo)) {
-      const r = await fetch(photo, { signal: AbortSignal.timeout(30000) });
-      if (!r.ok) throw new PorchError(`the photo's address answered ${r.status}`);
-      if (Number(r.headers.get('content-length')) > MAX_PHOTO) {
-        await r.body?.cancel();
-        throw new PorchError('a photo can be 2 MB at most');
-      }
-      bytes = await photoBytes(r.body);
-    } else if (typeof photo === 'string') bytes = await photoBytes(createReadStream(photo));
-    if (bytes.length > MAX_PHOTO) throw new PorchError('a photo can be 2 MB at most');
-    type = kindOf(bytes) || (typeof photo === 'string' && TYPES[photo.split('.').pop().toLowerCase()]);
+    const bytes = await load(photo, MAX_PHOTO, 'photo');
+    const type = kindOf(bytes) || (typeof photo === 'string' && TYPES[photo.split('.').pop().toLowerCase()]);
     if (!type) throw new PorchError('only jpg, png, webp and gif photos');
     return (await this.file(`photo${chat ? `?chat=${chat}` : ''}`, bytes, type)).photo;
+  }
+
+  /** Sends a voice message and gives back its number. [voice]: a file's path, a web address or bytes of an m4a, mp3 or wav. */
+  async sendVoice(chat, voice, { replyTo, once = randomUUID() } = {}) {
+    const bytes = Buffer.from(await load(voice, MAX_VOICE, 'voice message'));
+    const sound = soundOf(bytes);
+    if (!sound) throw new PorchError('only m4a, mp3 and wav voice messages');
+    if (sound.ms > VOICE_MS) throw new PorchError('a voice message can be a minute at most');
+    const { voice: saved } = await this.file(`voice?chat=${chat}`, bytes, sound.type);
+    return this.call('voice', { chat, voice: saved, ms: Math.max(1, sound.ms), wave: sound.wave, reply_to: replyTo, once });
   }
 
   /** A link to a photo from a chat; it works for ten minutes. */
@@ -149,8 +169,9 @@ export class Api {
     const r = await fetch(`${this.files}/bot/${path}`, { method: 'POST', body, signal: AbortSignal.timeout(60000), headers: { apikey: this.publicKey, 'x-porch-bot': this.key, 'content-type': type } });
     const answer = await r.json().catch(() => ({}));
     if (!r.ok) throw new PorchError(answer?.error || `answer ${r.status}`);
-    const value = path === 'open' ? answer?.url : answer?.photo;
-    if (typeof value !== 'string' || !value.trim()) throw new PorchError('missing photo response');
+    const voice = path.startsWith('voice');
+    const value = path === 'open' ? answer?.url : voice ? answer?.voice : answer?.photo;
+    if (typeof value !== 'string' || !value.trim()) throw new PorchError(`missing ${voice ? 'voice' : 'photo'} response`);
     return answer;
   }
 }

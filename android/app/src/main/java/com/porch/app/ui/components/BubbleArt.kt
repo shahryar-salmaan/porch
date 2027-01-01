@@ -16,10 +16,12 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.porch.app.data.ShopItem
 
 /**
@@ -42,11 +44,19 @@ class BubbleArt(item: ShopItem,
         }
     }
     val places = all.filter { if (it.top) first else last }
-    /** Room beside the words only where a large drawing stands in front; the small ones below (paws, a coin) fit under them. */
-    private fun side(left: Boolean, room: Float) = if (places.any { it.left == left && !it.behind && (it.top || it.size >= 30 * SMALLER) }) room else minOf(room, 4f)
+    /**
+     * Room beside the words only where a large drawing stands in front; the small ones below (paws, a coin) fit under them.
+     * A little room is the same for every message in a row, or the words jump from side to side.
+     */
+    private fun side(left: Boolean, room: Float): Float {
+        // how far a drawing reaches in, and 4 to spare; 13 is there for every bubble
+        fun need(list: List<Place>) = list.filter { it.left == left && !it.behind && (it.top || it.size >= 30 * SMALLER) }
+            .maxOfOrNull { it.size + (if (left) it.x else -it.x) - 9 }?.coerceIn(minOf(room, 4f), room) ?: minOf(room, 4f)
+        return need(all).takeIf { it <= SAME } ?: need(places)
+    }
     val above = if (first) room[0].dp else 0.dp; val below = if (last) room[1].dp else 0.dp
-    /** The same on both sides, or the words don't stand in the middle of their bubble (the owner saw it, 1 Jan 2027). */
-    val beside = maxOf(side(true, room[2]), side(false, room[3])).dp
+    /** One line stands in the middle (the larger of these on both sides); several lines start where the others do. See [wornWords]. */
+    val left = side(true, room[2]).dp; val right = side(false, room[3]).dp
     val least = if (places.isEmpty()) 0.dp else room[4].dp
     /** How far the drawings stick out at the sides: the same for all in a row, or their edges wouldn't line up. */
     val outLeft = all.filter { it.left }.maxOfOrNull { -it.x }?.coerceAtLeast(0f)?.dp ?: 0.dp
@@ -55,6 +65,8 @@ class BubbleArt(item: ShopItem,
     companion object {
         /** How large everything is, of what the shop's drawings say: at their full size they were louder than the words. */
         const val SMALLER = 0.85f
+        /** Up to this much room is kept by the whole row. */
+        private const val SAME = 11f
         private val known = HashMap<String, BubbleArt?>()
         /** Read once for each bubble, not for each message; null when this version can't draw it. */
         fun of(item: ShopItem?, first: Boolean = true, last: Boolean = true): BubbleArt? {
@@ -95,13 +107,28 @@ fun Modifier.wornBubble(art: BubbleArt, inChat: Boolean = true): Modifier {
         }
 }
 
+/**
+ * The words' room in their bubble. One line stands in the middle, with the same room on both sides. Several lines get only the room
+ * each side needs: with a drawing at the right they had a wide empty stripe at the left (the owner saw both, 1 Jan 2027).
+ * [centre]: not words (a voice message), always in the middle.
+ */
+fun Modifier.wornWords(art: BubbleArt, centre: Boolean = false): Modifier = layout { it, c ->
+    val edge = 13.dp; val up = 8.dp.roundToPx()
+    val l = (edge + art.left).roundToPx(); val r = (edge + art.right).roundToPx(); val both = maxOf(l, r)
+    fun inside(room: Int) = c.copy(minWidth = 0, minHeight = 0, maxWidth = if (c.hasBoundedWidth) (c.maxWidth - room).coerceAtLeast(0) else c.maxWidth)
+    val p = it.measure(inside(if (centre) 2 * both else l + r))
+    val middle = centre || (p.height < 32.sp.roundToPx() && (!c.hasBoundedWidth || p.width + 2 * both <= c.maxWidth))
+    val width = (p.width + if (middle) 2 * both else l + r).coerceAtLeast(c.minWidth)
+    layout(width, p.height + 2 * up) { p.placeRelative(if (middle) (width - p.width) / 2 else l, up) }
+}
+
 /** Some words in the bubble, for the shop. [small]: how much smaller than in a chat. */
 @Composable
 fun BubbleWords(item: ShopItem, words: String, modifier: Modifier = Modifier, small: Float = 1f, first: Boolean = true, last: Boolean = true) {
     val art = BubbleArt.of(item, first, last) ?: return
     val d = LocalDensity.current
     CompositionLocalProvider(LocalDensity provides Density(d.density * small, d.fontScale)) {
-        Box(modifier.wornBubble(art, inChat = false).padding(horizontal = 13.dp + art.beside, vertical = 8.dp), contentAlignment = Alignment.Center) {
+        Box(modifier.wornBubble(art, inChat = false).wornWords(art), contentAlignment = Alignment.Center) {
             Text(words, color = art.words, style = MaterialTheme.typography.bodyLarge)
         }
     }

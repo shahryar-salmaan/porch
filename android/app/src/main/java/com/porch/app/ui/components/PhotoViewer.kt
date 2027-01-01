@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil3.compose.AsyncImage
+import coil3.request.crossfade
 import com.porch.app.ui.theme.LikeRed
 import kotlinx.coroutines.launch
 import kotlin.math.abs
@@ -146,6 +147,17 @@ internal fun PhotoPages(
         }
 }
 
+/** The photo for the whole screen: what is in memory already is shown meanwhile, without fading. */
+@Composable
+private fun fullPhoto(url: String?): coil3.request.ImageRequest? {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    return remember(context, url) {
+        if (url == null) null else coil3.request.ImageRequest.Builder(context).data(url).crossfade(false)
+            .placeholderMemoryCacheKey(com.porch.app.ui.chats.ChatPhotoCache.key(url, com.porch.app.data.AppState.me?.id) ?: com.porch.app.data.PhotoHost.fast(url) ?: url)
+            .build()
+    }
+}
+
 /** One of the photos. Its zoom goes back to normal once you slide away from it. */
 @Composable
 private fun PhotoPage(url: String?, now: Boolean, drop: Pulled, onZoom: (Boolean) -> Unit, onDismiss: () -> Unit) {
@@ -156,9 +168,12 @@ private fun PhotoPage(url: String?, now: Boolean, drop: Pulled, onZoom: (Boolean
     LaunchedEffect(now) { if (!now) { scale = 1f; offset = Offset.Zero } }
     LaunchedEffect(now, scale > 1f) { if (now) onZoom(scale > 1f) }
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        if (!shown) androidx.compose.material3.CircularProgressIndicator(Modifier.size(28.dp), color = Color.White.copy(alpha = 0.7f), strokeWidth = 2.5.dp)
+        // the copy the chat or the feed just showed stands here at once; a circle only when nothing comes for a while
+        var slow by remember(url) { mutableStateOf(false) }
+        LaunchedEffect(url) { kotlinx.coroutines.delay(2000); slow = true }
+        if (!shown && slow) androidx.compose.material3.CircularProgressIndicator(Modifier.size(28.dp), color = Color.White.copy(alpha = 0.7f), strokeWidth = 2.5.dp)
         AsyncImage(
-            url, "Photo", contentScale = ContentScale.Fit,
+            fullPhoto(url), "Photo", contentScale = ContentScale.Fit,
             onState = { if (it is coil3.compose.AsyncImagePainter.State.Success || it is coil3.compose.AsyncImagePainter.State.Error) shown = true },
             modifier = Modifier.fillMaxSize()
                 .pointerInput(Unit) {
