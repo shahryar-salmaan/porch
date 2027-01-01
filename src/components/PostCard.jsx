@@ -493,7 +493,7 @@ export default function PostCard({ post, pinned, onPin, onChanged, startOpen = f
               </div>
             )}
           </div>
-          {!open && <PostTalk post={post} likes={likeCount} feed={Boolean(onHide)} {...talkDone(me.id, post.id)} onLikes={() => setWhoReacted(true)} onComments={() => setOpen(true)} />}
+          {!open && <PostTalk post={post} feed={Boolean(onHide)} {...talkDone(me.id, post.id)} onComments={() => setOpen(true)} />}
           {open && <Comments postId={post.id} postAuthor={post.author_id || post.author?.id} authorName={post.author?.display_name} onChanged={onChanged} write={!startOpen && !post.commentCount} />}
         </div>
       </div>

@@ -110,9 +110,8 @@ data class FeedPost(
     @SerialName("ranked_at") val rankedAt: String? = null,
     /** It makes sense to ask "Interested?" about it (112). */
     val ask: Boolean = false,
-    /** In the feeds (183): one comment to read under the post, or else somebody you follow who liked it. */
+    /** In the feeds (183): one comment to read under the post. */
     val peek: CommentPeek? = null,
-    @SerialName("liked_by") val likedBy: TagRef? = null,
     /** You follow few people (183): For You offers some a little way down. */
     @SerialName("few_followed") val fewFollowed: Boolean = false,
     /** On a profile: shown because this person reposted it (when, and who). */

@@ -52,7 +52,6 @@ export function normalize(r) {
     back: Boolean(r.back), // you saw it, and people wrote new comments since
     rankedAt: r.ranked_at || null,
     peek: r.peek || null, // one comment to read under the post (update 183)
-    likedBy: r.liked_by || null, // or else somebody you follow who liked it
     fewFollowed: Boolean(r.few_followed), // you follow few people: For You offers some a little way down
     ask: Boolean(r.ask), // it makes sense to ask "Interested?" about it (update 112)
   };

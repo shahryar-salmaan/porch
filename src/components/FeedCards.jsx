@@ -37,25 +37,24 @@ export function AskInterest({ name, answer, onAnswer }) {
   );
 }
 
-// One quiet line under a post in the feeds (update 183), never two: what you just wrote, a comment to read, an invitation
-// to write the first one, or somebody you follow who liked it. Same rules as talkOf in the Android app (feedTalk.js).
-export function PostTalk({ post, likes, feed, said, hearted, onLikes, onComments }) {
+// One quiet line under a post in the feeds (update 183), never two: what you just wrote, a comment to read, or an invitation
+// to write the first one. Never who liked it (the owner's wish). Same rules as talkOf in the Android app (feedTalk.js).
+export function PostTalk({ post, feed, said, hearted, onComments }) {
   const t = useT();
   const { me } = useApp();
   const words = useMutedWords(me?.id);
   useMentionNames();
-  const { peek, likedBy: by } = post;
+  const { peek } = post;
   const line = (profile, who, text, title) => (
     <button type="button" className="post-talk" onClick={onComments} title={title}>
       <Avatar profile={profile} size={22} />
       <span className="ellipsis">{who && <strong>{who}</strong>} {plainNames(text)}</span>
     </button>
   );
-  switch (talkOf(post, { feed, me: me?.id, said, hearted, likes })) {
+  switch (talkOf(post, { feed, me: me?.id, said, hearted })) {
     case 'yours': return line({ ...me, id: null }, t('talkYou'), said, t('comments'));
     case 'peek': return mutedMatch(peek.text, words) ? null : line({ id: peek.author_id, username: peek.username, display_name: peek.name, avatar_url: peek.avatar }, peek.name, peek.text, t('comments'));
     case 'first': return line({ ...me, id: null }, null, post.author?.is_page ? t('talkFirst') : t('talkSay', { name: (post.author?.display_name || '').trim().split(' ')[0] }), t('writeComment'));
-    case 'liked': return <button type="button" className="post-talk" onClick={onLikes} title={t('whoReacted')}><span className="ellipsis">{t(likes === 1 ? 'likedBy1' : likes === 2 ? 'likedBy2' : 'likedByMany', { name: by.display_name, n: t.num(likes - 1) })}</span></button>;
     default: return null;
   }
 }

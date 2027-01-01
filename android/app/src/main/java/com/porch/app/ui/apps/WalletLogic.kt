@@ -201,6 +201,17 @@ internal fun dayTotals(entries: List<WalletEntry>, month: YearMonth): Map<Int, P
     entries.filter { !it.deleted && it.kind != "transfer" && it.happenedOn.startsWith(month.toString()) }.groupBy { it.happenedOn.substring(8, 10).toInt() }
         .mapValues { (_, l) -> cents(l.filter { it.kind == "income" }.sumOf { it.amount }) to cents(l.filter { it.kind == "expense" }.sumOf { it.amount }) }
 
+/** What you wrote lately for the same thing, most often first, to tap instead of typing. */
+internal fun noteIdeas(entries: List<WalletEntry>, kind: String, category: String, typed: String, today: LocalDate): List<String> {
+    val from = today.minusDays(180).toString(); val t = typed.trim()
+    return entries.filter { !it.deleted && it.kind == kind && (category.isBlank() || it.category.equals(category, true)) && it.happenedOn >= from && it.planId == null }
+        .map { it.note.trim() }.filter { it.isNotEmpty() && it.length <= 30 && it.startsWith(t, true) && !it.equals(t, true) }
+        .groupBy { it.lowercase() }.values.sortedByDescending { it.size }.take(6).map { it.first() }
+}
+
+/** The sign an account gets: what it was said to be, unless its name clearly says a bank or card was left as "Cash". */
+internal fun lookKind(a: WalletAccount): String = if (a.kind != "cash" && a.kind != "other") a.kind else accountKind(a.name).takeIf { it != "other" && it != "cash" } ?: a.kind
+
 /** The names you used most in the last 90 days first, the others in the order they had. */
 internal fun usedFirst(names: List<String>, entries: List<WalletEntry>, kind: String, today: LocalDate): List<String> {
     val from = today.minusDays(90).toString()

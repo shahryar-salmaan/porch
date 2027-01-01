@@ -854,7 +854,7 @@ fun PostCard(
                 }
             }
         }
-        if (!expanded) com.porch.app.ui.home.PostTalk(post, likes, feed = onHide != null, { showReactions = true }) { commentsOpen = true }
+        if (!expanded) com.porch.app.ui.home.PostTalk(post, feed = onHide != null) { commentsOpen = true }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, thickness = 0.5.dp)
     }
 

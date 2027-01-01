@@ -12,6 +12,17 @@ class WalletTest {
     private fun e(id: String, kind: String, amount: Double, from: String, to: String? = null, deleted: Boolean = false) =
         WalletEntry(id, "p", from, kind, amount, to, happenedOn = "2026-12-22", deleted = deleted)
 
+    /** Notes to tap instead of typing, and the sign of a bank that was left as "Cash". */
+    @Test fun ideasAndSigns() {
+        val day = java.time.LocalDate.parse("2026-12-24")
+        fun e(note: String, category: String = "Food", on: String = "2026-12-01") = WalletEntry(note + on + category, "me", "a", "expense", 10.0, category = category, note = note, happenedOn = on)
+        val list = listOf(e("Lunch"), e("Tea"), e("tea ", on = "2026-12-03"), e("Bus", "Transport"), e("Old", on = "2026-01-01"))
+        assertEquals(listOf("Tea", "Lunch"), com.porch.app.ui.apps.noteIdeas(list, "expense", "Food", "", day))
+        assertEquals(listOf("Lunch"), com.porch.app.ui.apps.noteIdeas(list, "expense", "", "lu", day)); assertEquals(emptyList<String>(), com.porch.app.ui.apps.noteIdeas(list, "expense", "", "bus", day))
+        fun kind(name: String, kind: String) = com.porch.app.ui.apps.lookKind(WalletAccount("a", "me", name, kind))
+        assertEquals(listOf("bank", "cash", "mobile", "savings"), listOf(kind("City Bank", "cash"), kind("Pocket", "cash"), kind("bKash", "other"), kind("City Bank", "savings")))
+    }
+
     @Test fun balancesFollowMoneyInOutAndMoved() {
         val list = listOf(
             e("1", "expense", 120.5, "cash"), e("2", "income", 5000.0, "bkash"),
