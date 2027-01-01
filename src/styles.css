@@ -2986,3 +2986,13 @@ h3 + .quest-row, .row + .quest-row { border-top: 0; }
 .meta-in .when { flex: none; }
 .name-line .edited-btn, .name-line .aud { flex: none; margin-left: 5px; }
 .tick svg.sign.gold { display: block; }
+
+/* Limiting someone (staff): a row and a sheet, like the app's */
+.limit-row { margin: 4px 0 0; }
+.limit-row .limit-on { color: var(--danger, #c0392b); }
+.limit-sheet .set-list { margin: 4px 0 12px; }
+.limit-sheet label.set-row { cursor: pointer; margin: 0; min-height: 64px; }
+.limit-sheet .wrap-chips { margin-bottom: 12px; }
+.limit-sheet .wrap-chips .chip { font-size: 14px; padding: 8px 14px; }
+.limit-sheet textarea { width: 100%; }
+.limit-sheet > .btn.primary { width: 100%; margin-top: 12px; justify-content: center; text-align: center; }

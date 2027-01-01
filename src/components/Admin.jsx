@@ -449,7 +449,7 @@ function PersonPanel({ id, onClose }) {
   }, [id, can, t]);
   useEffect(() => { load(); }, [load]);
   useEffect(() => {
-    const esc = (e) => e.key === 'Escape' && onClose();
+    const esc = (e) => e.key === 'Escape' && !document.querySelector('.sheet-backdrop') && onClose();
     window.addEventListener('keydown', esc);
     return () => window.removeEventListener('keydown', esc);
   }, [onClose]);
@@ -560,7 +560,7 @@ function PersonPanel({ id, onClose }) {
               </div>
             </div>
           )}
-          {!isSelf && can('users.restrict') && <RestrictTools profile={d} />}
+          {!isSelf && can('users.restrict') && <RestrictTools profile={d} onChanged={load} />}
           {!isSelf && can('notice.send') && <NoticeTool profile={d} />}
           {can('content.boost') && (
             <div className="staff-block">

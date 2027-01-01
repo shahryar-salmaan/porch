@@ -10,78 +10,92 @@ import { loadBadgeCatalog } from '../lib/util.js';
 import { BADGE_ICONS } from '../config.js';
 import { Icon } from './Icons.jsx';
 import { BadgeArt } from './Bits.jsx';
+import { Sheet } from './apps/Shared.jsx';
+import { limitedThings } from '../lib/limits.js';
 
-// Stop someone sending messages, comments or posts (for a few days or until lifted).
-export function RestrictTools({ profile }) {
+// Stop someone sending messages, comments or posts, for some days or until lifted: a row that says what is
+// stopped now, and a sheet to change it. The same as the Android app's (Limits.kt), saved in the same place.
+export function RestrictTools({ profile, onChanged }) {
   const t = useT();
-  const [form, setForm] = useState({ no_messages: false, no_comments: false, no_posts: false, days: '', reason: '' });
-  const [current, setCurrent] = useState(null);
-  const [busy, setBusy] = useState(false);
-
+  const [now, setNow] = useState(undefined); // undefined: not known yet
+  const [open, setOpen] = useState(false);
   const load = useCallback(async () => {
-    const { data } = await supabase.from('restrictions').select('*').eq('profile_id', profile.id).maybeSingle();
-    const active = data && (!data.until || new Date(data.until) > new Date()) ? data : null;
-    setCurrent(active);
-    setForm({
-      no_messages: !!active?.no_messages,
-      no_comments: !!active?.no_comments,
-      no_posts: !!active?.no_posts,
-      days: '',
-      reason: active?.told || '',
-    });
+    const { data, error } = await supabase.from('restrictions').select('*').eq('profile_id', profile.id).maybeSingle();
+    if (error) return showError(error);
+    setNow(data && (!data.until || new Date(data.until) > new Date()) ? data : null);
   }, [profile.id]);
   useEffect(() => { load(); }, [load]);
+  const close = useCallback(() => setOpen(false), []);
+  return (
+    <div className="staff-block">
+      <div className="set-list limit-row">
+        <button type="button" className="set-row" disabled={now === undefined} onClick={() => setOpen(true)}>
+          <Icon name="clock" size={22} />
+          <span className="grow">
+            <strong>{t('limit_title')}</strong>
+            <small className={now ? 'limit-on' : ''}>
+              {now ? t('limit_now', { what: limitedThings({ messages: now.no_messages, comments: now.no_comments, posts: now.no_posts }) }) : t('limit_hint')}
+            </small>
+          </span>
+          <Icon name="right" size={18} />
+        </button>
+      </div>
+      {open && <LimitSheet profile={profile} now={now} onClose={close} onSaved={() => { close(); load(); onChanged?.(); }} />}
+    </div>
+  );
+}
+
+function LimitSheet({ profile, now, onClose, onSaved }) {
+  const t = useT();
+  const { staff } = useApp();
+  const [what, setWhat] = useState({ messages: !!now?.no_messages, comments: !!now?.no_comments, posts: !!now?.no_posts });
+  const [days, setDays] = useState(7); // 0: until lifted
+  const [why, setWhy] = useState(now?.told || '');
+  const [busy, setBusy] = useState(false);
+  const any = what.messages || what.comments || what.posts;
+  const ready = any ? why.trim() || staff?.role === 'owner' : !!now;
 
   async function save() {
     setBusy(true);
-    const days = parseInt(form.days, 10);
     const { error } = await supabase.rpc('limit_person', {
-      p_profile: profile.id,
-      p_messages: form.no_messages,
-      p_comments: form.no_comments,
-      p_posts: form.no_posts,
-      p_days: Number.isFinite(days) && days > 0 ? days : null,
-      p_reason: form.reason.slice(0, 300),
+      p_profile: profile.id, p_messages: what.messages, p_comments: what.comments, p_posts: what.posts,
+      p_days: days || null, p_reason: why.trim(),
     });
     setBusy(false);
     if (error) return showError(error);
-    toast(t('saved'));
-    load();
+    toast(t(any ? 'limit_done' : 'limit_lifted'));
+    onSaved();
   }
 
-  const box = (key, label) => (
-    <label className="radio">
-      <input type="checkbox" checked={form[key]} onChange={(e) => setForm({ ...form, [key]: e.target.checked })} /> {label}
+  const row = (key, icon, hint) => (
+    <label className="set-row">
+      <Icon name={icon} size={22} />
+      <span className="grow"><strong>{t(`limit_${key}`)}</strong>{hint && <small>{hint}</small>}</span>
+      <input type="checkbox" className="switch" checked={what[key]} disabled={busy} onChange={(e) => setWhat({ ...what, [key]: e.target.checked })} />
     </label>
   );
-  const what = current
-    ? [current.no_messages && t('restrictMessages'), current.no_comments && t('restrictComments'), current.no_posts && t('restrictPosts')]
-        .filter(Boolean).join(', ')
-    : '';
-
   return (
-    <div className="staff-block">
-      <h4><Icon name="ban" size={16} /> {t('staffRestrict')}</h4>
-      {current && (
-        <p className="error small">
-          {t('isRestricted', { what })}
-          {current.until ? ` · ${t('adm_until', { date: t.date(current.until) })}` : ''}
-        </p>
+    <Sheet title={t('limit_who', { name: profile.display_name })} onClose={onClose} className="limit-sheet">
+      <p className="muted small">{t('limit_note')}</p>
+      <div className="set-list">
+        {row('messages', 'markUnread', t('limit_messagesHint'))}
+        {row('comments', 'comment')}
+        {row('posts', 'edit', t('limit_postsHint'))}
+      </div>
+      {now && <p className="muted small">{now.until ? t('limit_until', { date: t.date(now.until) }) : t('limit_untilLifted')}</p>}
+      {any && (
+        <>
+          <div className="chip-row wrap-chips" role="group" aria-label={t('limit_howLong')}>
+            {[1, 3, 7, 30, 0].map((d) => (
+              <button key={d} type="button" className={`chip ${days === d ? 'on' : ''}`} aria-pressed={days === d} disabled={busy} onClick={() => setDays(d)}>{t(`limit_days${d}`)}</button>
+            ))}
+          </div>
+          <textarea className="input" rows={3} maxLength={300} disabled={busy} value={why} onChange={(e) => setWhy(e.target.value)}
+            placeholder={t(staff?.role === 'owner' ? 'limit_whyOwner' : 'limit_why')} aria-label={t('limit_why')} />
+        </>
       )}
-      <div className="row wrap">
-        {box('no_messages', t('restrictMessages'))}
-        {box('no_comments', t('restrictComments'))}
-        {box('no_posts', t('restrictPosts'))}
-      </div>
-      <div className="row wrap">
-        <input type="number" min="1" max="3650" placeholder={t('restrictUntil')} value={form.days}
-          onChange={(e) => setForm({ ...form, days: e.target.value })} style={{ width: 230 }} />
-        <input placeholder={t('restrictReason')} maxLength={300} value={form.reason}
-          onChange={(e) => setForm({ ...form, reason: e.target.value })} style={{ flex: 1, minWidth: 180 }} />
-        <button className="btn small" disabled={busy} onClick={save}>{t('saveRestrictions')}</button>
-      </div>
-      <p className="muted small">{t('restrictBan')}</p>
-    </div>
+      <button type="button" className="btn primary" disabled={busy || !ready} onClick={save}>{t(any ? 'limit_go' : now ? 'limit_lift' : 'limit_choose')}</button>
+    </Sheet>
   );
 }
 
