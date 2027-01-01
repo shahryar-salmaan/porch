@@ -33,8 +33,6 @@ object PostMemory {
     /** What you just wrote under a post (null: taken back), for the line under it in the feed. */
     fun said(me: String, post: Long, words: String?) = note(me, post) { copy(said = words?.replace(Regex("\\s+"), " ")?.trim()?.take(140)?.ifEmpty { null }) }
     fun saidOn(me: String, post: Long): String? = did["$me/$post"]?.said
-    /** Hearted since Porch was opened, not some other day. */
-    fun justHearted(me: String, post: Long): Boolean = did["$me/$post"]?.reaction != null
 
     fun voted(me: String, post: Long, poll: PollView) = note(me, post) { copy(poll = poll, voted = it) }
 

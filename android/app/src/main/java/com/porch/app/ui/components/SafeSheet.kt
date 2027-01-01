@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
@@ -82,32 +83,51 @@ internal class KeyboardLift {
     var ime by mutableStateOf<WindowInsets?>(null)
     var bars by mutableStateOf<WindowInsets?>(null)
     var top by mutableStateOf<WindowInsets?>(null)
-    /** The room for the clock. Material takes it out of a sheet that is lower down, and doesn't know this one is lifted up to there. */
-    fun clock(density: Density): Int = minOf(px(density), top?.getTop(density) ?: 0)
+    /** How tall the sheet was before the keyboard came. */
+    var tall = 0
+    fun clock(density: Density): Int = top?.getTop(density) ?: 0
+    /** How far up a sheet goes that stands at [offset]: onto the keyboard, never under the clock. */
+    fun up(density: Density, offset: Float): Int = minOf(px(density), maxOf(0, offset.toInt() - clock(density)))
     fun px(density: Density): Int = maxOf(0, (ime?.getBottom(density) ?: 0) - (bars?.getBottom(density) ?: 0))
 }
 
 /**
  * The sheet stands on the keyboard and moves with it, picture by picture. Material makes the sheet taller instead, and a
  * sheet still on its way up only did that afterwards: the keyboard covered it, then it jumped (Dec 2026).
+ * For Material the sheet keeps its height all the time ([roomAbove]): each new height is a new place to go to a moment later,
+ * and the comments jumped under the clock and back whenever the keyboard opened (1 Jan 2027).
  */
 private fun Modifier.onKeyboard(keys: KeyboardLift, color: Color, offset: () -> Float) = this
     .layout { measurable, constraints ->
         val sheet = measurable.measure(constraints)
-        layout(sheet.width, sheet.height) { sheet.place(0, -minOf(keys.px(this@layout), offset().toInt())) }   // never above the top
+        layout(sheet.width, sheet.height) { sheet.place(0, -keys.up(this@layout, offset())) }
     }
     .drawBehind {
         // under the sheet, behind the keyboard: some keyboards have round corners
-        val up = minOf(keys.px(this), offset().toInt())
+        val up = keys.up(this, offset())
         if (up > 0) drawRect(color, Offset(0f, offset() + size.height - 1f), Size(size.width, up + 1f))
     }
 
 /** A long sheet is shorter while the keyboard is there, so its top stays on the screen. */
 private fun Modifier.roomAbove(keys: KeyboardLift) = layout { measurable, constraints ->
-    val most = if (constraints.hasBoundedHeight) maxOf(0, constraints.maxHeight - keys.px(this) - keys.clock(this)) else constraints.maxHeight
+    val up = keys.px(this)
+    if (up == 0 || !constraints.hasBoundedHeight) {
+        val inside = measurable.measure(constraints)
+        keys.tall = inside.height
+        return@layout layout(inside.width, inside.height) { inside.place(0, 0) }
+    }
+    // a sheet over the whole screen keeps the clock's room itself, one that stands lower stops under the clock
+    val most = maxOf(0, constraints.maxHeight - up - minOf(maxOf(0, constraints.maxHeight - keys.tall), keys.clock(this)))
     val inside = measurable.measure(constraints.copy(minHeight = minOf(constraints.minHeight, most), maxHeight = most))
-    layout(inside.width, inside.height) { inside.place(0, 0) }
+    // what had to get shorter only did so for the keyboard: the sheet itself stays as tall as it was, behind the keyboard
+    val height = if (inside.height >= most) maxOf(most, minOf(keys.tall, constraints.maxHeight)) else inside.height
+    layout(inside.width, height) { inside.place(0, 0) }
 }
+
+/** The height of a long sheet that leaves a little of the screen free. Not `fillMaxHeight(part)`: that is a part of what the keyboard leaves, so the sheet changed its height with it and jumped. */
+@Composable
+fun Modifier.sheetHeight(part: Float): Modifier =
+    height(with(androidx.compose.ui.platform.LocalDensity.current) { (androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height * part).toDp() })
 
 /** Out of sight and not moving for a while: a sheet that never came up is shown again, one that went away is closed. */
 @OptIn(ExperimentalMaterial3Api::class)

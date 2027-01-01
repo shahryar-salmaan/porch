@@ -37,9 +37,9 @@ export function AskInterest({ name, answer, onAnswer }) {
   );
 }
 
-// One quiet line under a post in the feeds (update 183), never two: what you just wrote, a comment to read, or an invitation
-// to write the first one. Never who liked it (the owner's wish). Same rules as talkOf in the Android app (feedTalk.js).
-export function PostTalk({ post, feed, said, hearted, onComments }) {
+// One quiet line under a post in the feeds (update 183), never two: what you just wrote, or a comment to read.
+// Never who liked it, and never an invitation to write (the owner's wishes). Same rules as talkOf in the Android app (feedTalk.js).
+export function PostTalk({ post, feed, said, onComments }) {
   const t = useT();
   const { me } = useApp();
   const words = useMutedWords(me?.id);
@@ -51,10 +51,9 @@ export function PostTalk({ post, feed, said, hearted, onComments }) {
       <span className="ellipsis">{who && <strong>{who}</strong>} {plainNames(text)}</span>
     </button>
   );
-  switch (talkOf(post, { feed, me: me?.id, said, hearted })) {
+  switch (talkOf(post, { feed, said })) {
     case 'yours': return line({ ...me, id: null }, t('talkYou'), said, t('comments'));
     case 'peek': return mutedMatch(peek.text, words) ? null : line({ id: peek.author_id, username: peek.username, display_name: peek.name, avatar_url: peek.avatar }, peek.name, peek.text, t('comments'));
-    case 'first': return line({ ...me, id: null }, null, post.author?.is_page ? t('talkFirst') : t('talkSay', { name: (post.author?.display_name || '').trim().split(' ')[0] }), t('writeComment'));
     default: return null;
   }
 }

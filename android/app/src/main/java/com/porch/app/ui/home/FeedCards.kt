@@ -88,30 +88,22 @@ internal object PeopleRest {
     }
 }
 
-/** What the one quiet line under a post is about: what you just wrote, a comment to read, or an invitation to write the first one. Never who liked it (the owner's wish). */
-internal enum class Talk { Yours, Peek, First, Nothing }
+/** What the one quiet line under a post is about: what you just wrote, or a comment to read. Never who liked it, and never an invitation to write (the owner's wishes). */
+internal enum class Talk { Yours, Peek, Nothing }
 
-/** The invitation comes only where nobody wrote yet and you gave a heart just now: most posts got hearts but no words (Dec 2026). */
-internal fun talkOf(post: FeedPost, feed: Boolean, me: String?, said: String?, hearted: Boolean): Talk = when {
-    feed && said != null -> Talk.Yours
-    post.peek != null -> Talk.Peek
-    feed && hearted && post.commentCount == 0L && post.authorId != me && !post.authorIsBot -> Talk.First
-    else -> Talk.Nothing
-}
+internal fun talkOf(post: FeedPost, feed: Boolean, said: String?): Talk = if (feed && said != null) Talk.Yours else if (post.peek != null) Talk.Peek else Talk.Nothing
 
 /** One quiet line under a post in the feeds (183), never two. [feed]: Home's lists, not a profile. */
 @Composable
 internal fun PostTalk(post: FeedPost, feed: Boolean, onComments: () -> Unit) {
     val me = AppState.me?.active
     val said = if (feed && me != null) com.porch.app.data.PostMemory.saidOn(me.id, post.id) else null
-    val hearted = feed && me != null && !ViewAs.on && com.porch.app.data.PostMemory.justHearted(me.id, post.id)
-    when (talkOf(post, feed, me?.id, said, hearted)) {
+    when (talkOf(post, feed, said)) {
         Talk.Yours -> TalkLine(me?.avatarUrl, me?.displayName.orEmpty(), null, "You", said.orEmpty(), "Open the comments", onComments)
         Talk.Peek -> post.peek?.let { peek ->
             val muted by com.porch.app.data.MutedWords.words.collectAsState()
             if (com.porch.app.data.MutedWords.match(peek.text, muted) == null) TalkLine(peek.avatar, peek.name, peek.authorId, peek.name, peek.text, "Open the comments", onComments)
         }
-        Talk.First -> TalkLine(me?.avatarUrl, me?.displayName.orEmpty(), null, null, if (post.authorIsPage) "Write the first comment…" else "Say something to ${post.authorName.trim().substringBefore(' ')}…", "Write a comment", onComments)
         Talk.Nothing -> Unit
     }
 }
