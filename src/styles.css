@@ -1438,6 +1438,9 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outlin
 .comment-actions .link-btn { display: inline-flex; align-items: center; }
 .comment-picker { bottom: calc(100% + 4px); left: -6px; }
 .comment-react-sum { position: relative; margin-left: auto; display: inline-flex; align-items: center; gap: 2px; background: color-mix(in srgb, var(--ink) 9%, transparent); border: 0; border-radius: 999px; padding: 4px 10px; font: inherit; font-size: 13px; color: var(--ink); cursor: pointer; }
+.comment-reply { position: relative; display: inline-flex; align-items: center; gap: 5px; min-height: 30px; padding: 0 12px 0 9px; border: 0; border-radius: 999px; background: color-mix(in srgb, var(--ink) 9%, transparent); box-shadow: none; color: var(--ink); font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; }
+.comment-reply::after { content: ''; position: absolute; inset: -7px -3px; }
+.comment-reply:hover { background: color-mix(in srgb, var(--ink) 15%, transparent); }
 .comment-react-sum::after { content: ''; position: absolute; inset: -8px -4px; }
 .comment-react-sum b { font-weight: 600; margin-left: 3px; }
 .comment-react-sum:hover { background: color-mix(in srgb, var(--ink) 15%, transparent); }

@@ -71,6 +71,9 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.key
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.draw.drawBehind
+import kotlinx.coroutines.launch
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -87,8 +90,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
-private val Light = Color(0xFFF1E4CC)
-private val Dark = Color(0xFFB28A66)
+private val Light = Color(0xFFF3E6CF)
+private val Dark = Color(0xFFB07F57)
+private val Frame = listOf(Color(0xFF8A5A3A), Color(0xFF5E3A24))
 private val LastMove = Color(0x80F2D34B)
 private val Selected = Color(0x9970B75A)
 private val Hint = Color(0x4D1E1712)
@@ -146,13 +150,17 @@ fun ChessBoard(pos: Chess.Pos, whiteBottom: Boolean, last: Pair<Int, Int>?, onMo
         shown[0] = pos
         m
     }
+    // what was taken in this move, also when you dragged the piece there yourself
+    val taken = remember(fen) { heard[0] == GameSound.Take || captured[0] != null }
+    val boom = remember(fen) { Animatable(0f) }
     val slide = remember(fen) { Animatable(if (slides.isEmpty()) 1f else 0f) }
     val haptics = LocalHapticFeedback.current
     var first by remember { mutableStateOf(true) }
     LaunchedEffect(fen) {
         dropped = false
-        if (!small) { GameSounds.play(heard[0]); heard[0] = null }
-        if (slide.value < 1f) slide.animateTo(1f, tween(240, easing = FastOutSlowInEasing))
+        if (!small) heard[0].let { s -> heard[0] = null; launch { if (slide.value < 1f) delay(SLIDE_MS - 70L); GameSounds.play(s) } }   // heard as it is set down
+        if (taken && !small) launch { if (slide.value < 1f) delay(SLIDE_MS - 60L); boom.animateTo(1f, tween(480, easing = androidx.compose.animation.core.LinearEasing)) }
+        if (slide.value < 1f) slide.animateTo(1f, tween(SLIDE_MS, easing = FastOutSlowInEasing))
         if (!first && !small) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         first = false
     }
@@ -168,7 +176,12 @@ fun ChessBoard(pos: Chess.Pos, whiteBottom: Boolean, last: Pair<Int, Int>?, onMo
     /** The square drawn at this row and column, and back (it is its own opposite). */
     fun turned(i: Int) = if (whiteBottom) i else 63 - i
 
-    BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(if (small) 4.dp else 12.dp))) {
+    // the king who lost lies down
+    val fallen = remember(fen) { if (!small && Chess.result(pos) == "checkmate") checkSq else -1 }
+    val fall = remember(fen) { Animatable(0f) }
+    LaunchedEffect(fen) { if (fallen >= 0) { delay(SLIDE_MS + 260L); fall.animateTo(1f, androidx.compose.animation.core.spring(0.55f, 120f)) } }
+    BoxWithConstraints((if (small) Modifier else Modifier.shadow(8.dp, RoundedCornerShape(16.dp)).background(Brush.linearGradient(Frame), RoundedCornerShape(16.dp)).padding(7.dp))
+        .fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(if (small) 4.dp else 10.dp))) {
         val cell = maxWidth / 8
         val dragState = rememberUpdatedState(Triple<(Int) -> Boolean, (Int, Int) -> Boolean, Boolean>(::mine, ::play, whiteBottom))
         Column(
@@ -226,6 +239,8 @@ fun ChessBoard(pos: Chess.Pos, whiteBottom: Boolean, last: Pair<Int, Int>?, onMo
                 }
             }
         }
+        // light from the top left, over the whole board
+        if (!small) Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color.White.copy(alpha = 0.16f), Color.Transparent, Color.Black.copy(alpha = 0.10f)))))
         // the pieces, over the squares, so they can slide and be dragged
         @Composable fun PieceAt(sq: Int, c: Char, modifier: Modifier = Modifier) {
             val from = slides[sq]
@@ -235,10 +250,15 @@ fun ChessBoard(pos: Chess.Pos, whiteBottom: Boolean, last: Pair<Int, Int>?, onMo
                 val o = if (sq == dragging) Offset(finger.x - px / 2, finger.y - px) 
                     else if (from != null) at(from) + (at(sq) - at(from)) * slide.value else at(sq)
                 IntOffset(o.x.roundToInt(), o.y.roundToInt())
-            }.size(cell).scale(if (sq == dragging) 1.45f else 1f).padding(cell * 0.03f))
+            }.size(cell).graphicsLayer {
+                // a piece is lifted while it goes, when you hold it, and a little when you chose it
+                val up = if (sq == dragging) 1.45f else if (from != null) 1f + 0.16f * kotlin.math.sin(Math.PI.toFloat() * slide.value) else if (sq == selected) 1.1f else 1f
+                scaleX = up; scaleY = up
+                if (sq == fallen) { rotationZ = 84f * fall.value; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.72f, 0.9f) }
+            }.then(if (small) Modifier else Modifier.drawBehind { drawOval(Color.Black.copy(alpha = 0.24f), Offset(size.width * 0.2f, size.height * 0.78f), androidx.compose.ui.geometry.Size(size.width * 0.66f, size.height * 0.16f)) }).padding(cell * 0.03f))
         }
         captured[0]?.let { (sq, c) ->
-            if (slide.value < 0.85f) { val spot = turned(sq); PieceImage(c, Modifier.offset(cell * (spot % 8), cell * (spot / 8)).size(cell).padding(cell * 0.03f)) }
+            val spot = turned(sq); PieceImage(c, Modifier.offset(cell * (spot % 8), cell * (spot / 8)).size(cell).graphicsLayer { val gone = ((slide.value - 0.72f) / 0.28f).coerceIn(0f, 1f); alpha = 1f - gone; scaleX = 1f - 0.5f * gone; scaleY = scaleX }.padding(cell * 0.03f))
         }
         val order = (0 until 64).filter { pos.at(it) != '.' }.sortedBy { if (it == dragging) 2 else if (it in slides) 1 else 0 }
         order.forEach { sq -> key(sq) { PieceAt(sq, pos.at(sq)) } }
@@ -246,10 +266,12 @@ fun ChessBoard(pos: Chess.Pos, whiteBottom: Boolean, last: Pair<Int, Int>?, onMo
         targets.forEach { sq ->
             val spot = turned(sq)
             Box(Modifier.offset(cell * (spot % 8), cell * (spot / 8)).size(cell).drawBehind {
-                if (pos.at(sq) == '.') drawCircle(Hint, size.minDimension * 0.16f)
+                if (pos.at(sq) == '.') { drawCircle(Color.White.copy(alpha = 0.5f), size.minDimension * 0.175f); drawCircle(Hint, size.minDimension * 0.15f) }
                 else drawCircle(Hint, size.minDimension * 0.44f, style = Stroke(size.minDimension * 0.09f))
             })
         }
+        if (taken && !small && last != null) { val spot = turned(last.second)
+            Box(Modifier.offset(cell * (spot % 8), cell * (spot / 8)).size(cell).drawBehind { burst(center, size.width * 0.95f, if (pos.white) Color(0xFF3A3230) else Color(0xFFFFF4DD), boom.value) }) }
     }
     promoting?.let { moves ->
         PorchDialog(
@@ -365,6 +387,7 @@ fun chessStatus(pos: Chess.Pos, other: String, youWhite: Boolean): String? {
 fun uciSquares(uci: String): Pair<Int, Int>? =
     if (uci.length >= 4) Chess.square(uci.take(2)) to Chess.square(uci.substring(2, 4)) else null
 
+private const val SLIDE_MS = 250
 private val Levels = listOf(1 to "Easy", 2 to "Normal", 3 to "Hard")
 
 /** Chess against the phone, with three levels and take-back. The game waits on this phone if you leave. */
@@ -447,6 +470,8 @@ fun SoloChess(onBack: () -> Unit) {
             Spacer(Modifier.height(Space.lg))
         }
     }
+    GameOver(result?.let { endOf(EndSeat("You", AppState.me?.active?.avatarUrl), EndSeat("The phone", null, phone = true), if (it != "checkmate") null else pos.white != youWhite, false) },
+        "Play again", onAgain = { newGame(youWhite, level) }, wait = 1400)
     if (starting) ModalBottomSheet(onDismissRequest = { starting = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         NewChessGame(level, youWhite, unfinished = history.isNotEmpty() && result == null) { white, at -> starting = false; newGame(white, at) }
     }

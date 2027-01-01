@@ -32,7 +32,7 @@ class LudoYardTest {
         rule.setContent { Box(Modifier.size(300.dp)) { LudoBoard(Ludo.seatsFor(players), List(4 * players) { -1 }, emptySet()) { _, _ -> } } }
         rule.mainClock.advanceTimeBy(1000)
         for (n in listOf(2, 3, 4, 2)) {
-            rule.runOnIdle { players = n }; rule.mainClock.advanceTimeBy(1000)
+            rule.runOnIdle { players = n }; rule.waitForIdle(); rule.mainClock.advanceTimeBy(1000)
             val names = listOf("Red", "Green", "Yellow", "Blue")
             for (seat in Ludo.seatsFor(n)) for (k in 0..3) {
                 val b = rule.onNodeWithContentDescription("${names[seat]} piece ${k + 1}").getUnclippedBoundsInRoot()

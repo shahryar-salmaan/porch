@@ -1,7 +1,6 @@
 package com.porch.app.ui.apps
 
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -11,7 +10,7 @@ import androidx.compose.ui.unit.dp
 
 /**
  * The classic chess pieces, as drawn by Colin M.L. Burnett (Cburnett) and Rfc1394 for Wikimedia Commons, licensed
- * CC BY-SA 3.0; see third_party_notices.txt. Changed here only in colour (a softer white and black).
+ * CC BY-SA 3.0; see third_party_notices.txt. Changed here only in colour (a softer white and black, lighter at the top).
  * Capitals are white, like everywhere in [Chess].
  */
 internal object ChessPieces {
@@ -22,7 +21,10 @@ internal object ChessPieces {
     private val made = HashMap<Char, ImageVector>()
     fun picture(piece: Char): ImageVector = made.getOrPut(piece) { build(piece) }
 
-    private fun ink(c: Char) = when (c) { 'w' -> SolidColor(Color(0xFFFDFBF6)); 'b' -> SolidColor(Color(0xFF262322)); else -> null }
+    // lit from above, so they look a little round
+    private val White = androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFFFFFFFF), Color(0xFFEFE4CF)), 0f, 30f)
+    private val Black = androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFF4B4441), Color(0xFF1B1817)), 0f, 30f)
+    private fun ink(c: Char) = when (c) { 'w' -> White; 'b' -> Black; else -> null }
 
     private fun build(piece: Char): ImageVector = ImageVector.Builder("chess-$piece", 40.dp, 40.dp, 40f, 40f).apply {
         parts.getValue(piece).forEach { p ->
