@@ -2095,10 +2095,18 @@ private fun OneChat(
         pictureOf = { id -> if (id == me.id) me.active.avatarUrl else byId[id]?.profile?.avatarUrl },
         onOpen = { m -> pinsOpen = false; infoOpen = false; showingPin = m.id; jumpTo(m.id) },
         onUnpin = if (canPin && !com.porch.app.data.ViewAs.on) ({ m -> togglePin(m) }) else null, busy = changingPin, onClose = { pinsOpen = false })
-    personOpen?.let { byId[it] }?.let { m -> PersonCard(m, me.id, amAdmin, scope, { personOpen = null }, { u -> infoOpen = false; onOpenProfile(u) }, onOpenChat,
-        onMention = if (editing == null && !infoOpen) ({ u -> text = text.insert((if (text.text.isEmpty() || text.text.last().isWhitespace()) "" else " ") + "@$u ", 2000); composerFocus.requestFocus(); keyboard?.show() }) else null,
-        onAdmin = { yes -> Repo.setGroupAdmin(chatId, m.profileId, yes); refreshNews(); members = Repo.chatMembers(chatId) },
-        onRemove = { withEvent("${me.active.displayName} removed ${m.profile?.displayName ?: "Someone"}") { Repo.removeGroupMember(chatId, m.profileId) }; members = members.filter { it.profileId != m.profileId } }) }
+    suspend fun usePower(m: ChatMember, power: GroupPower) {
+        if (power == GroupPower.Remove) {
+            withEvent("${me.active.displayName} removed ${m.profile?.displayName ?: "Someone"}") { Repo.removeGroupMember(chatId, m.profileId) }
+            members = members.filter { it.profileId != m.profileId }
+            return
+        }
+        if (power == GroupPower.MakeCreator) Repo.makeGroupCreator(chatId, m.profileId) else Repo.setGroupAdmin(chatId, m.profileId, power == GroupPower.MakeAdmin)
+        refreshNews(); members = Repo.chatMembers(chatId)
+    }
+    personOpen?.let { byId[it] }?.let { m -> PersonCard(m, me.id, members, scope, { personOpen = null }, { u -> showMembers = false; infoOpen = false; onOpenProfile(u) }, onOpenChat,
+        onMention = if (editing == null && !infoOpen && !showMembers) ({ u -> text = text.insert((if (text.text.isEmpty() || text.text.last().isWhitespace()) "" else " ") + "@$u ", 2000); composerFocus.requestFocus(); keyboard?.show() }) else null,
+        onPower = { power -> usePower(m, power) }) }
     if (showMembers) {
         var adding by remember { mutableStateOf(false) }
         var relations by com.porch.app.ui.components.rememberLast<Map<String, String>?>("friend-relations", null)
@@ -2115,15 +2123,13 @@ private fun OneChat(
             members, me.id, amAdmin, relations, busy,
             onClose = { showMembers = false },
             onAdd = { adding = true },
-            onOpen = { m -> m.profile?.let { showMembers = false; infoOpen = false; onOpenProfile(it.username) } },
+            onOpen = { m -> personOpen = m.profileId },
             onFriend = { m ->
                 act(m) {
                     if (relations?.get(m.profileId) == "incoming") Repo.respondFriendRequest(m.profileId, true) else Repo.sendFriendRequest(m.profileId)
                     relations = Repo.friendLists().associate { it.id to it.relation }
                 }
             },
-            onAdmin = { m -> act(m) { Repo.setGroupAdmin(chatId, m.profileId, m.role != "admin"); refreshNews(); members = Repo.chatMembers(chatId) } },
-            onRemove = { m -> act(m) { withEvent("${me.active.displayName} removed ${m.profile?.displayName ?: "Someone"}") { Repo.removeGroupMember(chatId, m.profileId) }; members = members.filter { it.profileId != m.profileId } } },
         )
         if (adding) PeoplePicker(
             title = "Add to group", multi = true, exclude = members.map { it.profileId }.toSet(),
@@ -2245,7 +2251,7 @@ private fun OneChat(
         ReportDialog(onDismiss = { reporting = null }) { cat, reason -> attempt { Repo.report(me.id, messageId = m.id, category = cat, reason = reason) } }
     }
     if (leaving) {
-        ConfirmDialog("Leave this group?", "You won't get its messages any more.", "Leave", danger = true,
+        ConfirmDialog("Leave this group?", leaveWords(me.id, members), "Leave", danger = true,
             onConfirm = { scope.launch { attempt { Repo.leaveChat(chatId) }.onSuccess { AppState.bumpChats(); onBack() }.onFailure { AppState.toast(Errors.message(it)) } } },
             onDismiss = { leaving = false })
     }

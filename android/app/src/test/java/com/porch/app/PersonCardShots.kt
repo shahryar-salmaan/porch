@@ -27,7 +27,7 @@ class PersonCardShots {
         Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) { androidx.compose.foundation.layout.Box(Modifier.padding(top = 24.dp)) {
             PersonCardBody(ChatMember(profileId = "n", role = "admin", profile = MiniProfile(id = "n", username = "nadia", displayName = "Nadia Rahman")),
                 listOf(a(PorchIcons.Message, "Message"), a(PorchIcons.Call, "Call"), a(PorchIcons.At, "Mention"), a(PorchIcons.Person, "Profile")),
-                listOf(a(PorchIcons.RemovePerson, "Remove as admin"), a(PorchIcons.Leave, "Remove from group", true), a(PorchIcons.Block, "Block", true)))
+                listOf(a(PorchIcons.RemovePerson, "Remove as admin"), a(PorchIcons.Star, "Make group creator"), a(PorchIcons.Leave, "Remove from group", true), a(PorchIcons.Block, "Block", true)))
         } }
     } }
 }

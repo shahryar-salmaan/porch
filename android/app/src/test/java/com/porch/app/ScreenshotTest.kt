@@ -73,15 +73,15 @@ class ScreenshotTest {
     }
 
     @Test fun groupMembers() {
-        fun m(id: String, name: String, role: String = "member", bot: Boolean = false, nick: String? = null) = com.porch.app.data.ChatMember(
+        fun m(id: String, name: String, role: String = "member", bot: Boolean = false, nick: String? = null) = com.porch.app.data.ChatMember(creator = id == "me",
             profileId = id, role = role, nickname = nick, profile = com.porch.app.data.MiniProfile(id, name.lowercase().replace(" ", "_"), name, isBot = bot))
         val people = listOf(m("me", "Shahryar Salmaan", "admin"), m("a", "Nadia Rahman", "admin"), m("b", "Rafi Ahmed", nick = "Rafu"),
-            m("c", "Someone With A Very Long Name Here"), m("d", "Tanvir"), m("e", "Lumi", bot = true), m("f", "Arif"))
+            m("c", "Someone With A Very Long Name Here"), m("d", "Tanvir"), m("e", "Lumi", "admin", bot = true), m("f", "Arif"), m("g", "Mitu"), m("h", "Tania"))
         com.porch.app.data.AppState.activeNow.value = mapOf("a" to "online")
         listOf(true, false).forEach { dark ->
             shot("group-members", dark) {
                 com.porch.app.ui.chats.GroupMembersScreen(people, "me", true, mapOf("a" to "friends", "b" to "friends", "d" to "incoming", "f" to "outgoing"),
-                    emptySet(), {}, {}, {}, {}, {}, {})
+                    emptySet(), {}, {}, {}, {})
             }
         }
     }

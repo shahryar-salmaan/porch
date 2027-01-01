@@ -1663,7 +1663,7 @@ object Repo {
 
     /** Members with nicknames and mute (falls back to the old columns until migration 005 is run). */
     suspend fun chatMembers(chatId: String): List<ChatMember> = runCatching {
-        db.from("chat_members").select(Columns.raw("request_state, profile_id, role, last_read_id, last_delivered_id, nickname, muted_until, cleared_id, profile:profiles!chat_members_profile_id_fkey($MINI)")) {
+        db.from("chat_members").select(Columns.raw("request_state, profile_id, role, creator, last_read_id, last_delivered_id, nickname, muted_until, cleared_id, profile:profiles!chat_members_profile_id_fkey($MINI)")) {
             filter { eq("chat_id", chatId) }
         }.decodeList<ChatMember>()
     }.recoverCatching {
@@ -2026,6 +2026,11 @@ object Repo {
         db.rpc("set_group_admin", buildJsonObject {
             put("p_chat", chatId); put("p_profile", profile); put("p_admin", admin)
         })
+    }
+
+    /** Hand the group over: they become its creator, you stay an admin (database update 186). */
+    suspend fun makeGroupCreator(chatId: String, profile: String) {
+        db.rpc("make_group_creator", buildJsonObject { put("p_chat", chatId); put("p_profile", profile) })
     }
 
     suspend fun removeGroupMember(chatId: String, profile: String) {

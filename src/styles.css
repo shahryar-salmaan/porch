@@ -2695,6 +2695,9 @@ button.note-pic { padding: 0; border: 0; background: none; cursor: pointer; }
 .story-caption ~ .story-post { bottom: 84px; }
 
 /* the card of someone in a group (PersonCard) */
+.member-row { width: 100%; background: none; border-inline: 0; border-bottom: 0; color: var(--ink); font: inherit; text-align: start; cursor: pointer; }
+.member-row strong, .member-row .grow > .muted { display: block; overflow-wrap: anywhere; }
+.pill.creator-pill { display: inline-flex; align-items: center; gap: 5px; background: var(--ink); color: var(--card); }
 .person-card { gap: 14px; outline: none; }
 .person-card-top { display: flex; align-items: center; gap: 14px; }
 .person-card-top strong { display: block; font-size: 20px; overflow-wrap: anywhere; }

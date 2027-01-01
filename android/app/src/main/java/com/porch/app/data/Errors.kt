@@ -129,6 +129,10 @@ object Errors {
             raw.contains("set_group_photo") ->
                 "This needs the latest Porch update on the server. Please try again later."
             raw.contains("bad_photo") -> "That photo couldn't be used. Please pick another."
+            raw.contains("protected_creator") -> "Nobody can remove the group's creator or take their admin role."
+            raw.contains("needs_creator") -> "Only the group's creator can do that."
+            raw.contains("hand_over_first") -> "You're the group's creator. Make someone else the creator first."
+            raw.contains("last_group_admin") -> "Make someone else an admin first."
             raw.contains("not_group_admin") -> "Only group admins can do that."
             raw.contains("no one has that username") -> "No one has that username."
             raw.contains("only add friends") -> "You can only add friends as page admins."
