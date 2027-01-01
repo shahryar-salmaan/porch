@@ -28,6 +28,8 @@ import kotlinx.serialization.json.Json
     /** Sites where the person let ads through. */
     val allowed: List<String> = emptyList(),
     val stopped: Long = 0,
+    /** Pages can't open other ones by themselves (on this phone). */
+    val popups: Boolean = true,
     val saveData: Boolean = false,
     val dark: Boolean = true,
     val textSize: Int = 100,

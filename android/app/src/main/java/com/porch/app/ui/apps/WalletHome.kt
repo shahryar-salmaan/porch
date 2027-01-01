@@ -148,13 +148,13 @@ internal fun AccountCards(accounts: List<WalletAccount>, now: Map<String, Double
 @Composable
 private fun AccountCard(a: WalletAccount, balance: Double, modifier: Modifier, onOpen: () -> Unit) {
     val owes = a.kind == "card" && balance < 0
-    val words = if (owes) symbol(a.currency) + seen(-balance) else signedSeen(symbol(a.currency), balance)
+    val words = signedSeen(symbol(a.currency), balance)   // a debt is a red minus; the line under the total says it in words
     Column(modifier.heightIn(min = CARD).clip(RoundedCornerShape(20.dp)).background(MaterialTheme.colorScheme.surfaceContainer).clickable(role = Role.Button, onClickLabel = "Open ${a.name}", onClick = onOpen)
         .graphicsLayer { alpha = if (a.archived) 0.55f else 1f }.padding(12.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) { AccountSign(a, 30.dp); if (owes) Text("you owe", Modifier.padding(start = 7.dp), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1) }
+        AccountSign(a, 30.dp)
         Text(a.name, Modifier.padding(top = 9.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         // a long amount gets smaller letters, never cut off
-        Text(words, fontWeight = FontWeight.Bold, fontSize = when { words.length <= 8 -> 16.sp; words.length <= 10 -> 14.sp; else -> 12.sp }, lineHeight = 21.sp, maxLines = 1, softWrap = false)
+        Text(words, color = if (owes) SpendRed else MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold, fontSize = when { words.length <= 8 -> 16.sp; words.length <= 10 -> 14.sp; else -> 12.sp }, lineHeight = 21.sp, maxLines = 1, softWrap = false)
     }
 }
 private val CARD = 104.dp

@@ -265,11 +265,7 @@ private fun ForwardedPhotos(refs: List<String>) {
 /** A post inside a chat: author, photo and a few lines. Loads only if you may see it. */
 @Composable
 fun SharedPostCard(id: Long, modifier: Modifier = Modifier) {
-    var post by remember(id) { mutableStateOf<FeedPost?>(null) }
-    var gone by remember(id) { mutableStateOf(false) }
-    LaunchedEffect(id) {
-        runCatching { Repo.post(id) }.onSuccess { post = it; gone = it == null }.onFailure { gone = true }
-    }
+    val (post, gone) = linkedPost(id)
     Surface(
         shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surface,

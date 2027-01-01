@@ -146,6 +146,16 @@
             android:theme="@style/Theme.Porch.Floating"
             android:windowSoftInputMode="adjustResize" />
 
+        <!-- The Browser's page in a window over other apps, opened from its bubble. -->
+        <activity
+            android:name=".ui.apps.browser.FloatingBrowserActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:launchMode="singleTask"
+            android:theme="@style/Theme.Porch.Floating"
+            android:windowSoftInputMode="adjustResize" />
+
         <!-- Push messages from Firebase. -->
         <service
             android:name=".notify.PushService"

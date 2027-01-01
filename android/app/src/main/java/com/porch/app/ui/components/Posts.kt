@@ -532,7 +532,6 @@ fun PostCard(
     var repostMenu by remember { mutableStateOf(false) }
     var showReactions by remember { mutableStateOf(false) }
     var more by remember(post.id) { mutableStateOf(expanded) }
-    var pop by remember { mutableStateOf(0) }
     val context = LocalContext.current
     var confirmDelete by remember { mutableStateOf(false) }
     var commentSetting by remember { mutableStateOf(false) }
@@ -714,10 +713,10 @@ fun PostCard(
                 Spacer(Modifier.height(Space.sm))
                 PostPhotos(post.id, post.photoUrls, post.video, post.authorName, reaction, likes, onLove = {
                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                    if (reaction == null) { pop++; react("love") }
+                    if (reaction == null) react("love")
                 }, onReact = {
                     val next = if (reaction == null) "love" else null
-                    if (next != null) { haptics.performHapticFeedback(HapticFeedbackType.LongPress); pop++ }
+                    if (next != null) { haptics.performHapticFeedback(HapticFeedbackType.LongPress) }
                     react(next)
                 })
             }
@@ -734,20 +733,15 @@ fun PostCard(
                     ActionPill(
                         onClick = {
                             val next = if (reaction == null) "love" else null
-                            if (next != null) { haptics.performHapticFeedback(HapticFeedbackType.LongPress); pop++ }
+                            if (next != null) { haptics.performHapticFeedback(HapticFeedbackType.LongPress) }
                             react(next)
                         },
                         label = if (reaction == null) reactionName("love") else "Remove reaction",
                         count = likes,
                         onLongClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); picker = true },
                         longClickLabel = "Choose a reaction",
-                        pop = pop,
                     ) {
-                        when (val r = reaction) {
-                                null -> Icon(PorchIcons.Heart, null, Modifier.size(22.dp))   // always the heart: your quick reaction is for chats
-                                "love" -> Icon(PorchIcons.HeartFull, null, Modifier.size(22.dp), tint = LikeRed)
-                                else -> Text(reactionEmoji(r), fontSize = 18.sp)
-                        }
+                        ReactionHeart(reaction)
                     }
                     if (opened(picker)) DropdownMenu(offset = androidx.compose.ui.unit.DpOffset(0.dp, (-108).dp), expanded = picker, onDismissRequest = { picker = false }, shape = RoundedCornerShape(28.dp)) {
                         Row(Modifier.padding(horizontal = Space.sm)) {
@@ -764,7 +758,6 @@ fun PostCard(
                                         .clickable(interactionSource = src, indication = null) {
                                             picker = false
                                             val next = if (reaction == key) null else key
-                                            if (next != null) pop++
                                             react(next)
                                         }
                                         .semantics { contentDescription = reactionName(key) },
@@ -786,7 +779,6 @@ fun PostCard(
                     onPick = { e ->
                         val key = com.porch.app.data.reactionKind(e)
                         val next = if (reaction == key) null else key
-                        if (next != null) pop++
                         react(next)
                     },
                     onDismiss = { allEmojis = false },
@@ -1108,15 +1100,29 @@ private fun PostExtras(post: FeedPost, onOpenProfile: (String) -> Unit) {
     Text(text, style = MaterialTheme.typography.bodyMedium, color = grey)
 }
 
-/** A small box showing the post that was quoted. */
+/**
+ * The post behind a link or a quote, and whether it is gone. Posts seen before are there at once, so nothing changes size while
+ * scrolling back. A request that failed is asked again: it doesn't mean the post is gone.
+ */
 @Composable
-fun QuotedPost(id: Long, onOpenPost: (Long) -> Unit) {
+internal fun linkedPost(id: Long): Pair<FeedPost?, Boolean> {
     var p by remember(id) { mutableStateOf(Quotes.of(id)) }
     var gone by remember(id) { mutableStateOf(false) }
     LaunchedEffect(id) {
         if (Quotes.fresh(id)) return@LaunchedEffect
-        attempt { Repo.post(id) }.onSuccess { p = it; gone = it == null; Quotes.put(id, it) }.onFailure { gone = p == null }
+        repeat(4) { n ->
+            attempt { Repo.post(id) }.onSuccess { p = it; gone = it == null; Quotes.put(id, it); return@LaunchedEffect }
+            kotlinx.coroutines.delay(3000L * (n + 1))
+        }
+        gone = p == null
     }
+    return p to gone
+}
+
+/** A small box showing the post that was quoted. */
+@Composable
+fun QuotedPost(id: Long, onOpenPost: (Long) -> Unit) {
+    val (p, gone) = linkedPost(id)
     Surface(
         shape = MaterialTheme.shapes.medium,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),

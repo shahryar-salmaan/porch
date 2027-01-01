@@ -24,6 +24,7 @@ class PorchApp : Application(), SingletonImageLoader.Factory {
         Notifier.createChannels(this)
         Notifier.refreshShortcutsAfterUpdate(this)
         com.porch.app.notify.ChatHeads.watchApp(this)
+        com.porch.app.ui.apps.browser.BrowserOutside.watch(this)
         AppState.start()
         // Messages written with no internet wait in the outbox; send them when it's back.
         com.porch.app.data.Accounts.load()

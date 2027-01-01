@@ -163,13 +163,20 @@ export function SharedPostCard({ id, onLoad }) {
   const [post, setPost] = useState(undefined);
   useEffect(() => {
     let alive = true;
-    supabase
+    let again;
+    // a request that failed is asked again: it doesn't mean the post is gone
+    const load = (tries) => supabase
       .from('posts')
       .select('id, body, image_url, author:profiles!posts_author_id_fkey(username, display_name, avatar_url, verified)')
       .eq('id', id)
       .maybeSingle()
-      .then(({ data }) => { if (alive) { setPost(data || null); onLoad?.(); } });
-    return () => { alive = false; };
+      .then(({ data, error }) => {
+        if (!alive) return;
+        if (error && tries > 0) { again = setTimeout(() => load(tries - 1), 4000); return; }
+        setPost(data || null); onLoad?.();
+      });
+    load(3);
+    return () => { alive = false; clearTimeout(again); };
   }, [id, onLoad]);
   if (post === undefined) return <span className="shared-post loading">{t('loading')}</span>;
   if (!post) return <span className="shared-post gone"><Icon name="lock" size={16} /> {t('postUnavailable')}</span>;

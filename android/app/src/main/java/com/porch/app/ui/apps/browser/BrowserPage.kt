@@ -48,6 +48,9 @@ internal sealed interface Ask {
     data class Held(val link: String?, val picture: String?) : Ask
 }
 
+/** A picture with a link: its address isn't told at once. */
+private const val ANY = "*"
+
 /**
  * Makes the pages and guards them. Every page is untrusted: it gets no bridge into Porch, no files, no camera,
  * microphone or location, only secure connections, and another app opens only after the person says yes.
@@ -61,6 +64,31 @@ internal class BrowserWindow(app: Context, private val b: BrowserTabs) {
     private var filmOver: WebChromeClient.CustomViewCallback? = null
     var chooseFiles: ((WebChromeClient.FileChooserParams, ValueCallback<Array<Uri>>) -> Unit)? = null
     var foundAt by mutableStateOf<Pair<Int, Int>?>(null)
+
+    /** A page that was stopped from opening by itself: [popup] a window held back, or null when [tab] itself was to go to [url]. */
+    class Stopped(val tab: Tab, val popup: Tab?, val url: String)
+    var stopped by mutableStateOf<Stopped?>(null); private set
+    /** "Open": the person wants it after all. */
+    fun openStopped() {
+        val s = stopped ?: return; stopped = null
+        if (s.popup == null) { s.tab.poppedAt = 0; go(s.tab, s.url) } else { b.adopt(s.popup); go(s.popup, s.url) }
+    }
+    fun forgetStopped() { stopped?.popup?.let(::drop); stopped = null }
+    private val later = Handler(Looper.getMainLooper())
+    /** Never at once: this is asked from inside the page that goes. */
+    private fun drop(t: Tab) { t.held = false; later.post { if (t !in b.tabs) t.web?.let { w -> t.web = null; b.destroy(w) } } }
+    private fun guards(tab: Tab) = b.store.kept.popups && tab.site !in b.allowed
+
+    /** Where a held window goes is known now. True: it doesn't open. */
+    private fun holdsBack(t: Tab, url: String): Boolean {
+        val from = t.opener ?: return false
+        if (!url.startsWith("http", true)) return false
+        return when (popupFate(url, siteOf(from.url), t.poppedLink, t.poppedLink == ANY, b.block && AdBlocker.knows(url), again = t.poppedAt < 0)) {
+            Popup.Show -> { b.adopt(t); false }
+            Popup.Stop -> { from.count.incrementAndGet(); from.stopped++; drop(t); true }
+            Popup.Ask -> { t.held = false; forgetStopped(); stopped = Stopped(from, t, url); true }
+        }
+    }
 
     /** What the tools are doing (BrowserTools.kt). */
     val tools = ToolState()
@@ -192,13 +220,15 @@ internal class BrowserWindow(app: Context, private val b: BrowserTabs) {
     /** What happened when a page wanted to go somewhere. True: Porch took care of it. */
     private fun goes(tab: Tab, url: String, mainPage: Boolean, touched: Boolean, redirect: Boolean): Boolean {
         val to = going(url, context.packageName)
+        if (mainPage && tab.held && to !is Going.App && to != Going.Never && holdsBack(tab, (to as? Going.Instead)?.url ?: url)) return true
         if (!mainPage) return to != Going.Here && to !is Going.Instead   // a frame inside a page never opens another app
         when (to) {
             Going.Never -> return true
             is Going.App -> {
                 // only after a tap: a page can't open other apps by itself, or ask again and again
                 if (touched && ask == null) ask = Ask.App(to, tab.site) else to.otherwise?.let { b.open(tab, it) }
-                if (tab.url.isEmpty()) { tab.coming = null; if (tab.opener != null) b.close(tab, undo = false) }
+                if (tab.held) drop(tab)
+                else if (tab.url.isEmpty()) { tab.coming = null; if (tab.opener != null) b.close(tab, undo = false) }
                 return true
             }
             is Going.Instead -> {
@@ -207,6 +237,10 @@ internal class BrowserWindow(app: Context, private val b: BrowserTabs) {
             }
             Going.Here -> {
                 if (touched && !redirect) porchWebLink(url, BuildConfig.SITE_URL)?.let { PendingLink.open(context, Uri.parse(it.appUri())); return true }
+                if (!redirect && guards(tab) && turnsIntoAd(url, siteOf(tab.url), tab.poppedLink, android.os.SystemClock.uptimeMillis() - tab.poppedAt)) {
+                    if (stopped?.tab !== tab) stopped = Stopped(tab, null, url)   // the window it opened is asked about already
+                    return true
+                }
                 if (isAd(tab, url)) { trouble(tab, Trouble.Ad, url); return true }
                 val clean = withoutTracking(url)
                 if (clean != url && touched && !redirect) { go(tab, clean); return true }
@@ -247,6 +281,7 @@ internal class BrowserWindow(app: Context, private val b: BrowserTabs) {
         }
 
         override fun onPageStarted(view: WebView, url: String, icon: Bitmap?) {
+            if (tab.held && holdsBack(tab, url)) { view.stopLoading(); return }   // some first pages aren't asked about before
             if (tab.trouble != null && url != tab.troubleAt) tab.trouble = null
             tab.stopped = 0; tab.dialogs = 0; tab.progress = 5
             if (tab === b.now) offer = null
@@ -319,13 +354,23 @@ internal class BrowserWindow(app: Context, private val b: BrowserTabs) {
         // A page wants a new window: only after a tap, and then it is a tab like any other, with its real address on top.
         override fun onCreateWindow(view: WebView, dialog: Boolean, touched: Boolean, result: Message): Boolean {
             if (!touched || b.tabs.size >= BrowserTabs.MOST_TABS) return false
-            val fresh = b.add(tab.private, opener = tab)
+            val hold = guards(tab)
+            val now = android.os.SystemClock.uptimeMillis()
+            val fresh = if (hold) Tab(tab.private, opener = tab) else b.add(tab.private, opener = tab)
             val web = make(fresh) ?: run { b.close(fresh, undo = false); return false }
+            if (hold) {
+                val hit = view.hitTestResult
+                fresh.held = true
+                fresh.poppedLink = when (hit.type) { WebView.HitTestResult.SRC_ANCHOR_TYPE -> hit.extra; WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE -> ANY; else -> null }
+                fresh.poppedAt = if (tab.poppedAt > 0 && now - tab.poppedAt < 700) -1 else 0   // -1: the second from one tap
+                tab.poppedLink = fresh.poppedLink; tab.poppedAt = now
+                later.postDelayed({ if (fresh.held) drop(fresh) }, 15_000)   // opened empty and never used
+            }
             (result.obj as WebView.WebViewTransport).webView = web
             result.sendToTarget()
             return true
         }
-        override fun onCloseWindow(view: WebView) { if (tab.opener != null) b.close(tab, undo = false) }
+        override fun onCloseWindow(view: WebView) { if (tab.held) drop(tab) else if (tab.opener != null) b.close(tab, undo = false) }
 
         override fun onShowFileChooser(view: WebView, answer: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean {
             val choose = chooseFiles ?: return false

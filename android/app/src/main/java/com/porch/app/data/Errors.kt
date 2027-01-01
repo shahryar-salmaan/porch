@@ -1,5 +1,6 @@
 package com.porch.app.data
 
+import kotlinx.coroutines.async
 import android.util.Log
 import io.github.jan.supabase.auth.exception.AuthRestException
 import io.github.jan.supabase.exceptions.HttpRequestException
@@ -237,6 +238,13 @@ object Errors {
     const val USERNAME_RULE =
         "Usernames are 3 to 20 lowercase letters, numbers, dots, dashes or underscores, " +
             "start and end with a letter or number, and can't end in \"bot\"."
+}
+
+/** Two questions asked at once: each trip to the server takes about a quarter of a second. Fails when either does. */
+suspend fun <A, B> together(a: suspend () -> A, b: suspend () -> B): Pair<A, B> = kotlinx.coroutines.coroutineScope {
+    val first = this.async { a() }
+    val second = b()
+    first.await() to second
 }
 
 /** Runs [block] and returns either its value or a friendly message. */

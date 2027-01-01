@@ -644,7 +644,14 @@ article.card.post, .post.card { border: 0; border-bottom: 1px solid var(--line);
 .post-img { border-radius: 14px; border: 1px solid var(--line); margin-top: 10px; width: 100%; height: auto; max-height: none; object-fit: cover; background: var(--line); }
 .post-actions { gap: 18px; margin: 10px 0 0 -6px; }
 .action { display: inline-flex; align-items: center; gap: 5px; color: var(--ink); font-size: 13.5px; padding: 6px; border-radius: 999px; transition: background 0.15s, transform 0.1s; }
-.action:hover:not(:disabled) { background: var(--soft); }
+@media (hover: hover) { .action:hover:not(:disabled) { background: var(--soft); } } /* never on a phone: the patch stayed after a tap */
+/* your reaction: starts small, grows past its size and settles (the same steps as ReactionHeart in the app) */
+.react-heart { display: inline-flex; }
+.react-heart.hop-in { animation: heart-in .42s linear; }
+.react-heart.hop-out { animation: heart-out .2s ease-out; }
+@keyframes heart-in { 0% { transform: scale(.3); opacity: 0; } 14% { opacity: 1; } 40% { transform: scale(1.24); } 52% { transform: scale(1.24); } 76% { transform: scale(.94); } 100% { transform: scale(1); } }
+@keyframes heart-out { from { transform: scale(.7); } to { transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) { .react-heart { animation: none !important; } }
 .action:active:not(:disabled) { transform: scale(0.9); }
 .action:disabled { color: var(--muted); opacity: 0.6; }
 .action.liked { color: var(--like); }
@@ -2140,6 +2147,7 @@ input.ma-check { width: 20px; height: 20px; flex: none; margin: 0; }
 .wallet-plus { margin-left: auto; } .wallet-soon { margin-top: 18px; } .wallet-soon:empty { display: none; }
 .wallet-account { display: flex; flex-direction: column; align-items: stretch; min-width: 0; min-height: 104px; padding: 12px; border: 0; border-radius: 20px; background: var(--soft); color: inherit; font: inherit; text-align: left; cursor: pointer; } .wallet-account .row { gap: 7px; } .wallet-account:hover { background: var(--line); }
 .wallet-account .name { margin-top: 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .wallet-account strong { font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .wallet-account strong.long { font-size: 13px; line-height: 21px; } .wallet-account.old { opacity: .55; }
+.wallet-account strong.owes { color: #e5484d; }
 .wallet-account.add { justify-content: center; align-items: center; gap: 6px; border: 1.5px solid var(--line); background: none; font-size: 13px; font-weight: 600; text-align: center; }
 .wallet-search { margin-top: 14px; } .wallet-eye { width: 40px; height: 40px; margin: -8px 0; display: grid; place-items: center; border: 0; border-radius: 50%; background: none; color: inherit; cursor: pointer; }
 .wallet-limit { display: block; height: 7px; margin: 10px 0 4px; border-radius: 4px; background: var(--line); overflow: hidden; } .wallet-limit i { display: block; height: 100%; border-radius: 4px; background: var(--ink); } .wallet-limit i.over { background: #e5484d; }

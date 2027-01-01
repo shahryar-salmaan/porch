@@ -4,10 +4,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -15,13 +12,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.porch.app.data.MutedWords
 import com.porch.app.data.Said
-import com.porch.app.ui.components.PorchIcons
 import com.porch.app.ui.components.Text
 
 /**
@@ -57,10 +52,8 @@ internal fun SaidIt(said: Said, onHeart: (() -> Unit)?, onReply: (() -> Unit)?) 
     }
     if (said.yours || onHeart == null || onReply == null) return
     Row(Modifier.offset(x = (-9).dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(
-            if (said.mine == null) PorchIcons.Heart else PorchIcons.HeartFull, if (said.mine == null) "Love this comment" else "Remove reaction",
-            Modifier.clip(CircleShape).clickable(onClick = onHeart).padding(9.dp).size(20.dp), tint = if (said.mine == null) grey else Color(0xFFFF3040),
-        )
+        androidx.compose.foundation.layout.Box(Modifier.clickable(interactionSource = null, indication = null, onClick = onHeart).padding(9.dp)) { com.porch.app.ui.components.ReactionHeart(said.mine, 20.dp, grey,
+            says = if (said.mine == null) "Love this comment" else "Remove reaction") }
         Text("Reply", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold), color = grey,
             modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable(onClick = onReply).padding(horizontal = 12.dp, vertical = 9.dp))
     }

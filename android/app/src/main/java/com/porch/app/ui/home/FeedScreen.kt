@@ -288,8 +288,7 @@ class PostListModel(
             }
             if (suggestFollows) {
                 val ids = page.filter { !it.authorIsBot }.map { it.authorId }.toSet()
-                runCatching { Repo.followSuggestions(me, ids) }.onSuccess { ok ->
-                    val back = runCatching { Repo.followersAmong(me, ok) }.getOrDefault(emptySet())
+                attempt { Repo.followOffers(me, ids) }.onSuccess { (ok, back) ->
                     ids.forEach { followsMe[it] = it in back; canFollow[it] = it in ok }
                 }
             }
@@ -1731,6 +1730,7 @@ internal fun CommentRow(
             Box(Modifier.padding(start = Space.xs)) {
                 Column(
                     Modifier.width(44.dp).heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp)).combinedClickable(
+                        interactionSource = null, indication = null,   // nothing lights up around the heart
                         onClick = {
                             if (mineR == null) held.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
                             onReact(if (mineR == null) "love" else null)
@@ -1741,15 +1741,7 @@ internal fun CommentRow(
                     ).padding(top = 9.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    val pop = remember { androidx.compose.animation.core.Animatable(1f) }
-                    val before = remember { arrayOf(mineR) }
-                    LaunchedEffect(mineR) {
-                        if (mineR != null && mineR != before[0]) { pop.snapTo(0.6f); pop.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.45f, stiffness = 500f)) }
-                        before[0] = mineR
-                    }
-                    if (mineR == null) Icon(PorchIcons.Heart, "React", Modifier.size(22.dp), tint = grey)
-                    else if (mineR == "love") Icon(PorchIcons.HeartFull, null, Modifier.size(22.dp).graphicsLayer { scaleX = pop.value; scaleY = pop.value }, tint = CommentRed)
-                    else com.porch.app.ui.components.Emoji(com.porch.app.data.reactionEmoji(mineR), 22.dp, Modifier.graphicsLayer { scaleX = pop.value; scaleY = pop.value })
+                    com.porch.app.ui.components.ReactionHeart(mineR, tint = grey, says = "React".takeIf { mineR == null })
                 }
             DropdownMenu(picking, { picking = false }, shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp)) {
                 Row(Modifier.padding(horizontal = Space.sm)) {
@@ -1781,7 +1773,6 @@ internal fun CommentRow(
         onReport = onReport.takeIf { canReport }, onDelete = onDelete.takeIf { canDelete }) { menu = false }
 }
 
-private val CommentRed = androidx.compose.ui.graphics.Color(0xFFFF3040)
 
 /** Which reactions a comment has and how many; press it to see who. */
 @Composable

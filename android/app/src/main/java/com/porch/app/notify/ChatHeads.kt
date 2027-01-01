@@ -94,12 +94,12 @@ object ChatHeads {
             var started = 0
             override fun onActivityStarted(a: Activity) {
                 // The chat window a head opens keeps the heads on screen.
-                if (a is com.porch.app.FloatingChatActivity) return
+                if (a is com.porch.app.FloatingChatActivity || a is com.porch.app.ui.apps.browser.FloatingBrowserActivity) return
                 started++; appVisible = true
                 // The heads stay while you use Porch; only a chat screen puts them aside (see setInAppChat).
             }
             override fun onActivityStopped(a: Activity) {
-                if (a is com.porch.app.FloatingChatActivity) return
+                if (a is com.porch.app.FloatingChatActivity || a is com.porch.app.ui.apps.browser.FloatingBrowserActivity) return
                 started--; appVisible = started > 0
             }
             override fun onActivityCreated(a: Activity, b: Bundle?) {}

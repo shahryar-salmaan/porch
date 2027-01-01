@@ -128,26 +128,33 @@ export function GroupView({ slug }) {
   const t = useT();
   const [group, setGroup] = useState(undefined);
   const [membership, setMembership] = useState(null); // { role, status } or null
-  const [count, setCount] = useState(0);
+  const [count, setCount] = useState(null); // null until known
   const [tab, setTab] = useState('posts');
+  const [failed, setFailed] = useState(null);
 
   const load = useCallback(async () => {
-    const { data: g } = await supabase.from('communities').select('*').eq('slug', slug).maybeSingle();
-    setGroup(g || null);
-    if (!g) return;
-    const [{ data: m }, { data: c }] = await Promise.all([
-      supabase.from('community_members').select('role, status').match({ community_id: g.id, profile_id: me.id }).maybeSingle(),
-      supabase.rpc('community_member_count', { p_id: g.id }),
+    // shown once it is known whether you are in: a member saw "Join group" for a moment (1 Jan 2027)
+    const [{ data: g, error }, { data: mine, error: unsure }] = await Promise.all([
+      supabase.from('communities').select('*').eq('slug', slug).maybeSingle(),
+      supabase.rpc('my_communities'),
     ]);
-    setMembership(m || null);
-    setCount(Number(c || 0));
+    // a request that failed is not a group that is gone
+    setFailed(error || unsure || null);
+    if (error || unsure) return;
+    const my = (g && mine?.find((x) => x.id === g.id)) || null;
+    setMembership(my);
+    if (my) setCount(Number(my.members));
+    setGroup(g || null);
+    if (!g || my) return;
+    const { data: c, error: e2 } = await supabase.rpc('community_member_count', { p_id: g.id });
+    if (!e2) setCount(Number(c));
   }, [slug, me.id]);
 
   useEffect(() => {
     load();
   }, [load, version]);
 
-  if (group === undefined) return <ListLoading />;
+  if (group === undefined) return failed ? <LoadFailed error={failed} onRetry={load} /> : <ListLoading />;
   if (group === null) return <p className="muted center">{t('groupGone')}</p>;
 
   const member = membership?.status === 'member';
@@ -192,7 +199,7 @@ export function GroupView({ slug }) {
       <div className="card group-head">
         <h2>{group.name}</h2>
         <p className="small muted group-meta">
-          {group.privacy === 'private' ? <><Icon name="lock" size={14} /> {t('privateGroup')}</> : <><Icon name="globe" size={14} /> {t('publicGroup')}</>} · {t('membersCount', { n: count })}
+          {group.privacy === 'private' ? <><Icon name="lock" size={14} /> {t('privateGroup')}</> : <><Icon name="globe" size={14} /> {t('publicGroup')}</>}{count !== null && ` · ${t('membersCount', { n: count })}`}
         </p>
         {group.description && <p className="bio">{group.description}</p>}
         {group.rules && <GroupRules rules={group.rules} />}

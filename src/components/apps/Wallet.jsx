@@ -183,12 +183,12 @@ export default function Wallet() {
           </section>
           <div className="wallet-accounts">
             {(showHidden ? accounts : live).map((a) => {
-              const owes = a.kind === 'card' && nowIn[a.id] < 0, words = owes ? symbol(a.currency) + seen(-nowIn[a.id]) : signed(symbol(a.currency), nowIn[a.id]);
+              const owes = a.kind === 'card' && nowIn[a.id] < 0, words = signed(symbol(a.currency), nowIn[a.id]);
               return (
                 <button key={a.id} type="button" className={`wallet-account ${a.archived ? 'old' : ''}`} onClick={() => open(a.id)}>
-                  <span className="row"><AccountSign a={a} size={30} />{owes && <span className="muted small">{t('ma_youOwe')}</span>}</span>
+                  <AccountSign a={a} size={30} />
                   <span className="name muted small">{a.name}</span>
-                  <strong className={words.length > 10 ? 'long' : ''}>{words}</strong>
+                  <strong className={`${words.length > 10 ? 'long' : ''} ${owes ? 'owes' : ''}`}>{words}</strong>
                 </button>
               );
             })}

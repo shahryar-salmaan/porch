@@ -240,7 +240,7 @@ fun NotificationsScreen(
     // People who started following you and whom you can follow back.
     var back by remember(profileId) { mutableStateOf<Set<String>>(emptySet()) }
     val newFollowers = rows.orEmpty().filter { it.kind == "follow" }.mapNotNull { it.actor?.id }.toSet()
-    LaunchedEffect(profileId, newFollowers) { runCatching { Repo.followersAmong(profileId, Repo.followSuggestions(profileId, newFollowers)) }.onSuccess { back = it } }
+    LaunchedEffect(profileId, newFollowers) { attempt { Repo.followOffers(profileId, newFollowers).second }.onSuccess { back = it } }
     val canFollowBack = back.filterTo(HashSet()) { com.porch.app.data.Followed.of(it) == null }   // (you may have done it on their profile)
     fun followBack(who: com.porch.app.data.MiniProfile) {
         back = back - who.id

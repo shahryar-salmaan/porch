@@ -219,3 +219,31 @@ internal fun backStep(pageBefore: Boolean, opener: Boolean, empty: Boolean, from
     empty || fromPorch -> BackStep.Leave
     else -> BackStep.Start
 }
+
+/** What becomes of a window a page wants to open: shown, thrown away (an ad), or held back until the person says so. */
+internal enum class Popup { Show, Stop, Ask }
+
+/** Signing in and sharing open a small window on purpose. Whole names only. */
+private val WELCOME = setOf("accounts.google.com", "appleid.apple.com", "www.facebook.com", "m.facebook.com", "facebook.com", "login.microsoftonline.com", "login.live.com", "github.com",
+    "x.com", "twitter.com", "api.twitter.com", "oauth.telegram.org", "www.linkedin.com", "wa.me", "api.whatsapp.com", "www.paypal.com")
+
+/**
+ * Sites with many ads open one page after another with every tap. A window is shown when it goes where the finger really
+ * was ([link]; an [anyLink] is a picture with a link whose address isn't known), stays on the same site or is for signing
+ * in. [again]: a second one from the same tap.
+ */
+internal fun popupFate(to: String, from: String, link: String?, anyLink: Boolean, ad: Boolean, again: Boolean): Popup {
+    val site = siteOf(to)
+    return when {
+        ad -> Popup.Stop
+        again -> Popup.Ask
+        site.isEmpty() || family(site) == family(from) || site in WELCOME || anyLink -> Popup.Show
+        link != null && siteOf(link) == site -> Popup.Show
+        else -> Popup.Ask
+    }
+}
+/** The trick's other half: your link opens in a new window and the page you were on turns into an ad. */
+internal fun turnsIntoAd(to: String, from: String, link: String?, sincePopup: Long): Boolean {
+    val site = siteOf(to)
+    return sincePopup in 0..3000 && site.isNotEmpty() && from.isNotEmpty() && family(site) != family(from) && site !in WELCOME && (link == null || siteOf(link) != site)
+}

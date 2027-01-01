@@ -200,3 +200,19 @@ internal fun BoxScope.PicturesPill(above: androidx.compose.ui.unit.Dp, onShow: (
     Icon(PorchIcons.Photo, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.inverseOnSurface)
     Text("Saving data · Show pictures", Modifier.padding(start = 8.dp), color = MaterialTheme.colorScheme.inverseOnSurface, style = MaterialTheme.typography.labelLarge)
 }
+
+/** A page wanted to open another one by itself. It goes again on its own; "Open" is for the time it was wanted after all. */
+@Composable
+internal fun BoxScope.StoppedPill(window: Boolean, site: String, above: androidx.compose.ui.unit.Dp, onOpen: () -> Unit, onGone: () -> Unit) {
+    androidx.compose.runtime.LaunchedEffect(window, site) { kotlinx.coroutines.delay(7000); onGone() }
+    androidx.compose.material3.Surface(Modifier.align(Alignment.BottomCenter).padding(bottom = above).padding(14.dp), CircleShape, com.porch.app.ui.apps.floatColor, MaterialTheme.colorScheme.onSurface, border = com.porch.app.ui.apps.floatEdge, shadowElevation = 6.dp) {
+        Row(Modifier.padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(PorchIcons.ShieldCheck, null, Modifier.size(20.dp))
+            Column(Modifier.weight(1f, fill = false).padding(start = 12.dp, top = 8.dp, bottom = 8.dp)) {
+                Text(if (window) "Pop-up stopped" else "Another site was stopped", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                Text(site, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.StartEllipsis)
+            }
+            androidx.compose.material3.TextButton(onOpen, Modifier.padding(horizontal = 4.dp)) { Text("Open", fontWeight = FontWeight.Bold) }
+        }
+    }
+}

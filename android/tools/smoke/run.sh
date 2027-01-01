@@ -221,6 +221,12 @@ tool "Network log" log "things asked for" more; sh_ input keyevent 4; sleep 1
 tool "Hide an ad" hide "Tap what you want to hide" more; tap_at 500 400; look browser-hide-picked "Take more"; sh_ input keyevent 4; sleep 1
 # made small (the first button): the bubble floats over Porch, and goes back to the same page
 tap_at $((1000 - MENU)) $BAR; look browser-small "Back to en.wikipedia.org"; sleep 5; look browser-circle "Back to en.wikipedia.org"; tap "Back to en.wikipedia.org"; sleep 2; look browser-again "Browser menu"
+# and outside Porch: over the phone's home screen it opens the page in a window there, which gets small again with Home and with its first button
+sh_ appops set $PKG SYSTEM_ALERT_WINDOW allow; BY=$(((48 + 32) * D / 160 + (TALL - 96 * D / 160) * 24 / 100))
+tap_at $((1000 - MENU)) $BAR; look browser-small-again "Back to en.wikipedia.org"; sh_ input keyevent 3; still_there browser-outside 3
+sh_ input tap $HX $BY; look browser-window "Browser menu"; sh_ input keyevent 3; still_there browser-outside-again 3
+sh_ input tap $HX $BY; look browser-window-again "Browser menu"; tap_at $((1000 - MENU)) $BAR; still_there browser-outside-small 3
+sh_ am start -n $PKG/.MainActivity > /dev/null; look browser-inside "Back to en.wikipedia.org"; tap "Back to en.wikipedia.org"; sleep 2; look browser-again "Browser menu"; sh_ appops set $PKG SYSTEM_ALERT_WINDOW default
 # Back goes from the web page to the start page, never straight out of the Browser
 sh_ input keyevent 4; look browser-back "Continue"
 # "Continue" opens the page again, "Start" in the panel goes back to the start page

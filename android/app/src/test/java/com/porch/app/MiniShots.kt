@@ -107,6 +107,9 @@ class MiniShots {
         val card = WalletAccount("v", "me", "Visa Platinum", "card", opening = -4200.0, creditLimit = 50000.0, dueDay = 15)
         shot("wallet-account-edit", true) { Column { AccountFields(WalletAccount("b", "me", "DBBL Bank", "bank", opening = 18500.0), true, emptyList()) {} } }
         shot("wallet-account-card") { Column { AccountFields(card, true, emptyList()) {} } }
+        val four = listOf(WalletAccount("a", "me", "Cash", "cash"), WalletAccount("b", "me", "bKash", "mobile"), WalletAccount("c", "me", "DBBL Bank", "bank"), card.copy(name = "Visa Platinum"))
+        val worth = mapOf("a" to 500.0, "b" to 2480.5, "c" to 7200.25, "v" to -24150.75)
+        listOf(true, false).forEach { dark -> shot("wallet-owes", dark) { Column { com.porch.app.ui.apps.TotalHead(four, worth, "BDT"); com.porch.app.ui.apps.AccountCards(four, worth, {}, {}) } } }
         shot("wallet-empty-month", true) { com.porch.app.ui.apps.EmptyMonth("Nothing this month yet. Tap + when you spend or get money.", java.time.YearMonth.of(2026, 12)) {} }
     }
     @Test fun wallet() { shot("mini-wallet") { WalletScreen {} }; shot("mini-wallet", true) { WalletScreen {} } }
