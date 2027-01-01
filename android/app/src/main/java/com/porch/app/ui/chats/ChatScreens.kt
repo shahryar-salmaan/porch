@@ -2087,7 +2087,7 @@ private fun OneChat(
             members.all { it.requestState == "open" } && (kind != "group" || amAdmin)
         ChatInfoScreen(
             chatId = chatId, clearedId = clearedId, meId = me.id, title = title,
-            subtitle = if (myself) "Only you can see this chat" else if (kind == "group") "${members.size} members" else username?.let { "@$it" },
+            subtitle = if (myself) "Only you are in this chat" else if (kind == "group") "${members.size} members" else username?.let { "@$it" },
             avatarUrl = avatarUrl, isGroup = kind == "group", members = members,
             other = if (kind == "group") null else other, pinnedCount = pinned.size,
             muted = isMuted(mine?.mutedUntil), mutedTill = mine?.mutedUntil?.let { mutedTill(it) }, ignored = chatIgnored,
@@ -2346,7 +2346,7 @@ internal fun ChatIntro(me: String, name: String, avatar: String?, username: Stri
     val seen = remember(me, username) { username?.let { com.porch.app.ui.profile.ProfileMemory.get(me, it) } }
     val grey = MaterialTheme.colorScheme.onSurfaceVariant
     val lines = buildList {
-        if (myself) add("Keep notes, links and photos here. Only you can see them.")
+        if (myself) add("Keep notes, links and photos here. Only you are in this chat.")
         else if (seen?.friend == "friends") add("You're friends on Porch") else if (seen?.followsMe == true) add("Follows you")
         val m = seen?.mutuals.orEmpty()
         if (m.isNotEmpty()) add("You both know ${m[0].displayName}" + when (m.size) { 1 -> ""; 2 -> " and ${m[1].displayName}"; else -> " and ${m.size - 1} others" })
