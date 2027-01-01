@@ -2055,7 +2055,7 @@ const en = {
   ma_leftBudget: '{a} of {b} · {c} left',
   ma_showLess: 'Show less',
   ma_showAll: 'Show all {n}',
-  wp_p_money: 'Money', wp_p_calendar: 'Calendar', ma_youHave: 'You have', ma_youOwe: 'you owe', ma_addAccount: 'Add account', ma_allAccounts: 'All accounts', ma_nothingYet: 'Nothing yet.', ma_tapDay: 'Tap a day to see what it was.', ma_older: 'Show older ones',
+  wp_p_money: 'Money', wp_p_calendar: 'Calendar', ma_youHave: 'You have', ma_addAccount: 'Add account', ma_allAccounts: 'All accounts', ma_nothingYet: 'Nothing yet.', ma_tapDay: 'Tap a day to see what it was.', ma_older: 'Show older ones',
   ma_cameIn: 'Came in', ma_wentOut: 'Went out', ma_cameInMonth: 'Came in this month', ma_wentOutMonth: 'Went out this month', ma_cameInWord: 'came in', ma_spentA: '{a} spent', ma_overA: '{a} over', ma_yourBudget: 'your {a} budget', ma_leftOfBudget: 'left of {a}',
   wp_p_plans: 'Plans',
   wp_p_reports: 'Reports',

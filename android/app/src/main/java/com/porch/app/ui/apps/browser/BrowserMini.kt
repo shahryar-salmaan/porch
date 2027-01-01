@@ -65,6 +65,8 @@ internal fun BrowserBubble(onOpen: () -> Unit) {
     val view by ViewAs.now.collectAsState()
     if (view != null || b.store.closed || b.profile != AppState.me?.id) return
     LaunchedEffect(BrowserMini.wide) { if (BrowserMini.wide) { delay(SAYS_MS); BrowserMini.wide = false } }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    LaunchedEffect(b) { BrowserOutside.offer(context) }
     val tab = b.now
     SidePiece(BrowserMini.side, { BrowserMini.side = it }, onHeld = { BrowserMini.wide = false }, onClose = BrowserMini::gone) {
         CompositionLocalProvider(LocalSiteIcons provides b.store.icons) { MiniPill(tab, BrowserMini.wide, onOpen, BrowserMini::gone) }

@@ -35,6 +35,7 @@ class BrowserShots {
     @Test fun panel() { listOf(false, true).forEach { d -> shot("browser-panel", d) { Column(Modifier.padding(top = 20.dp)) { PanelBody(look, acts) {} } } }
         shot("browser-panel-more", true) { PanelBody(look, acts, more = true) {} }; shot("browser-panel-choose", true) { PanelBody(look, acts, more = true, choose = true) {} }
         shot("browser-panel-start", true) { PanelBody(PanelLook(page = false, apart = false), acts) {} }; shot("browser-panel-let", true) { PanelBody(look.copy(blocking = false, private = true, marked = false), acts) {} } }
+    @Test fun stoppedPill() = listOf(false, true).forEach { d -> shot("browser-popup", d) { frame(BarLook("films.example.com", true)) { Box(Modifier.fillMaxSize()) { words(); StoppedPill(d, "win-a-phone.example.xyz", 0.dp, {}, {}) } } } }
     @Test fun small() = shot("browser-small") { frame(BarLook("en.wikipedia.org", true), small = true) { words() } }
     @Test fun private() = shot("browser-private", true) { frame(BarLook(private = true), start = true) { StartPage(true, kept, {}, {}, {}) } }
     @Config(qualifiers = "w360dp-h640dp-xhdpi")

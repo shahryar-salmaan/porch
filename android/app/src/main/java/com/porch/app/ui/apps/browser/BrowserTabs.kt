@@ -66,6 +66,10 @@ internal class Tab(val private: Boolean, start: String? = null, startTitle: Stri
     @Volatile var letThrough = ""
     var upgraded = ""; var upgrades = 0
     var dialogs = 0
+    /** A window a page wanted, not among the tabs: nobody knows yet whether it is an ad (see [Popup]). */
+    var held = false
+    /** The link under the finger when this page last wanted a window, and when that was. */
+    var poppedLink: String? = null; var poppedAt = 0L
     val empty get() = url.isEmpty() && coming == null && trouble == null
     /** Nothing in it at all: no page, and none to go on with. */
     val blank get() = empty && ahead == null && web == null && kept == null
@@ -79,6 +83,8 @@ internal class BrowserTabs private constructor(private val app: Context, val pro
     /** The tab closed last, for Undo. Never a private one. */
     var closed by mutableStateOf<SavedTab?>(null)
     var onScreen = false
+    /** The screen that shows the pages now: in Porch, or the window over another app. The one before it must not take them away any more. */
+    var seat: Any? = null
     var dark = false
     /** Makes the pages; its questions are drawn by the screen. */
     val window = BrowserWindow(app, this)
@@ -109,6 +115,15 @@ internal class BrowserTabs private constructor(private val app: Context, val pro
         if (url != null) { if (show) open(t, url) else { t.url = url; t.site = siteOf(url); t.title = siteOf(url, true) } }
         remember()
         return t
+    }
+
+    /** A window that was held back becomes a tab like any other. */
+    fun adopt(t: Tab) {
+        if (t in tabs) return
+        shoot(now); t.held = false
+        if (tabs.size >= MOST_TABS) tabs.filter { it !== now }.minByOrNull { it.used }?.let { close(it, undo = false) }
+        tabs.add((tabs.indexOf(t.opener).takeIf { it >= 0 } ?: at) + 1, t); at = tabs.indexOf(t)
+        remember()
     }
 
     fun close(tab: Tab, undo: Boolean = true) {

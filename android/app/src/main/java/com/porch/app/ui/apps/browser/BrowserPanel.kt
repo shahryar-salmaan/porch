@@ -1,50 +1,78 @@
 package com.porch.app.ui.apps.browser
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import com.porch.app.data.AppState
-import com.porch.app.ui.components.ModalBottomSheet
 import com.porch.app.ui.components.PorchIcons
 import com.porch.app.ui.components.Text
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** What the panel can do. */
@@ -52,6 +80,8 @@ internal class PanelActs(
     val back: () -> Unit, val forward: () -> Unit, val home: () -> Unit, val mark: () -> Unit, val shareOut: () -> Unit,
     val shield: () -> Unit, val stopAds: (Boolean) -> Unit, val tool: (Tool) -> Unit, val choose: (List<Tool>) -> Unit,
     val newTab: () -> Unit, val newPrivate: () -> Unit, val marks: () -> Unit, val history: () -> Unit, val downloads: () -> Unit, val settings: () -> Unit,
+    /** After the ad switch was changed and the panel is gone. */
+    val reload: () -> Unit = {},
 )
 /** What it shows. [page]: a page is open; [blocking]: ads are stopped on this site; [blocker]: and at all. */
 internal data class PanelLook(val page: Boolean, val title: String = "", val url: String = "", val secure: Boolean = true, val marked: Boolean = false, val back: Boolean = false, val forward: Boolean = false, val stopped: Int = 0,
@@ -61,13 +91,58 @@ internal data class PanelLook(val page: Boolean, val title: String = "", val url
 internal fun firstTools(look: PanelLook): List<Tool> = (if (look.page) look.first else Tool.entries.filter { !it.page }).filter { it.inPanel && !(look.private && it.kept) }
 
 /** One panel for everything: the page, its ads, what can be done with it, and the Browser itself. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun BrowserPanel(look: PanelLook, act: PanelActs, onDismiss: () -> Unit) {
-    val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+internal fun BrowserPanel(open: Boolean, look: PanelLook, act: PanelActs, onDismiss: () -> Unit) {
+    val then = remember { arrayOfNulls<() -> Unit>(1) }
+    // the page is loaded again only once, when the panel is gone: the switch moves first, and can be moved back
+    val before = remember { booleanArrayOf(look.blocking) }
+    val blocking = rememberUpdatedState(look.blocking)
+    LaunchedEffect(open) { if (open) before[0] = blocking.value }
+    ReadyPanel(open, onDismiss, onGone = { val what = then[0]; then[0] = null; if (blocking.value != before[0]) act.reload(); what?.invoke() }) { PanelBody(look, act) { what -> then[0] = what; onDismiss() } }
+}
+
+/**
+ * A panel that is built and measured before it is needed, so opening it only moves it: made at the moment of the tap it
+ * stood still halfway up (the owner saw it, 1 Jan 2027). It lies in the Browser's own window, and takes taps only while open.
+ */
+@Composable
+internal fun ReadyPanel(open: Boolean, onDismiss: () -> Unit, onGone: () -> Unit, content: @Composable () -> Unit) {
+    var built by remember { mutableStateOf(false) }
+    var round by remember { mutableIntStateOf(0) }          // after closing it is built anew: "More" closes too
+    val at = remember { Animatable(0f) }                    // 0: out of sight, 1: up
+    val tall = remember { mutableIntStateOf(1) }
+    val dismiss by rememberUpdatedState(onDismiss); val gone by rememberUpdatedState(onGone)
     val scope = rememberCoroutineScope()
-    ModalBottomSheet(onDismiss, sheetState = state, shape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp), containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
-        PanelBody(look, act) { what -> scope.launch { state.hide() }.invokeOnCompletion { onDismiss(); what() } }
+    val up = remember { booleanArrayOf(false) }   // it was opened: a finger can pull it down to the very end by itself
+    LaunchedEffect(Unit) { delay(700); built = true }
+    LaunchedEffect(open) {
+        if (open) { built = true; up[0] = true; at.animateTo(1f, spring(stiffness = 520f, dampingRatio = 1f, visibilityThreshold = 0.0005f)) }
+        else if (up[0]) { up[0] = false; at.animateTo(0f, tween(170, easing = FastOutLinearInEasing)); gone(); round++ }
+    }
+    val showing by remember { derivedStateOf { at.value > 0f } }
+    BackHandler(open) { dismiss() }
+    fun pull(by: Float): Float { val was = at.value; val to = (was - by / tall.intValue).coerceIn(0f, 1f); scope.launch { at.snapTo(to) }; return (was - to) * tall.intValue }
+    fun letGo(speed: Float) { if (at.value < 1f) { if (speed > 1200f || at.value < 0.7f) dismiss() else scope.launch { at.animateTo(1f) } } }
+    val follow = remember { object : NestedScrollConnection {
+        override fun onPreScroll(available: Offset, source: NestedScrollSource) = if (available.y < 0 && at.value < 1f) Offset(0f, pull(available.y)) else Offset.Zero
+        override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource) = if (available.y > 0 && source == NestedScrollSource.UserInput) Offset(0f, pull(available.y)) else Offset.Zero
+        override suspend fun onPreFling(available: Velocity): Velocity { if (at.value >= 1f) return Velocity.Zero; letGo(available.y); return available }
+    } }
+    if (open || showing) Box(Modifier.fillMaxSize().drawBehind { drawRect(Color.Black.copy(alpha = 0.4f * at.value)) }
+        .semantics { contentDescription = "Close the panel"; onClick { dismiss(); true } }.pointerInput(Unit) { detectTapGestures { dismiss() } })
+    if (built || open) Box(Modifier.fillMaxSize().layout { inside, room ->
+        // measured all the time, placed only when it can be seen
+        val p = inside.measure(room)
+        layout(p.width, p.height) { if (open || showing) p.place(0, 0) }
+    }, contentAlignment = Alignment.BottomCenter) {
+        Column(Modifier.statusBarsPadding().widthIn(max = 640.dp).fillMaxWidth().onSizeChanged { tall.intValue = it.height.coerceAtLeast(1) }
+            .graphicsLayer { translationY = size.height * (1f - at.value); shape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp); clip = true }
+            .background(MaterialTheme.colorScheme.surfaceContainerLow).pointerInput(Unit) { detectTapGestures { } }.nestedScroll(follow).navigationBarsPadding()) {
+            Box(Modifier.fillMaxWidth().draggable(rememberDraggableState { pull(it) }, Orientation.Vertical, onDragStopped = { letGo(it) }).padding(vertical = 14.dp), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(32.dp, 4.dp).clip(CircleShape).background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)))
+            }
+            key(round) { content() }
+        }
     }
 }
 
@@ -94,7 +169,7 @@ internal fun PanelBody(look: PanelLook, act: PanelActs, more: Boolean = false, c
             Quick(if (look.marked) PorchIcons.BookmarkFull else PorchIcons.Bookmark, if (look.marked) "Saved" else "Save", lit = look.marked) { close(act.mark) }
             Quick(PorchIcons.Share, "Share") { close(act.shareOut) }
         }
-        AdsCard(look, { close(act.shield) }) { yes -> close { act.stopAds(yes) } }
+        AdsCard(look, { close(act.shield) }) { yes -> act.stopAds(yes) }
     } else if (look.forward) Row(Modifier.fillMaxWidth()) { Quick(PorchIcons.Back, "Forward", turned = true) { close(act.forward) }; repeat(4) { Spacer(Modifier.weight(1f)) } }
 
     val can = Tool.entries.filter { it.inPanel && (look.page || !it.page) && !(look.private && it.kept) }

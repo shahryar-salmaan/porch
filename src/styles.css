@@ -2147,6 +2147,7 @@ input.ma-check { width: 20px; height: 20px; flex: none; margin: 0; }
 .wallet-plus { margin-left: auto; } .wallet-soon { margin-top: 18px; } .wallet-soon:empty { display: none; }
 .wallet-account { display: flex; flex-direction: column; align-items: stretch; min-width: 0; min-height: 104px; padding: 12px; border: 0; border-radius: 20px; background: var(--soft); color: inherit; font: inherit; text-align: left; cursor: pointer; } .wallet-account .row { gap: 7px; } .wallet-account:hover { background: var(--line); }
 .wallet-account .name { margin-top: 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .wallet-account strong { font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .wallet-account strong.long { font-size: 13px; line-height: 21px; } .wallet-account.old { opacity: .55; }
+.wallet-account strong.owes { color: #e5484d; }
 .wallet-account.add { justify-content: center; align-items: center; gap: 6px; border: 1.5px solid var(--line); background: none; font-size: 13px; font-weight: 600; text-align: center; }
 .wallet-search { margin-top: 14px; } .wallet-eye { width: 40px; height: 40px; margin: -8px 0; display: grid; place-items: center; border: 0; border-radius: 50%; background: none; color: inherit; cursor: pointer; }
 .wallet-limit { display: block; height: 7px; margin: 10px 0 4px; border-radius: 4px; background: var(--line); overflow: hidden; } .wallet-limit i { display: block; height: 100%; border-radius: 4px; background: var(--ink); } .wallet-limit i.over { background: #e5484d; }

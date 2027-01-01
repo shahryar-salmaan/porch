@@ -311,12 +311,12 @@ internal fun ClearSheet(onDismiss: () -> Unit, onChange: ((BrowserKept) -> Brows
 internal fun BrowserSettingsPage(b: BrowserTabs, onBack: () -> Unit, onPhones: () -> Unit, onPasswords: () -> Unit) {
     var clearing by remember { mutableStateOf(false) }
     val change: ((BrowserKept) -> BrowserKept) -> Unit = { how -> b.store.change { how(it) }; b.window.tuneAll(); b.sync.push() }
-    BrowserSettingsBody(b.store.kept, BrowserTabs.keepsApart, onBack, change, onAllow = { b.allow(it, false) }, onTabsKept = { yes -> change { it.copy(keepTabs = yes) }; b.remember() }, onClear = { clearing = true }, sync = b.sync.stage, passwords = b.vault.kept.logins.size, onPhones, onPasswords)
+    BrowserSettingsBody(b.store.kept, BrowserTabs.keepsApart, onBack, change, onAllow = { b.allow(it, false) }, onTabsKept = { yes -> change { it.copy(keepTabs = yes) }; b.remember() }, onClear = { clearing = true }, sync = b.sync.stage, passwords = b.vault.kept.logins.size, onPhones, onPasswords, outsideRow = { OutsideRow() })
     if (clearing) ClearSheet({ clearing = false }, change, { b.forgetSites() })
 }
 
 @Composable
-internal fun BrowserSettingsBody(k: BrowserKept, apart: Boolean, onBack: () -> Unit, change: ((BrowserKept) -> BrowserKept) -> Unit, onAllow: (String) -> Unit, onTabsKept: (Boolean) -> Unit, onClear: () -> Unit, sync: SyncStage = SyncStage.Off, passwords: Int = 0, onPhones: () -> Unit = {}, onPasswords: () -> Unit = {}) {
+internal fun BrowserSettingsBody(k: BrowserKept, apart: Boolean, onBack: () -> Unit, change: ((BrowserKept) -> BrowserKept) -> Unit, onAllow: (String) -> Unit, onTabsKept: (Boolean) -> Unit, onClear: () -> Unit, sync: SyncStage = SyncStage.Off, passwords: Int = 0, onPhones: () -> Unit = {}, onPasswords: () -> Unit = {}, outsideRow: @Composable () -> Unit = { OutsideSwitch(true) {} }) {
     var sites by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).navigationBarsPadding()) {
         TopAppBar(navigationIcon = { IconButton(onClick = onBack) { Icon(PorchIcons.Back, "Back") } }, title = { Text("Browser settings", fontWeight = FontWeight.Bold) })
@@ -327,6 +327,7 @@ internal fun BrowserSettingsBody(k: BrowserKept, apart: Boolean, onBack: () -> U
             }
             SettingsCard("Ads and data", "The list of ad sites is on your phone. Ads that a site serves itself, like the ones in YouTube videos, can't be stopped this way.") {
                 ToggleRow("Stop ads and trackers", k.block, "Pages load faster and use less data", PorchIcons.ShieldCheck) { on -> change { it.copy(block = on) } }
+                ToggleRow("Stop pop-ups", k.popups, "Pages can't open other ones by themselves", PorchIcons.Layers) { on -> change { it.copy(popups = on) } }
                 if (k.allowed.isNotEmpty()) ItemRow("Sites where ads are let through", icon = PorchIcons.Globe, value = "${k.allowed.size}") { sites = true }
                 ToggleRow("Save data", k.saveData, "Pictures come only when you ask", PorchIcons.Photo) { on -> change { it.copy(saveData = on) } }
             }
@@ -334,6 +335,7 @@ internal fun BrowserSettingsBody(k: BrowserKept, apart: Boolean, onBack: () -> U
                 PickRow("Search with", PorchIcons.Search, SearchEngine.entries.map { Pick(it.name, it.label) }, SearchEngine.of(k.engine).name) { e -> change { it.copy(engine = e) } }
                 PickRow("Size of the words", PorchIcons.Text, TEXT_SIZES.map { Pick("$it", if (it == 100) "100% (usual)" else "$it%") }, "${k.textSize}") { s -> change { it.copy(textSize = s.toInt()) } }
                 ToggleRow("Dark pages", k.dark, "When Porch is dark, pages are too", PorchIcons.Moon) { on -> change { it.copy(dark = on) } }
+                outsideRow()
                 ToggleRow("Open links from Porch here", k.porchLinks, "Links in posts and chats open in this Browser", PorchIcons.Link) { on -> change { it.copy(porchLinks = on) } }
             }
             SettingsCard("Privacy", (if (sync == SyncStage.On) "What goes to your other phones is locked on this one first. Porch can't read it." else "History, bookmarks and settings stay on this phone.") + if (apart) "" else " On this phone all your Porch profiles share the same sign-ins on sites, until Android System WebView is updated.") {
@@ -345,3 +347,14 @@ internal fun BrowserSettingsBody(k: BrowserKept, apart: Boolean, onBack: () -> U
     }
     if (sites) PorchSheet("Ads are let through on", "Tap a site to stop ads there again.", onDismiss = { sites = false }) { _ -> k.allowed.forEach { s -> ItemRow(s.removePrefix("www."), icon = PorchIcons.Close, arrow = false) { onAllow(s) } } }
 }
+
+/** The bubble outside Porch. Android's permission is given on a page of its own: the switch is looked at again after that. */
+@Composable
+private fun OutsideRow() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var on by remember { mutableStateOf(BrowserOutside.works(context)) }
+    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) { on = BrowserOutside.works(context) }
+    OutsideSwitch(on) { yes -> BrowserOutside.want(context, yes); on = BrowserOutside.works(context) }
+}
+@Composable
+private fun OutsideSwitch(on: Boolean, onChange: (Boolean) -> Unit) = ToggleRow("Keep the bubble outside Porch", on, "Minimize a page and use it over other apps", PorchIcons.Shrink, onChange = onChange)

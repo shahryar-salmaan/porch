@@ -83,9 +83,11 @@ fun BrowserScreen(onBack: () -> Unit) {
     val scope = androidx.compose.runtime.rememberCoroutineScope()
 
     DisposableEffect(b) {
+        val seat = Any(); b.seat = seat
         b.onScreen = true; b.dark = dark; w.context = activity ?: context; BrowserMini.gone()
         b.tabs.forEach { t -> t.web?.let { BrowserTabs.move(it, w.context, dark) } }
         onDispose {
+            if (b.seat !== seat) return@onDispose   // another window shows them already
             w.chooseFiles = null
             // turned on its side: this same screen comes back in a moment
             if (activity?.isChangingConfigurations != true) { b.shoot(b.now); w.leaveFilm(); tools.end(); w.ask = null; w.offer = null; b.onScreen = false; b.sync.push(300); BrowserMini.left(b, wentBack[0]) }
@@ -167,7 +169,7 @@ fun BrowserScreen(onBack: () -> Unit) {
     fun tool(t: Tool) = useTool(t, b, tab, me.id, context, activity, onOver = { over = it }, onFind = { finding = true }, onShield = { shield = true }, onRead = { a, listen -> aloud = listen; article = a })
     val acts = PanelActs(
         back = ::leavePage, forward = { if (tab.ahead != null) b.goOn(tab) else tab.web?.goForward() }, home = { w.offer = null; b.home(tab) }, shield = { shield = true },
-        stopAds = { yes -> b.allow(siteOf(tab.url), !yes); tab.web?.reload() }, shareOut = { shareOut(context, withoutTracking(tab.url)) },
+        stopAds = { yes -> b.allow(siteOf(tab.url), !yes) }, reload = { tab.web?.reload() }, shareOut = { shareOut(context, withoutTracking(tab.url)) },
         mark = { store.change { k -> if (k.marks.any { it.url == tab.url }) k.copy(marks = k.marks.filter { it.url != tab.url }) else k.copy(marks = k.marks + Mark(tab.url, tab.title.ifBlank { siteOf(tab.url, true) })) }
             AppState.toast(if (store.kept.marks.any { it.url == tab.url }) "Bookmarked" else "Bookmark removed") },
         tool = ::tool, choose = { list -> store.change { it.copy(menu = list.map { t -> t.name }) } },
@@ -187,7 +189,7 @@ fun BrowserScreen(onBack: () -> Unit) {
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
             if (tools.full && w.film == null) WholeScreen(activity, tab) { tools.full = false }
             Box(Modifier.weight(1f)) { Column(Modifier.fillMaxSize().padding(bottom = room)) { Box(Modifier.weight(1f)) {
-                if (ready) PageView(tab)
+                if (ready) PageView(tab, behind = menu)
                 val trouble = tab.trouble
                 when {
                     trouble != null -> TroublePage(trouble, siteOf(tab.troubleAt), onAgain = { w.reload(tab) }, onAnyway = { tab.letThrough = siteOf(tab.troubleAt); b.open(tab, tab.troubleAt) },
@@ -204,6 +206,7 @@ fun BrowserScreen(onBack: () -> Unit) {
             }
             w.offer?.let { site -> if (!typing && !finding && !tools.picking && trouble(tab)) FillBar(b.vault.kept.logins.filter { it.site == site }, onPick = { w.fill(tab, it) }, onClose = { w.offer = null }) }
             }
+                w.stopped?.takeIf { it.tab === tab && !barless }?.let { s -> StoppedPill(s.popup != null, siteOf(s.url, true), room, onOpen = w::openStopped, onGone = w::forgetStopped) }
                 if (!barless) BrowserBottom(b, tab, place, onBack = ::leavePage, onSmall = onBack, onType = { typing = true }, onShield = { shield = true }, onScan = { tool(Tool.Scan) }, onTabs = { b.shoot(tab); over = Over.Tabs }, onAll = { menu = true })
                 if (typing) Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).pointerInput(Unit) {}) {
                     val clips = remember { context.getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager }
@@ -225,6 +228,7 @@ fun BrowserScreen(onBack: () -> Unit) {
             Over.Source, Over.Log, Over.Files, Over.Saved -> ToolPages(over, b, tab) { over = it }
             Over.None -> {}
         } }
+        androidx.compose.runtime.CompositionLocalProvider(LocalSiteIcons provides store.icons) { BrowserPanel(menu, panelLook(b, tab), acts) { menu = false } }
         w.film?.let { film ->
             HideChatHeads()
             DisposableEffect(film) {
@@ -240,7 +244,6 @@ fun BrowserScreen(onBack: () -> Unit) {
 
     Sideways(activity, tools.sideways)
     ToolSheets(b, tab)
-    if (menu) BrowserPanel(panelLook(b, tab), acts) { menu = false }
     if (shield) ShieldSheet(siteOf(tab.url), tab.coming == null, tab.stopped, store.kept, onDismiss = { shield = false },
         onSite = { yes -> b.allow(siteOf(tab.url), !yes); tab.web?.reload() })
     (w.ask as? Ask.Save)?.let { a -> SaveSheet(a.login, known = b.vault.kept.logins.any { it.site == a.login.site && it.name == a.login.name }, onDismiss = { if (w.ask === a) w.ask = null },
@@ -267,7 +270,7 @@ private fun useTool(t: Tool, b: BrowserTabs, tab: Tab, me: String, context: Cont
     val link = withoutTracking(tab.url)
     fun read(listen: Boolean) { tab.web?.evaluateJavascript(READ_SCRIPT) { a -> readArticle(a)?.let { onRead(it, listen) } ?: AppState.toast(if (listen) "There is no article on this page to read aloud." else "There is no article on this page to show.") } }
     when (t) {
-        Tool.Share -> ShareInto.words(link)
+        Tool.Share -> { ShareInto.words(link); if (activity is FloatingBrowserActivity) context.startActivity(Intent(context, com.porch.app.MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }   // the people to send it to are in Porch itself
         Tool.Note -> noteFrom(me, (tab.title + "\n" + link).trim())
         Tool.Read -> read(false)
         Tool.Listen -> read(true)
@@ -301,9 +304,12 @@ private fun trouble(tab: Tab) = tab.trouble == null && !tab.empty
 
 /** The page itself. The same page is moved here and away, never made again while it is in memory. */
 @Composable
-private fun PageView(tab: Tab) {
+private fun PageView(tab: Tab, behind: Boolean) {
     val web = tab.web
-    AndroidView({ FrameLayout(it) }, Modifier.fillMaxSize()) { box -> if (web == null) box.removeAllViews() else put(web, box) }
+    AndroidView({ FrameLayout(it) }, Modifier.fillMaxSize()) { box ->
+        // the panel lies over it: a screen reader reads that, not the page
+        box.importantForAccessibility = if (behind) android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS else android.view.View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+        if (web == null) box.removeAllViews() else put(web, box) }
 }
 private fun put(view: android.view.View, box: FrameLayout) {
     if (view.parent === box) return
