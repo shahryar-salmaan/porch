@@ -31,6 +31,7 @@ import { QuietLine } from './MyStatus.jsx';
 import { ask, showError, toast, toastAction } from '../lib/feedback.jsx';
 import { Icon } from './Icons.jsx';
 import { MentionList } from './Mentions.jsx';
+import { fitting, latelyFirst, typingName, withoutName } from '../lib/mentioning.js';
 import { PhotoViewer } from './PhotoViewer.jsx';
 import { ChatVideo } from './Video.jsx';
 import { tapOrTwice } from '../lib/doubleTap.js';
@@ -488,6 +489,8 @@ function OneChat({ chatId }) {
     [members, formerMembers],
   );
   const byId = useMemo(() => Object.fromEntries(messages.map((m) => [m.id, m])), [messages]);
+  // who wrote last: first in the list when writing "@"
+  const lately = useMemo(() => [...new Set(messages.slice(-80).reverse().map((m) => m.sender_id).filter(Boolean))], [messages]);
   // Replies to messages older than what's loaded: fetch those few so the quote still shows.
   const [extraQuotes, setExtraQuotes] = useState({});
   useEffect(() => {
@@ -1375,6 +1378,7 @@ function OneChat({ chatId }) {
           key={editing?.id || chatId}
           draftKey={editing ? null : [me.id, chatId, !chat.disappearing_seconds]}
           members={members.filter((x) => x.profile.id !== me.id).map((x) => x.profile)}
+          lately={lately}
           replyTo={replyTo}
           replySender={replyTo ? memberById[replyTo.sender_id]?.profile : null}
           editing={editing}
@@ -1969,9 +1973,14 @@ function TrayPhoto({ file, onRemove }) {
   );
 }
 
-function Composer({ members, replyTo, replySender, editing, onCancel, onTyping, onSend, quick, textOnly, timer, onTimer, allowEveryone, onPoll, onEditLast, typeAgain, draftKey }) {
+function Composer({ members, lately, replyTo, replySender, editing, onCancel, onTyping, onSend, quick, textOnly, timer, onTimer, allowEveryone, onPoll, onEditLast, typeAgain, draftKey }) {
   const t = useT();
   const [text, setText] = useState(() => editing?.body || (draftKey?.[2] ? draftOf(...draftKey) : ''));
+  // writing an @name: where the cursor is, which one is marked, and the names chosen from the list
+  const [cursor, setCursor] = useState(0);
+  const [active, setActive] = useState(0);
+  const [closedAt, setClosedAt] = useState(-1);
+  const chosen = useRef(new Set());
   const [draftMe, draftChat, keepsDraft] = draftKey || [];
   useEffect(() => { if (draftChat) keepDraft(draftMe, draftChat, keepsDraft ? text : ''); }, [draftMe, draftChat, keepsDraft, text]);
   const [files, setFiles] = useState([]); // photos waiting to be sent, up to ten in one message
@@ -2038,18 +2047,36 @@ function Composer({ members, replyTo, replySender, editing, onCancel, onTyping, 
   const keepKeyboard = (e) => { if (document.activeElement === inputRef.current) e.preventDefault(); };
 
   // @mention suggestions while typing a name
-  const match = /(^|\s)@([a-z0-9._-]*)$/i.exec(text);
-  const mentionQuery = match?.[2].toLowerCase();
-  const suggestions = mentionQuery === undefined ? [] : members.filter((p) =>
-    (!allowEveryone || p.username !== 'everyone')
-    && (p.username.startsWith(mentionQuery) || p.display_name.toLowerCase().startsWith(mentionQuery))).slice(0, 6);
-  if (allowEveryone && mentionQuery !== undefined && 'everyone'.startsWith(mentionQuery)) {
+  const typed = typingName(text, cursor);
+  const mentionQuery = typed === null || closedAt === cursor || chosen.current.has(typed.toLowerCase()) ? null : typed;
+  const suggestions = mentionQuery === null ? [] : fitting(mentionQuery, latelyFirst(members.filter((p) => !allowEveryone || p.username !== 'everyone'), lately));
+  if (allowEveryone && mentionQuery !== null && 'everyone'.startsWith(mentionQuery.toLowerCase())) {
     suggestions.unshift({ id: 'chat-everyone', username: 'everyone', display_name: t('mentionEveryone') });
+  }
+  const activeOne = Math.min(active, suggestions.length - 1);
+
+  function moveCursor(at) {
+    setCursor(at);
+    requestAnimationFrame(() => { inputRef.current?.focus(); inputRef.current?.setSelectionRange(at, at); });
   }
 
   function pickMention(p) {
-    setText(text.replace(/@([a-z0-9._-]*)$/i, `@${p.username} `));
-    inputRef.current?.focus();
+    const start = cursor - mentionQuery.length - 1;
+    chosen.current.add(p.username.toLowerCase());
+    setText(`${text.slice(0, start)}@${p.username} ${text.slice(cursor).replace(/^ /, '')}`);
+    moveCursor(start + p.username.length + 2);
+  }
+
+  // The list of people takes the arrows, Enter and Escape while it is open.
+  function mentionKey(e) {
+    if (!suggestions.length) return false;
+    if (e.key === 'ArrowDown') setActive((activeOne + 1) % suggestions.length);
+    else if (e.key === 'ArrowUp') setActive((activeOne - 1 + suggestions.length) % suggestions.length);
+    else if (e.key === 'Tab' || (e.key === 'Enter' && !e.shiftKey && window.matchMedia('(pointer: fine)').matches)) pickMention(suggestions[activeOne]);
+    else if (e.key === 'Escape') setClosedAt(cursor);
+    else return false;
+    e.preventDefault();
+    return true;
   }
 
   async function submit(e) {
@@ -2088,7 +2115,7 @@ function Composer({ members, replyTo, replySender, editing, onCancel, onTyping, 
         </div>
       )}
       {suggestions.length > 0 && (
-        <MentionList people={suggestions} query={mentionQuery} onPick={pickMention} />
+        <MentionList people={suggestions} query={mentionQuery} active={window.matchMedia('(pointer: fine)').matches ? activeOne : -1} onPick={pickMention} />
       )}
       {/* While recording, the message box stays underneath, out of sight, so the finger on the microphone keeps its place. */}
       <div className={`composer-under ${voice.on ? 'recording' : ''}`}>
@@ -2121,10 +2148,18 @@ function Composer({ members, replyTo, replySender, editing, onCancel, onTyping, 
             value={text}
             maxLength={4000}
             onChange={(e) => {
-              setText(e.target.value);
-              onTyping(e.target.value.trim() !== '');
+              const at = e.target.selectionStart ?? e.target.value.length;
+              // Backspace right behind a whole name takes all of it
+              const cut = withoutName(text, e.target.value, at, (u) => chosen.current.has(u));
+              setText(cut ? cut.text : e.target.value);
+              if (cut) moveCursor(cut.cursor); else setCursor(at);
+              setActive(0);
+              setClosedAt(-1);
+              onTyping((cut ? cut.text : e.target.value).trim() !== '');
             }}
+            onSelect={(e) => setCursor(e.target.selectionStart ?? 0)}
             onKeyDown={(e) => {
+              if (mentionKey(e)) return;
               if (e.key === 'Enter' && !e.shiftKey && window.matchMedia('(pointer: fine)').matches) submit(e);
               // Up in an empty box: edit your last message. Escape: leave it as it was.
               else if (e.key === 'ArrowUp' && !text && !files.length && !editing && !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey) { if (onEditLast()) e.preventDefault(); }

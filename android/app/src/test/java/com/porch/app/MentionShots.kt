@@ -18,6 +18,14 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.requestFocus
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.platform.testTag
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.porch.app.data.MentionSuggestion
 import com.porch.app.ui.components.MentionTextField
@@ -32,6 +40,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /** How @names look and work: in posts, comments and chats, and while typing. */
+@OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35], qualifiers = "w411dp-h891dp-xxhdpi")
@@ -78,6 +87,39 @@ class MentionShots {
         rule.setContent { com.porch.app.ui.theme.PorchTheme { MentionTextField(text.value, { text.value = it }, "", plain = true, onImage = {}, localPeople = people) } }
         rule.onNodeWithText("Rafi Ahmed").assertIsDisplayed().performClick()
         rule.runOnIdle { assertEquals("Hi @rafi.ahmed there", text.value.text); assertEquals(TextRange(15), text.value.selection) }
+    }
+
+    /** In a low window (chat heads with the keyboard up) the list stands over the messages; the box stays whole and in its place. */
+    @Test fun lowWindow() {
+        Fake.signIn()
+        val text = mutableStateOf(TextFieldValue(""))
+        rule.setContent { com.porch.app.ui.theme.PorchTheme(theme = "dark") { androidx.compose.material3.Surface(Modifier.width(380.dp).height(230.dp)) { Column {
+            androidx.compose.foundation.layout.Box(Modifier.weight(1f)) { androidx.compose.material3.Text("I'll talk with them", Modifier.padding(16.dp)) }
+            val m = com.porch.app.ui.components.rememberMentions(text.value, { text.value = it }, "c", true, people.drop(1) + List(9) { MentionSuggestion("p$it", "person$it", "Person $it") })
+            com.porch.app.ui.components.MentionsOver(m) { MentionTextField(text.value, { text.value = it }, "Message", Modifier.padding(8.dp), pill = true, onImage = {}, mentions = m, fieldModifier = Modifier.testTag("box")) }
+        } } } }
+        val before = rule.onNodeWithTag("box").fetchSemanticsNode().boundsInRoot
+        rule.onNodeWithTag("box").performTextInput("@")
+        rule.onNodeWithText("Everyone in this chat").assertIsDisplayed()
+        assertEquals(before, rule.onNodeWithTag("box").fetchSemanticsNode().boundsInRoot)
+        rule.onRoot().captureRoboImage("build/shots/mentions-low.png")
+        rule.onNodeWithText("Rafi Ahmed").performClick()
+        rule.runOnIdle { assertEquals("@rafi.ahmed ", text.value.text) }
+        rule.onNodeWithTag("box").performTextInput("tea?")
+        rule.runOnIdle { assertEquals("@rafi.ahmed tea?", text.value.text) }
+        rule.onRoot().captureRoboImage("build/shots/mentions-chosen.png")
+    }
+
+    /** Backspace: first the space, then the whole name at once. */
+    @Test fun backspace() {
+        Fake.signIn()
+        val text = mutableStateOf(TextFieldValue("Hi @ra", TextRange(6)))
+        rule.setContent { com.porch.app.ui.theme.PorchTheme { MentionTextField(text.value, { text.value = it }, "", pill = true, onImage = {}, localPeople = people, fieldModifier = Modifier.testTag("box")) } }
+        rule.onNodeWithText("Rafi Ahmed").performClick()
+        rule.onNodeWithTag("box").requestFocus()
+        fun back() { rule.onNodeWithTag("box").performKeyInput { pressKey(Key.Backspace) }; rule.waitForIdle() }
+        back(); assertEquals("Hi @rafi.ahmed", text.value.text); rule.onNodeWithText("Nadia Rahman").assertDoesNotExist()
+        back(); assertEquals("Hi ", text.value.text); assertEquals(TextRange(3), text.value.selection)
     }
 
     /** A tap opens the person; "@everyone" is nobody's profile. */

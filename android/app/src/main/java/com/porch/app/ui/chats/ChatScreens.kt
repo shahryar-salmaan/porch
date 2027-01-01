@@ -835,12 +835,7 @@ private fun OneChat(
     var coinsOpen by remember { mutableStateOf(false) }
     var pollOpen by remember { mutableStateOf(false) }
     var pollVotes by remember(chatId) { mutableStateOf<Long?>(null) }   // whose "who voted" is open
-    // @mention suggestions straight from the members already loaded (not the server, so they show at once)
-    val mentionPeople = remember(members, me.id) {
-        members.mapNotNull { m -> m.profile?.takeIf { it.id != me.id && it.username.isNotBlank() } }
-            .map { MentionSuggestion(it.id, it.username, it.displayName.ifBlank { it.username }, it.avatarUrl, it.verified) }
-            .sortedBy { it.displayName.lowercase() }
-    }
+    val mentionPeople = rememberMentionPeople(members, messages, me.id)
     var error by remember { mutableStateOf<String?>(null) }
     var loaded by remember(chatId) { mutableStateOf(false) }
     var resumes by remember(chatId) { mutableIntStateOf(0) }
@@ -854,7 +849,19 @@ private fun OneChat(
     var writeTo by remember(chatId) { mutableIntStateOf(0) }   // goes up with every "Reply" or "Edit": time to type
     var writeNow by remember(chatId) { mutableStateOf(false) }
     /** [now]: nothing was open over the chat (a swipe), so the keyboard can start with the quote. */
-    fun quote(m: Message, now: Boolean = false) { replyTo = m; editing = null; writeNow = now; writeTo++ }
+    val listState = rememberLazyListState()
+    val unsent = remember(chatId) { UnsentWhileEditing() }
+    fun startEdit(m: Message) {
+        if (editing == null) unsent.take(text, listState.firstVisibleItemIndex <= 1)
+        editing = m; replyTo = null; writeNow = false; text = TextFieldValue(m.body, androidx.compose.ui.text.TextRange(m.body.length)); writeTo++
+    }
+    /** What you were writing before the edit is there again. */
+    fun stopEdit() {
+        if (editing == null) return
+        editing = null; text = unsent.words
+        if (unsent.atEnd) scope.launch { listState.animateScrollToItem(0) }
+    }
+    fun quote(m: Message, now: Boolean = false) { stopEdit(); replyTo = m; writeNow = now; writeTo++ }
     var searchOpen by remember(chatId) { mutableStateOf(false) }   // "Search in this chat"
     var flashId by remember(chatId) { mutableStateOf<Long?>(null) }  // the message a search result jumped to
     var menuFor by remember(chatId, me.id) { mutableStateOf<Message?>(null) }
@@ -868,7 +875,6 @@ private fun OneChat(
     val imeOpen by remember(imeInsets, imeDensity) { derivedStateOf { imeInsets.getBottom(imeDensity) > 0 } }
     val composerFocus = remember(chatId, me.id) { androidx.compose.ui.focus.FocusRequester() }
     var reactionPanelInline by remember(chatId, me.id) { mutableStateOf(false) }
-    val listState = rememberLazyListState()
     var holdFor by remember(chatId, me.id) { mutableStateOf<Pair<Message, Int>?>(null) }   // the message being held, and where its top is
     val screenAt = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(2) }   // this screen, and the list in it
     fun openMenu(m: Message) {
@@ -1027,8 +1033,7 @@ private fun OneChat(
             Outbox.justSent.removeAll { it.chatId == chatId && it.isExpired(now) }
             if (replyTo?.isExpired(now) == true) replyTo = null
             if (editing?.isExpired(now) == true) {
-                editing = null
-                text = TextFieldValue("")
+                stopEdit()
             }
             if (menuFor?.isExpired(now) == true) menuFor = null
             if (holdFor?.first?.isExpired(now) == true) holdFor = null
@@ -1481,7 +1486,8 @@ private fun OneChat(
         val editingNow = editing
         if (editingNow != null) {
             // Edit: change it on screen at once, put it back if saving fails.
-            text = TextFieldValue(""); editing = null
+            stopEdit()
+            if (!isRealEdit(editingNow, body)) return
             merge(listOf(editingNow.copy(body = body, editedAt = java.time.Instant.now().toString())))
             scope.launch {
                 attempt { Repo.editMessage(editingNow.id, body) }
@@ -1594,6 +1600,10 @@ private fun OneChat(
         stickersOpen = false; galleryOpen = false; plusOpen = false
         if (!writeNow) kotlinx.coroutines.delay(50)   // a sheet or menu that was open has to let go of the keyboard first
         if (runCatching { composerFocus.requestFocus() }.isSuccess) keyboard?.show()
+        val changing = editing?.id ?: return@LaunchedEffect
+        kotlinx.coroutines.delay(350)   // the keyboard is up
+        val at = shown.indexOfFirst { it.id == changing }
+        if (at >= 0) listState.keepInSight(shown.lastIndex - at + 1)
     }
 
     Box(Modifier.fillMaxSize()) {
@@ -1863,7 +1873,7 @@ private fun OneChat(
                                 com.porch.app.ui.components.EmojiText(body, maxLines = 2, style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
-                            IconButton(onClick = { replyTo = null; if (editing != null) { editing = null; text = TextFieldValue("") } }) { Icon(PorchIcons.Close, if (edit) "Cancel editing" else "Cancel reply") }
+                            IconButton(onClick = { replyTo = null; stopEdit() }) { Icon(PorchIcons.Close, if (edit) "Cancel editing" else "Cancel reply") }
                         }
                     }
                     if (photos.isNotEmpty()) {
@@ -1880,7 +1890,8 @@ private fun OneChat(
                         if (micAllowed()) startRecording()
                         else micPermission.launch(android.Manifest.permission.RECORD_AUDIO)
                     }
-                    Box {
+                    val mentions = com.porch.app.ui.components.rememberMentions(text, { if (!recorder.active) text = it }, chatId, kind == "group", mentionPeople)
+                    com.porch.app.ui.components.MentionsOver(mentions, color = controlColor) { Box {
                     // While recording, the message box stays underneath, out of sight: the finger holding the microphone and the keyboard stay where they are.
                     Row(Modifier.fillMaxWidth().then(if (recording) Modifier.graphicsLayer { alpha = 0f }.clearAndSetSemantics {} else Modifier)
                         .padding(horizontal = Space.xs, vertical = Space.sm), verticalAlignment = Alignment.Bottom) {
@@ -1930,7 +1941,7 @@ private fun OneChat(
                             modifier = Modifier.weight(1f).padding(start = Space.xs), fieldModifier = Modifier.focusRequester(composerFocus),
                             chatId = chatId, people = mentionPeople, allowEveryone = kind == "group",
                             extras = editing == null && timerSeconds == 0, canRecord = text.text.isBlank() && photos.isEmpty(),
-                            canSticker = photos.isEmpty(), stickersOpen = stickersOpen && !backToKeyboard, plusOpen = plusOpen && !plusTurn.leaving)
+                            canSticker = photos.isEmpty(), stickersOpen = stickersOpen && !backToKeyboard, plusOpen = plusOpen && !plusTurn.leaving, mentions = mentions)
                         if (text.text.length > 1800) Text("${2000 - text.text.length}", style = MaterialTheme.typography.labelSmall,
                             color = if (text.text.length >= 2000) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(start = 4.dp))
@@ -1960,7 +1971,7 @@ private fun OneChat(
                     }
                     if (recording) RecordingBar(recorder, held, controlColor, sendColors, onSend = { sendVoice() },
                         modifier = Modifier.matchParentSize().pointerInput(Unit) { detectTapGestures {} })
-                    }
+                    } }
                     PlusPanel(plusOpen && !recording && editing == null && timerSeconds == 0, controlColor, plusChoices(text.text.isBlank() && photos.isEmpty(), withPeople = !isBot && members.size > 1,
                         onCamera = { plusOpen = false; takePhoto() }, onGallery = { plusOpen = false; openGallery() }, onVoice = { startVoice() },
                         onPoll = { plusOpen = false; pollOpen = true }, onGame = { plusOpen = false; gamesOpen = true }, onCoins = { plusOpen = false; coinsOpen = true },
@@ -2008,6 +2019,7 @@ private fun OneChat(
                 onDelete = { deleting = m },
                 onMore = { menuFor = m },
                 onRemove = if (ownerMayRemove(m, me)) ({ removing = m }) else null,
+                onEdit = if (mayEdit(m, me.id)) ({ startEdit(m) }) else null,
             )
         }
         menuFor?.let { m ->
@@ -2022,7 +2034,7 @@ private fun OneChat(
                 onMore = { allEmojisFor = m },
                 onReply = { quote(m) },
                 onCopy = { clipboard.setText(AnnotatedString(m.body)); AppState.toast("Copied") },
-                onEdit = { editing = m; replyTo = null; writeNow = false; text = TextFieldValue(m.body, androidx.compose.ui.text.TextRange(m.body.length)); writeTo++ },
+                onEdit = { startEdit(m) },
                 onDelete = { deleting = m },
                 onReport = { reporting = m },
                 onForward = { forwarding = listOf(m) },

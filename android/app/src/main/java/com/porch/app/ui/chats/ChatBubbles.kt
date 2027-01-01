@@ -669,7 +669,9 @@ fun MessageSheet(
         Spacer(Modifier.height(Space.sm))
         Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = RoundedCornerShape(18.dp), modifier = Modifier.padding(horizontal = Space.lg)) {
             Column {
-                SheetAction(PorchIcons.Reply, "Reply") { close(onReply) }
+                // What already stood in the bar isn't said again here: a short list, whole above the keyboard too.
+                val inBar = actionsOnly && !com.porch.app.data.ViewAs.on
+                if (!inBar) SheetAction(PorchIcons.Reply, "Reply") { close(onReply) }
                 if (onPin != null) SheetAction(PorchIcons.Pin, if (pinned) "Unpin message" else "Pin message") { close(onPin) }
                 val link = remember(m.body) { com.porch.app.data.LinkPreviews.firstLink(m.body) }
                 val onlyLink = link != null && com.porch.app.data.LinkPreviews.isOnlyLink(m.body)
@@ -677,8 +679,8 @@ fun MessageSheet(
                     val uri = androidx.compose.ui.platform.LocalUriHandler.current
                     SheetAction(PorchIcons.Globe, "Open link") { close { runCatching { uri.openUri(link) } } }
                 }
-                if (m.body.isNotBlank()) SheetAction(PorchIcons.Copy, if (onlyLink) "Copy link" else "Copy text") { close(onCopy) }
-                if (onForward != null && m.canBeForwarded()) SheetAction(PorchIcons.Forward, "Forward") { close(onForward) }
+                if (!inBar && m.body.isNotBlank()) SheetAction(PorchIcons.Copy, if (onlyLink) "Copy link" else "Copy text") { close(onCopy) }
+                if (!inBar && onForward != null && m.canBeForwarded()) SheetAction(PorchIcons.Forward, "Forward") { close(onForward) }
                 if (onSelect != null && canBePicked(m)) SheetAction(PorchIcons.SquareCheck, "Select messages") { close(onSelect) }
                 if (onInfo != null) SheetAction(PorchIcons.Info, "Message info") { close(onInfo) }
                 // Add a photo or sticker to your stickers
@@ -736,8 +738,9 @@ fun MessageSheet(
                         }
                     }
                 }
-                if (mine && onRemove == null && !m.forwarded && m.body.isNotBlank() && m.poll == null && m.coins == null && m.call == null) SheetAction(PorchIcons.Edit, "Edit") { close(onEdit) }
-                if (onRemove != null) SheetAction(PorchIcons.Trash, "Remove for everyone", danger = true) { close(onRemove) }
+                if (!inBar && mine && onRemove == null && !m.forwarded && m.body.isNotBlank() && m.poll == null && m.coins == null && m.call == null) SheetAction(PorchIcons.Edit, "Edit") { close(onEdit) }
+                if (inBar && (mine || onRemove != null)) Unit
+                else if (onRemove != null) SheetAction(PorchIcons.Trash, "Remove for everyone", danger = true) { close(onRemove) }
                 else if (mine) SheetAction(PorchIcons.Trash, "Unsend", danger = true) { close(onDelete) }
                 if (!mine) SheetAction(PorchIcons.Flag, "Report", danger = true) { close(onReport) }
             }

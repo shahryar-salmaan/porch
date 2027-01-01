@@ -28,6 +28,7 @@ import androidx.compose.foundation.content.consume
 import androidx.compose.foundation.content.contentReceiver
 import androidx.compose.foundation.content.hasMediaType
 import androidx.compose.foundation.text.input.maxLength
+import androidx.compose.foundation.text.input.then
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -242,7 +243,7 @@ fun HugLines(content: @Composable (onLayout: (androidx.compose.ui.text.TextLayou
  * "@username " in the text. [chatId] limits suggestions to a chat's members.
  */
 @Composable
-fun MentionTextField(
+internal fun MentionTextField(
     value: TextFieldValue,
     onValueChange: (TextFieldValue) -> Unit,
     placeholder: String,
@@ -263,53 +264,29 @@ fun MentionTextField(
     barColor: Color = Color.Unspecified,
     leading: (@Composable () -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
+    /** Given when the list stands over the whole row ([MentionsOver]), not in here. */
+    mentions: Mentions? = null,
 ) {
-    var suggestions by remember { mutableStateOf<List<MentionSuggestion>>(emptyList()) }
-    // the "@word" being typed right before the cursor
-    val before = value.text.take(value.selection.start)
-    val query = Regex("(?:^|\\s)@([A-Za-z0-9._-]{0,20})$").find(before)?.groupValues?.get(1)
-
-    LaunchedEffect(query, chatId, allowEveryone) {
-        if (query == null) { suggestions = emptyList(); return@LaunchedEffect }
-        val everyone = if (allowEveryone && "everyone".startsWith(query, ignoreCase = true)) {
-            listOf(MentionSuggestion("chat-everyone", "everyone", "Everyone in this chat"))
-        } else emptyList()
-        if (!localPeople.isNullOrEmpty()) {
-            val q = query.lowercase()
-            val starts = localPeople.filter { it.username.lowercase().startsWith(q) || it.displayName.lowercase().split(' ').any { w -> w.startsWith(q) } }
-            val contains = if (q.isEmpty()) emptyList() else localPeople.filter { it !in starts && (q in it.username.lowercase() || q in it.displayName.lowercase()) }
-            suggestions = everyone + (starts + contains).take(8)
-            return@LaunchedEffect
-        }
-        suggestions = everyone
-        delay(250)
-        val people = attempt { Repo.mentionSuggestions(query, chatId) }.getOrDefault(emptyList())
-        suggestions = everyone + people.filterNot { allowEveryone && it.username == "everyone" }
-    }
-
+    val own = mentions == null
+    val mentions = mentions ?: rememberMentions(value, onValueChange, chatId, allowEveryone, localPeople)
     Column(modifier) {
         val list = @Composable {
-            if (suggestions.isNotEmpty() && query != null) MentionList(suggestions, query,
-                if (plain) Modifier.padding(top = Space.xs, bottom = Space.sm) else Modifier.padding(bottom = Space.xs)) { s ->
-                val start = before.length - query.length - 1
-                val newText = value.text.substring(0, start) + "@${s.username} " + value.text.substring(value.selection.start).removePrefix(" ")
-                onValueChange(TextFieldValue(newText, TextRange(start + s.username.length + 2)))
-                suggestions = emptyList()
-            }
+            if (own && mentions.open) MentionList(mentions.people, mentions.typed.orEmpty(),
+                if (plain) Modifier.padding(top = Space.xs, bottom = Space.sm) else Modifier.padding(bottom = Space.xs), onPick = mentions.pick)
         }
-        // Above a bar at the bottom of the screen; under the words when writing a post, so they don't jump down.
+        // Under the words when writing a post, so they don't jump down. A box in a bar gets its list from MentionsOver.
         if (!plain) list()
-        val minLines = if (plain && suggestions.isNotEmpty() && query != null) 1 else minLines
+        val minLines = if (plain && mentions.open) 1 else minLines
         if (leading != null || trailing != null) {
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(barColor), verticalAlignment = Alignment.Bottom) {
                 leading?.invoke()
                 Box(Modifier.weight(1f)) {
-                    ImageTextField(value, onValueChange, placeholder, minLines, maxLines, maxLength, fieldModifier, onImage ?: {}, inBar = true)
+                    ImageTextField(value, onValueChange, placeholder, minLines, maxLines, maxLength, fieldModifier, onImage ?: {}, inBar = true, mentions = mentions)
                 }
                 trailing?.invoke()
             }
         } else if ((pill || plain) && onImage != null) {
-            ImageTextField(value, onValueChange, placeholder, minLines, maxLines, maxLength, fieldModifier, onImage, plain)
+            ImageTextField(value, onValueChange, placeholder, minLines, maxLines, maxLength, fieldModifier, onImage, plain, mentions = mentions)
         } else if (pill || plain) {
             // A soft grey rounded box with no outline, like chat and comment boxes in modern apps.
             TextField(
@@ -363,6 +340,7 @@ private fun ImageTextField(
     onImage: (android.net.Uri) -> Unit,
     plain: Boolean = false, // the post box: big text, no grey background
     inBar: Boolean = false, // inside the chat's message bar, which draws the background itself
+    mentions: Mentions,
 ) {
     val state = androidx.compose.foundation.text.input.rememberTextFieldState(value.text, value.selection)
     val current by androidx.compose.runtime.rememberUpdatedState(value)
@@ -394,8 +372,8 @@ private fun ImageTextField(
             else if (plain) androidx.compose.foundation.layout.PaddingValues(vertical = 8.dp)   // lines up with the picture above it
             else TextFieldDefaults.contentPaddingWithoutLabel(),
         lineLimits = androidx.compose.foundation.text.input.TextFieldLineLimits.MultiLine(minLines, maxLines),
-        inputTransformation = androidx.compose.foundation.text.input.InputTransformation.maxLength(maxLength),
-        outputTransformation = rememberMentionInk(),
+        inputTransformation = remember(maxLength, mentions) { androidx.compose.foundation.text.input.InputTransformation.maxLength(maxLength).then(WholeNames { mentions.names.keys }) },
+        outputTransformation = rememberMentionInk(mentions.names),
         shape = RoundedCornerShape(24.dp),
         colors = TextFieldDefaults.colors(
             focusedContainerColor = if (plain || inBar) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerHigh,

@@ -1505,7 +1505,8 @@ private fun PostDiscussion(postId: Long, sheet: Boolean, onBack: () -> Unit, onO
                     }
                     QuickEmojiRow(text, editing == null) { text = it }
                     com.porch.app.ui.components.GrowIn(photo.takeIf { editing == null }) { p -> CommentPhotoPreview(p) { photo = null } }
-                    Row(
+                    val mentions = com.porch.app.ui.components.rememberMentions(text, { text = it }, nearby = rememberThreadPeople(post, comments, me.id))
+                    com.porch.app.ui.components.MentionsOver(mentions) { Row(
                         Modifier.fillMaxWidth().padding(horizontal = Space.md, vertical = Space.sm),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -1515,7 +1516,7 @@ private fun PostDiscussion(postId: Long, sheet: Boolean, onBack: () -> Unit, onO
                             text, { text = it }, if (replyingTo != null) "Write a reply…" else "Add a comment…",
                             Modifier.weight(1f), maxLines = 4, maxLength = 500, pill = true,
                             fieldModifier = Modifier.focusRequester(focus),
-                            onImage = ::keepPhoto,
+                            onImage = ::keepPhoto, mentions = mentions,
                         )
                         if (editing == null) IconButton(onClick = { pickPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) {
                             Icon(PorchIcons.Photo, "Add a photo", tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -1526,7 +1527,7 @@ private fun PostDiscussion(postId: Long, sheet: Boolean, onBack: () -> Unit, onO
                                 if (editing != null) "Save comment" else "Send comment",
                                 tint = if (ready) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline)
                         }
-                    }
+                    } }
                     }
                 }
             }

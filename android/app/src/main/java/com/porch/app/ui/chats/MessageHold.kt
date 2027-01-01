@@ -51,6 +51,27 @@ internal fun reactionsTop(messageTop: Int, height: Int, screen: Int, bar: Int, g
 internal fun ownerMayRemove(m: Message, me: com.porch.app.data.Me): Boolean =
     m.id > 0 && m.deletedAt == null && (com.porch.app.data.ViewAs.on || (me.staffRole == "owner" && m.senderId != me.id))
 
+/** Your own words, and nothing the database keeps as it was sent (the website asks the same: `canEdit`). */
+internal fun mayEdit(m: Message, meId: String): Boolean =
+    m.senderId == meId && m.id > 0 && m.deletedAt == null && m.body.isNotBlank() && !m.forwarded && m.poll == null && m.coins == null && m.call == null &&
+        !com.porch.app.data.ViewAs.on
+
+/** What was in the box, and whether the chat stood at its end, before an edit took the box. */
+internal class UnsentWhileEditing {
+    var words = androidx.compose.ui.text.input.TextFieldValue(""); private set
+    var atEnd = false; private set
+    fun take(now: androidx.compose.ui.text.input.TextFieldValue, end: Boolean) { words = now; atEnd = end }
+}
+
+/** An edit that changes nothing isn't saved: the message would say "Edited" for nothing. */
+internal fun isRealEdit(m: Message, body: String): Boolean = body != m.body.trim()
+
+/** The message you are changing stays in sight: when it is cut off or away, it comes to stand just above the box. */
+internal suspend fun androidx.compose.foundation.lazy.LazyListState.keepInSight(index: Int) {
+    val at = layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }
+    if (at == null || at.offset < layoutInfo.viewportStartOffset || at.offset + at.size > layoutInfo.viewportEndOffset) animateScrollToItem(index)
+}
+
 /**
  * Holding a message, like Messenger: the reactions pop up on the message itself and the usual
  * actions take the message box's place. The chat stays in view, and the keyboard stays up if it was.
@@ -65,6 +86,8 @@ internal fun MessageHold(
     still: Boolean = false,
     /** The owner takes it away for everyone (migration 131). */
     onRemove: (() -> Unit)? = null,
+    /** Your own words: changed from here with one tap. */
+    onEdit: (() -> Unit)? = null,
 ) {
     androidx.activity.compose.BackHandler(onBack = onDismiss)
     fun then(act: () -> Unit) { onDismiss(); act() }
@@ -83,6 +106,7 @@ internal fun MessageHold(
                     HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
                     Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
                         BarAction(PorchIcons.Reply, "Reply", Modifier.weight(1f)) { then(onReply) }
+                        if (onEdit != null) BarAction(PorchIcons.Edit, "Edit", Modifier.weight(1f)) { then(onEdit) }
                         if (m.body.isNotBlank()) BarAction(PorchIcons.Copy, "Copy", Modifier.weight(1f)) { then(onCopy) }
                         if (onForward != null && m.canBeForwarded()) BarAction(PorchIcons.Forward, "Forward", Modifier.weight(1f)) { then(onForward) }
                         // Only your own messages can be taken back (it asks first).
