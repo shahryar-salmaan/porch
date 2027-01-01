@@ -1,4 +1,6 @@
+import { useEffect, useState } from 'react';
 import { APP } from '../config.js';
+import { supabase } from '../supabase.js';
 import { useApp } from '../lib/live.js';
 import { useT } from '../lib/i18n.jsx';
 import { ProfileMenu } from './Profiles.jsx';
@@ -10,6 +12,15 @@ export default function Header({ page }) {
   const { rel, unread, staff, chatUnread, me } = useApp();
   const t = useT();
   const count = (n) => (n > 0 ? <span className="count">{n > 99 ? t('num99') : t.num(n)}</span> : null);
+  // for staff: how much waits for them, asked when Porch opens and when they come to Admin or leave it
+  const [staffWaits, setStaffWaits] = useState(0);
+  const role = staff?.role;
+  const inAdmin = page === 'admin';
+  useEffect(() => {
+    let gone = false;
+    if (role) supabase.rpc('staff_waiting').then(({ data }) => { if (data && !gone) setStaffWaits(Object.values(data).reduce((a, n) => a + n, 0)); });
+    return () => { gone = true; };
+  }, [role, inAdmin]);
   const isOn = (name) =>
     page === name || (name === 'chats' && page === 'c') || (name === 'apps' && ['coins', 'shop'].includes(page)) || (name === 'people' && ['groups', 'g', 'pages'].includes(page)) ||
     (name === 'me' && page === 'u' && me && window.location.hash.startsWith(`#/u/${encodeURIComponent(me.username)}`));
@@ -37,7 +48,7 @@ export default function Header({ page }) {
           {tab('chats', '#/chats', 'chat', t('chats'), count(chatUnread))}
           {tab('alerts', '#/alerts', 'bell', t('notifications'), count(unread), true)}
           {tab('apps', '#/apps', 'apps', t('ma_apps'), null, true)}
-          {staff?.role && tab('admin', '#/admin', 'shield', t('admin'), null, true)}
+          {staff?.role && tab('admin', '#/admin', 'shield', t('admin'), count(staffWaits), true)}
           {tab('settings', '#/settings', 'settings', t('settings'), null, true)}
           {APP.releasesRepo && tab('download', '#/download', 'download', t('getAndroidApp'), null, true)}
           {me && (
@@ -52,7 +63,7 @@ export default function Header({ page }) {
           </a>
           {staff?.role && (
             <a className={`top-icon ${isOn('admin') ? 'active' : ''}`} href="#/admin" aria-label={t('admin')}>
-              <Icon name="shield" size={22} />
+              <Icon name="shield" size={22} />{count(staffWaits)}
             </a>
           )}
           {APP.releasesRepo && (

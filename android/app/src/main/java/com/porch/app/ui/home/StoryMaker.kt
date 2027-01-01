@@ -129,7 +129,8 @@ internal fun StoryMakerPage(onClose: () -> Unit, startPhoto: Uri? = null, startT
     val busy = making.busy
     fun leave() {
         if (busy) return
-        if (step == Step.Picture && d.started || step == Step.Words && words.isNotBlank()) leaving = true else if (step != Step.Start) step = Step.Start else onClose()
+        if (start != null && step == Step.Picture && d.onlyPost) onClose()
+        else if (step == Step.Picture && d.started || step == Step.Words && words.isNotBlank()) leaving = true else if (step != Step.Start) step = Step.Start else onClose()
     }
     fun wroteAll() { writing?.let { p -> p.text = p.text.trim(); if (p.text.isEmpty()) d.pieces.remove(p) }; writing = null }
     BackHandler { if (writing != null) wroteAll() else leave() }
@@ -166,7 +167,7 @@ internal fun StoryMakerPage(onClose: () -> Unit, startPhoto: Uri? = null, startT
         }
     }
     if (leaving) com.porch.app.ui.components.ConfirmDialog("Leave this story?", "What you made here isn't kept.", "Leave", danger = true,
-        onConfirm = { leaving = false; d.clear(); words = ""; step = Step.Start }, onDismiss = { leaving = false })
+        onConfirm = { leaving = false; if (start != null || startWith != null) onClose() else { d.clear(); words = ""; step = Step.Start } }, onDismiss = { leaving = false })
 }
 
 /** Asks who, or where, for a sign on the picture. */

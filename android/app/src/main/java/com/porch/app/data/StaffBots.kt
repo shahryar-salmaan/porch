@@ -29,7 +29,6 @@ object StaffBots {
     private val db get() = Backend.client.postgrest
 
     suspend fun load(): BotsNow = db.rpc("staff_bots").decodeAs()
-    suspend fun waiting(): Int = db.rpc("bots_waiting").decodeAs()
     /** [hours] null: until staff let it go on. */
     suspend fun pause(id: String, hours: Int?, reason: String) { db.rpc("staff_pause_bot", buildJsonObject { put("p_bot", id); put("p_hours", hours); put("p_reason", reason) }) }
     suspend fun resume(id: String) { db.rpc("staff_resume_bot", buildJsonObject { put("p_bot", id) }) }

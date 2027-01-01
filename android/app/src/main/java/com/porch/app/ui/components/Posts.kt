@@ -111,6 +111,7 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import coil3.compose.AsyncImage
+import coil3.request.crossfade
 import com.porch.app.data.AppState
 import com.porch.app.data.Errors
 import com.porch.app.data.FeedPost
@@ -970,7 +971,7 @@ fun SaverImage(
     val held = hold && !allowed
     val model = remember(url, held) {
         coil3.request.ImageRequest.Builder(context).data(url)
-            .apply { if (held) networkCachePolicy(coil3.request.CachePolicy.DISABLED) }
+            .apply { if (held) networkCachePolicy(coil3.request.CachePolicy.DISABLED); if (ShownPhotos.had(url)) crossfade(false) }
             .build()
     }
     Box(modifier.combinedClickable(
@@ -980,7 +981,7 @@ fun SaverImage(
     ), contentAlignment = Alignment.Center) {
         AsyncImage(
             model = model, contentDescription = contentDescription, contentScale = contentScale,
-            onSuccess = { missing = false; onSuccess?.invoke(it) },
+            onSuccess = { missing = false; ShownPhotos.add(url); onSuccess?.invoke(it) },
             onError = { if (held) missing = true },
             modifier = Modifier.matchParentSize(),
         )

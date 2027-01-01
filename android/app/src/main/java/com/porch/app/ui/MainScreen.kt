@@ -235,7 +235,8 @@ fun MainScreen() {
     LaunchedEffect(meId) {
         if (meId != null) { com.porch.app.data.MiniApps.tasks.open(meId, com.porch.app.data.MiniTable.AWHILE); com.porch.app.data.MiniApps.events.open(meId, com.porch.app.data.MiniTable.AWHILE); com.porch.app.data.MiniApps.notes.open(meId, com.porch.app.data.MiniTable.AWHILE)
             com.porch.app.data.MiniApps.plans.open(meId, com.porch.app.data.MiniTable.AWHILE)
-            com.porch.app.data.MiniApps.streaks.open(meId, com.porch.app.data.MiniTable.AWHILE); com.porch.app.data.MiniApps.streakLogs.open(meId, com.porch.app.data.MiniTable.AWHILE) }
+            com.porch.app.data.MiniApps.streaks.open(meId, com.porch.app.data.MiniTable.AWHILE); com.porch.app.data.MiniApps.streakLogs.open(meId, com.porch.app.data.MiniTable.AWHILE)
+            com.porch.app.notify.Reminders.openCards(meId) }
     }
     val scope = rememberCoroutineScope()
     val pager = androidx.compose.foundation.pager.rememberPagerState { tabs.size }
@@ -344,7 +345,12 @@ fun MainScreen() {
                         }
                     }
                 }
-                SnackbarHost(snackbar, if (dest?.hasRoute(ChatRoute::class) == true) Modifier.imePadding().padding(bottom = com.porch.app.ui.components.ABOVE_BOX) else Modifier)
+                SnackbarHost(snackbar, when {
+                    dest?.hasRoute(ChatRoute::class) == true -> Modifier.imePadding().padding(bottom = com.porch.app.ui.components.ABOVE_BOX)
+                    // over the round button on Home and Chats, not on top of it
+                    onTab && tabs[pager.currentPage].route.let { it == HomeRoute || it == ChatsRoute } -> Modifier.padding(bottom = 76.dp)
+                    else -> Modifier
+                })
             }
         },
         bottomBar = {

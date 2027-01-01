@@ -126,5 +126,6 @@ class InsightsTest {
         com.porch.app.ui.settings.GenderCardBody({}, {})
         com.porch.app.ui.settings.ReportProblemBody("problem", {}, "", {}, emptyList(), {}, {}, false, null, listOf(p.copy(status = "done", answer = "Fixed in the next version. Thank you!"))) {}
         com.porch.app.ui.settings.ProblemCard(p, false, {}, { _, _ -> }, {})
+        com.porch.app.ui.settings.ProblemCard(p.copy(id = 2, body = "Porch closed unexpectedly\nPorch 1.0.249 (10000249), Android 16\nThread: main\n\njava.lang.IllegalArgumentException: Max items must be higher than 1\niy1.q(:3)", files = emptyList()), false, {}, { _, _ -> }, {})
     } } }
 }

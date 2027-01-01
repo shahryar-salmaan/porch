@@ -160,6 +160,8 @@ class OwnerShots {
             shot("shop-$k", k != "name") { com.porch.app.ui.apps.ShopBody(shop, null, me, k, {}, false, {}, {}) }
         }
         shot("shop-item", true) { com.porch.app.ui.apps.ShopSheetBody(items.first { it.id == "starlight" }, shop, me, null, false, true, {}, {}, {}, { _, _ -> }) }
+        shot("shop-buying", true) { com.porch.app.ui.apps.ShopSheetBody(items.first { it.id == "bengaltiger" }, shop.copy(balance = 900), me, null, true, true, {}, {}, {}, { _, _ -> }) }
+        shot("shop-bought", true) { com.porch.app.ui.apps.ShopSheetBody(items.first { it.id == "bengaltiger" }, shop, me, null, false, true, {}, {}, {}, { _, _ -> }, bought = "Bengal tiger is yours") }
         shot("shop-theme") { com.porch.app.ui.apps.ShopSheetBody(items.first { it.id == "dusk" }, shop.copy(wears = emptyMap()), me, null, false, false, {}, {}, {}, { _, _ -> }) }
         shot("shop-chat-theme", true) { com.porch.app.ui.apps.ShopSheetBody(items.first { it.kind == "theme" }, shop, me, null, false, false, {}, {}, {}, { _, _ -> }) }
         shot("shop-tiles", true) { com.porch.app.ui.apps.ShopBody(shop.copy(items = items.filter { it.kind == "profile" }), null, me, "profile", {}, false, {}, {}) }

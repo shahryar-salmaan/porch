@@ -82,16 +82,20 @@ select test.expect_error($$select public.send_problem('problem', 'The app closes
 select test.ok(public.problem_upload_ok(:'p_bob' || '/' || gen_random_uuid() || '.jpg') and not public.problem_upload_ok(:'p_alice' || '/' || gen_random_uuid() || '.jpg'), 'pictures only in your own folder');
 select public.send_problem('problem', 'The app closes when I open Notes', 'Android 14') as pr \gset
 select test.ok((select count(*) = 1 from public.my_problems()), 'you see your own');
+select test.ok(public.staff_waiting() = '{}'::jsonb, 'nobody else gets a number');
 select test.expect_error($$select public.staff_problems()$$, 'not_allowed');
 select test.expect_error($$select * from public.problem_reports$$, 'permission denied');
 select set_config('request.jwt.claim.sub', :'carol', false);
 select test.expect_error($$select public.staff_problems()$$, 'not_allowed');   -- safety doesn't have this power
+select test.ok((public.staff_waiting() ->> 'problems')::int = 0, 'and no number');
 select set_config('request.jwt.claim.sub', :'alice', false);
 select public.set_staff_powers(:'p_carol', array['problems.handle']);
 select set_config('request.jwt.claim.sub', :'carol', false);
 select test.ok((select count(*) = 1 from public.staff_problems()), 'given by the owner, she does');
+select test.ok((public.staff_waiting() ->> 'problems')::int = 1, 'counted for the little number');
 select public.handle_problem(:pr, 'done', 'Fixed in the next version');
 select test.ok((select count(*) = 0 from public.staff_problems()) and (select count(*) = 1 from public.staff_problems(true)), 'done');
+select test.ok((public.staff_waiting() ->> 'problems')::int = 0, 'nothing waits');
 select set_config('request.jwt.claim.sub', :'bob', false);
 select test.ok((select status = 'done' and answer = 'Fixed in the next version' from public.my_problems()), 'and bob reads the answer');
 select test.expect_error(format($$select public.handle_problem(%s, 'new')$$, :pr), 'not_allowed');

@@ -4,8 +4,10 @@ import { toastAction } from '../../lib/feedback.jsx';
 import { viewAs } from '../../lib/viewAs.js';
 import { newId, save } from '../../lib/apps/store.js';
 import { dayLabel, daysInMonth, isoDay, monthName, showDay } from '../../lib/apps/dates.js';
-import { billsUntil, budgetLeft, calc, categoriesOf, categoryEmoji, debtLeft, goalEachMonth, goalSaved, isDebt, money, reportOf, round2, symbol, walletCsv, worthByMonth } from '../../lib/apps/wallet.js';
+import { billsUntil, budgetLeft, calc, categoriesOf, categoryEmoji, debtLeft, goalEachMonth, goalSaved, isDebt, money, categoryColor, monthSums, reportOf, round2, sharesOf, symbol, walletCsv, worthByMonth } from '../../lib/apps/wallet.js';
+import { seen } from '../../lib/apps/walletEyes.js';
 import { Icon } from '../Icons.jsx';
+import { SmallSign, WalletSign } from './WalletSign.jsx';
 import { Chips, Sheet } from './Shared.jsx';
 
 // The Wallet's second and third page, like WalletPlans.kt in the Android app: bills, debts, goals, the month's budget; and reports.
@@ -26,18 +28,18 @@ export function BudgetLine({ budget, spent, sign, onOpen }) {
   const [left, aDay] = budgetLeft(budget, spent, isoDay());
   return (
     <button type="button" className="wallet-box wallet-budget" onClick={onOpen}>
-      <span className="row between"><strong>{left >= 0 ? t('wp_left', { a: sign + money(left) }) : t('wp_over', { a: sign + money(-left) })}</strong><span className="muted small">{t('wp_of', { a: sign + money(budget) })}</span></span>
+      <span className="row between"><strong>{left >= 0 ? t('wp_left', { a: sign + seen(left) }) : t('wp_over', { a: sign + seen(-left) })}</strong><span className="muted small">{t('wp_of', { a: sign + seen(budget) })}</span></span>
       <Bar share={spent / budget} tone={left < 0 ? '' : 'ok'} />
-      {left > 0 && <span className="muted small">{t('wp_aDay', { a: sign + money(Math.floor(aDay)) })}</span>}
+      {left > 0 && <span className="muted small">{t('wp_aDay', { a: sign + seen(Math.floor(aDay)) })}</span>}
     </button>
   );
 }
 
-function PlanRow({ emoji, title, sub, amount, late, button, onButton, onOpen }) {
+function PlanRow({ emoji, color, title, sub, amount, late, button, onButton, onOpen }) {
   return (
     <div className="wallet-plan">
       <button type="button" className="ma-row wallet-row" onClick={onOpen}>
-        <span className="wallet-emoji">{emoji}</span>
+        <WalletSign emoji={emoji} color={color} />
         <span className="ma-open"><strong>{title}</strong><span className={`small ${late ? 'late' : 'muted'}`}>{sub}</span></span>
         <strong>{amount}</strong>
       </button>
@@ -49,18 +51,25 @@ function PlanRow({ emoji, title, sub, amount, late, button, onButton, onOpen }) 
 function BillRow({ p, cats, today, onPay, onOpen }) {
   const t = useT();
   const near = p.next_on && daysFrom(today, p.next_on) <= 7, income = p.flow === 'income';
-  return <PlanRow emoji={p.emoji || categoryEmoji(p.category, cats)} title={p.name} late={p.next_on < today} onOpen={() => onOpen(p)} onButton={() => onPay(p)}
+  return <PlanRow emoji={p.emoji || categoryEmoji(p.category, cats)} color={p.card ? '#6A3FC0' : categoryColor(p.category || 'Bills')} title={p.name} late={p.next_on < today} onOpen={() => onOpen(p)} onButton={() => onPay(p)}
     sub={[p.next_on && up(dueText(p.next_on, today, t)), p.repeats !== 'none' && t(`wp_r_${p.repeats}`), p.auto && t('wp_auto')].filter(Boolean).join(' · ')}
-    amount={(income ? '+' : '') + symbol(p.currency) + money(p.amount)} button={near && t(income ? 'wp_gotIt' : 'wp_paid')} />;
+    amount={(income ? '+' : '') + symbol(p.currency) + seen(p.amount)} button={near && t(income ? 'wp_gotIt' : p.card ? 'ma_payShort' : 'wp_paid')} />;
+}
+
+function DebtRow({ p, entries, today, onPay, onOpen }) {
+  const t = useT();
+  const left = debtLeft(p, entries), lent = p.kind === 'lent';
+  return <PlanRow emoji={p.emoji || (lent ? '🤝' : '🫴')} color={lent ? '#1FA35B' : '#E5484D'} title={p.name} amount={symbol(p.currency) + seen(left)} late={p.next_on && p.next_on < today} onOpen={() => onOpen(p)} onButton={() => onPay(p)} button={t(lent ? 'wp_gotBack' : 'wp_payBack')}
+    sub={[t(lent ? 'wp_owesYou' : 'wp_youOwe'), left < Number(p.amount) && t('wp_of', { a: symbol(p.currency) + seen(p.amount) }), p.next_on && dueText(p.next_on, today, t)].filter(Boolean).join(' · ')} />;
 }
 
 const byDay = (a, b) => ((a.next_on || '9') < (b.next_on || '9') ? -1 : 1);
 
 /** Bills of the next days, on the Wallet's first page, only when there are any. */
-export function ComingUp({ plans, cats, onPay, onOpen }) {
+export function ComingUp({ plans, entries, cats, onPay, onOpen }) {
   const t = useT(), today = isoDay();
-  const soon = plans.filter((p) => p.kind === 'bill' && !p.done && p.next_on && daysFrom(today, p.next_on) <= 7).sort(byDay);
-  return soon.length > 0 && <section><h3>{t('wp_coming')}</h3><div className="wallet-box">{soon.slice(0, 4).map((p) => <BillRow key={p.id} {...{ p, cats, today, onPay, onOpen }} />)}</div></section>;
+  const soon = plans.filter((p) => (p.kind === 'bill' || isDebt(p)) && !p.done && p.next_on && daysFrom(today, p.next_on) <= 7).sort(byDay);
+  return soon.length > 0 && <section><h3>{t('wp_coming')}</h3><div className="wallet-box">{soon.slice(0, 4).map((p) => (isDebt(p) ? <DebtRow key={p.id} {...{ p, entries, today, onPay, onOpen }} /> : <BillRow key={p.id} {...{ p, cats, today, onPay, onOpen }} />))}</div></section>;
 }
 
 function Part({ title, side, add, onAdd, hint, children }) {
@@ -86,33 +95,29 @@ export function PlansPage({ plans, entries, accounts, cats, main, spent, onNew, 
     <>
       <Part title={t('wp_budget')} add={t('wp_set')} onAdd={budgets.length ? null : () => onNew('budget')} hint={!budgets.length && t('wp_budgetHint')}>
         {budgets.map((b) => (b.currency === main ? <BudgetLine key={b.id} budget={Number(b.amount)} spent={spent} sign={sign} onOpen={() => onOpen(b)} />
-          : <button key={b.id} type="button" className="link" onClick={() => onOpen(b)}>{symbol(b.currency)}{money(b.amount)} {b.currency}</button>))}
+          : <button key={b.id} type="button" className="link" onClick={() => onOpen(b)}>{symbol(b.currency)}{seen(b.amount)} {b.currency}</button>))}
       </Part>
-      <Part title={t('wp_bills')} side={rest > 0 && t('wp_toPay', { a: sign + money(rest) })} add={t('ma_add')} onAdd={() => onNew('bill')} hint={!bills.length && t('wp_billsHint')}>
+      <Part title={t('wp_bills')} side={rest > 0 && t('wp_toPay', { a: sign + seen(rest) })} add={t('ma_add')} onAdd={() => onNew('bill')} hint={!bills.length && t('wp_billsHint')}>
         <div className="wallet-box">{bills.map((p) => <BillRow key={p.id} {...{ p, cats, today, onPay, onOpen }} />)}</div>
       </Part>
-      <Part title={t('wp_debts')} side={[toGet > 0 && t('wp_toGet', { a: sign + money(toGet) }), toGive > 0 && t('wp_toGive', { a: sign + money(toGive) })].filter(Boolean).join(' · ')} add={t('ma_add')} onAdd={() => onNew('lent')} hint={!debts.length && t('wp_debtsHint')}>
-        <div className="wallet-box">{debts.map((p) => {
-          const left = debtLeft(p, entries), lent = p.kind === 'lent';
-          return <PlanRow key={p.id} emoji={p.emoji || (lent ? '🤝' : '🫴')} title={p.name} amount={symbol(p.currency) + money(left)} late={p.next_on && p.next_on < today} onOpen={() => onOpen(p)} onButton={() => onPay(p)} button={t(lent ? 'wp_gotBack' : 'wp_payBack')}
-            sub={[t(lent ? 'wp_owesYou' : 'wp_youOwe'), left < Number(p.amount) && t('wp_of', { a: symbol(p.currency) + money(p.amount) }), p.next_on && dueText(p.next_on, today, t)].filter(Boolean).join(' · ')} />;
-        })}</div>
+      <Part title={t('wp_debts')} side={[toGet > 0 && t('wp_toGet', { a: sign + seen(toGet) }), toGive > 0 && t('wp_toGive', { a: sign + seen(toGive) })].filter(Boolean).join(' · ')} add={t('ma_add')} onAdd={() => onNew('lent')} hint={!debts.length && t('wp_debtsHint')}>
+        <div className="wallet-box">{debts.map((p) => <DebtRow key={p.id} {...{ p, entries, today, onPay, onOpen }} />)}</div>
       </Part>
       <Part title={t('wp_goals')} add={t('ma_add')} onAdd={() => onNew('goal')} hint={!goals.length && t('wp_goalsHint')}>
         <div className="wallet-box">{goals.map((p) => {
           const saved = goalSaved(p, accounts, entries), each = goalEachMonth(p, saved, today), full = saved >= Number(p.amount), s = symbol(p.currency);
           return (
             <div key={p.id} className="wallet-goal">
-              <PlanRow emoji={p.emoji || '🎯'} title={p.name} amount={`${Math.min(100, Math.floor((saved * 100) / p.amount))}%`} sub={t('wp_saved', { a: s + money(saved), b: s + money(p.amount) })} onOpen={() => onOpen(p)}
+              <PlanRow emoji={p.emoji || '🎯'} color="#2F8FD8" title={p.name} amount={`${Math.min(100, Math.floor((saved * 100) / p.amount))}%`} sub={t('wp_saved', { a: s + seen(saved), b: s + seen(p.amount) })} onOpen={() => onOpen(p)}
                 button={full ? t('wp_done') : !p.account_id && t('wp_putAside')} onButton={() => (full ? save('wallet_plans', { ...p, done: true }) : setAside(p))} />
               <Bar share={saved / p.amount} tone="ok" />
-              {each != null && <p className="muted small">{t('wp_each', { a: s + money(Math.ceil(each)), m: monthName(p.next_on.slice(0, 7), t.lang) })}</p>}
+              {each != null && <p className="muted small">{t('wp_each', { a: s + seen(Math.ceil(each)), m: monthName(p.next_on.slice(0, 7), t.lang) })}</p>}
             </div>
           );
         })}</div>
       </Part>
       {done.length > 0 && <button type="button" className="link small" onClick={() => setOld(!old)}>{t(old ? 'wp_hideDone' : 'wp_showDone', { n: done.length })}</button>}
-      {old && <div className="wallet-box">{done.slice(0, 50).map((p) => <PlanRow key={p.id} emoji={p.emoji || '✅'} title={p.name} sub={t(`wp_k_${p.kind}`)} amount={symbol(p.currency) + money(p.amount)} onOpen={() => onOpen(p)} />)}</div>}
+      {old && <div className="wallet-box">{done.slice(0, 50).map((p) => <PlanRow key={p.id} emoji={p.emoji || '✅'} color="#7A8594" title={p.name} sub={t(`wp_k_${p.kind}`)} amount={symbol(p.currency) + seen(p.amount)} onOpen={() => onOpen(p)} />)}</div>}
       {aside && <AsideSheet plan={aside} onClose={() => setAside(null)} />}
     </>
   );
@@ -169,13 +174,13 @@ export function PlanSheet({ start, isNew, accounts, cats, entries, onClose }) {
         {currencies.length > 1 && isNew && <Chips label={t('ma_currency')} value={p.currency} onPick={(currency) => { set({ currency, account_id: null, auto: false }); setFrom(''); }} options={currencies.map((c) => [c, c])} />}
         {bill && pick(t('wp_howOften'), p.repeats, (repeats) => set({ repeats }), REPEATS.map((r) => [r, t(`wp_r_${r}`)]))}
         {!budget && <label>{t(bill ? 'wp_nextTime' : goal ? 'wp_haveBy' : 'wp_backBy')}<input type="date" value={p.next_on || ''} onChange={(e) => set({ next_on: e.target.value || null })} /></label>}
-        {bill && <><span className="ma-field">{t('ma_category')}</span><div className="chip-row wrap-chips">{categoriesOf(p.flow, cats).map((c) => <button key={c.name} type="button" className={`chip ${p.category.toLowerCase() === c.name.toLowerCase() ? 'on' : ''}`} onClick={() => set({ category: c.name })}>{c.emoji} {c.name}</button>)}</div></>}
+        {bill && <><span className="ma-field">{t('ma_category')}</span><div className="chip-row wrap-chips">{categoriesOf(p.flow, cats).map((c) => <button key={c.name} type="button" className={`chip ${p.category.toLowerCase() === c.name.toLowerCase() ? 'on' : ''}`} onClick={() => set({ category: c.name })}><SmallSign emoji={c.emoji} /> {c.name}</button>)}</div></>}
         {same.length > 0 && (bill || goal) && pick(t(goal ? 'wp_keptIn' : income ? 'wp_goesTo' : 'wp_paidFrom'), p.account_id || '', (id) => set({ account_id: id || null, auto: p.auto && Boolean(id) }), [['', t(goal ? 'wp_byHand' : 'wp_askMe')], ...same.map((a) => [a.id, a.name])])}
         {goal && p.account_id && <p className="muted small">{t('wp_wholeAccount')}</p>}
         {debt && isNew && same.length > 0 && pick(t(p.kind === 'lent' ? 'wp_cameFrom' : 'wp_wentInto'), from, setFrom, [['', t('wp_dontCount')], ...same.map((a) => [a.id, a.name])])}
         {bill && p.account_id && <label className="check"><input type="checkbox" checked={p.auto} onChange={(e) => set({ auto: e.target.checked })} /> <span>{t('wp_autoSet')}<br /><span className="muted small">{t('wp_autoHelp')}</span></span></label>}
         {(debt || goal) && <label>{t('ma_note')}<input maxLength={300} value={p.note} onChange={(e) => set({ note: e.target.value })} /></label>}
-        {history.length > 0 && <div><span className="ma-field">{t('wp_soFar')}</span>{history.map((e) => <div key={e.id} className="row between small"><span>{dayLabel(e.happened_on, t)}</span><span>{e.kind === 'income' ? '+' : '−'}{symbol(p.currency)}{money(e.amount)}</span></div>)}</div>}
+        {history.length > 0 && <div><span className="ma-field">{t('wp_soFar')}</span>{history.map((e) => <div key={e.id} className="row between small"><span>{dayLabel(e.happened_on, t)}</span><span>{e.kind === 'income' ? '+' : '−'}{symbol(p.currency)}{seen(e.amount)}</span></div>)}</div>}
         {!viewAs && <div className="row between">
           {isNew ? <span /> : <span className="row"><button type="button" className="btn danger" onClick={remove}>{t('delete')}</button>{!budget && <button type="button" className="btn" onClick={() => { save('wallet_plans', { ...start, done: !start.done }); onClose(); }}>{t(start.done ? 'wp_reopen' : 'wp_finished')}</button>}</span>}
           <button className="btn primary" disabled={!ok}>{t('save')}</button>
@@ -189,7 +194,7 @@ export function PlanSheet({ start, isNew, accounts, cats, entries, onClose }) {
 export function ReportsPage({ month, flows, entries, accounts, byId, cats, sign }) {
   const t = useT();
   const r = reportOf(flows, month, isoDay()), worth = worthByMonth(accounts, entries, month), kept = round2(r.earned - r.spent);
-  const signed = (v) => (v < 0 ? '−' : '') + sign + money(Math.abs(v));
+  const signed = (v) => (v < 0 ? '−' : '') + sign + seen(Math.abs(v));
   function table() {
     const url = URL.createObjectURL(new Blob([walletCsv(entries, byId)], { type: 'text/csv' }));
     Object.assign(document.createElement('a'), { href: url, download: `porch-wallet-${isoDay()}.csv` }).click();
@@ -199,17 +204,35 @@ export function ReportsPage({ month, flows, entries, accounts, byId, cats, sign 
   return (
     <>
       <div className="wallet-tiles">
-        {tile(t('ma_income'), sign + money(r.earned))}
-        {tile(t('ma_expense'), sign + money(r.spent), t('wp_perDay', { a: sign + money(Math.round(r.aDay)) }))}
+        {tile(t('ma_income'), sign + seen(r.earned))}
+        {tile(t('ma_expense'), sign + seen(r.spent), t('wp_perDay', { a: sign + seen(Math.round(r.aDay)) }))}
         {tile(t(kept < 0 ? 'wp_moreOut' : 'wp_kept'), signed(kept), r.earned > 0 && kept >= 0 && t('wp_keptShare', { n: Math.round((kept * 100) / r.earned) }))}
-        {tile(t('wp_biggest'), r.biggest ? sign + money(r.biggest.amount) : t('wp_nothingYet'), r.biggest && (r.biggest.note || r.biggest.category))}
+        {tile(t('wp_biggest'), r.biggest ? sign + seen(r.biggest.amount) : t('wp_nothingYet'), r.biggest && (r.biggest.note || r.biggest.category))}
       </div>
+      {r.spent > 0 && <Part title={t('wp_where')}><div className="wallet-box"><SpentRing parts={sharesOf(monthSums(flows, month).byCategory)} all={r.spent} sign={sign} /></div></Part>}
       {r.changes.length > 0 && <Part title={t('wp_against')} side={month === isoDay().slice(0, 7) && t('wp_notOver')}>
-        <div className="wallet-box">{r.changes.map(([c, a, b]) => <div key={c} className="wallet-change"><span>{categoryEmoji(c, cats)} {c}</span><span className="row"><Icon name={a > b ? 'up' : 'down'} size={17} /> {t(a > b ? 'wp_more' : 'wp_less', { a: sign + money(round2(Math.abs(a - b))) })}</span></div>)}</div>
+        <div className="wallet-box">{r.changes.map(([c, a, b]) => <div key={c} className="wallet-change"><span className="row"><WalletSign emoji={categoryEmoji(c, cats)} color={categoryColor(c)} size={30} /> {c}</span><span className="row"><Icon name={a > b ? 'up' : 'down'} size={17} /> {t(a > b ? 'wp_more' : 'wp_less', { a: sign + seen(round2(Math.abs(a - b))) })}</span></div>)}</div>
       </Part>}
-      <Part title={t('wp_together')} side={t('wp_monthEnds')}><WorthLine worth={worth} signed={signed} /></Part>
+      <Part title={t('wp_together')} side={t('wp_monthEnds')}><WorthLine worth={worth} signed={signed} />
+        {worth.length > 1 && <div className="ma-two" style={{ marginTop: 10 }}>{[['wp_began', worth.at(-2)[1]], [month === isoDay().slice(0, 7) ? 'wp_now' : 'wp_ended', worth.at(-1)[1]]].map(([k, v]) => <span key={k}><span className="muted small">{t(k)}</span><br /><strong>{signed(v)}</strong></span>)}</div>}</Part>
       {!viewAs && <button type="button" className="btn" style={{ marginTop: 12 }} onClick={table}><Icon name="download" size={18} /> {t('wp_table')}</button>}
     </>
+  );
+}
+
+/** Where the money went, as a ring: the biggest five, and the rest together. */
+function SpentRing({ parts, all, sign }) {
+  const t = useT();
+  const color = (n) => (n ? categoryColor(n) : 'var(--muted)'), gap = parts.length > 1 ? 0.7 : 0;
+  const starts = parts.map((_, i) => parts.slice(0, i).reduce((k, [, v]) => k + (v * 100) / all, 0));
+  return (
+    <div className="wallet-ring">
+      <div>
+        <svg viewBox="0 0 132 132" aria-hidden="true">{parts.map(([n, v], i) => <circle key={n} cx="66" cy="66" r="56" fill="none" strokeWidth="20" pathLength="100" stroke={color(n)} strokeDasharray={`${Math.max(0.2, (v * 100) / all - gap)} 100`} strokeDashoffset={-(starts[i] + gap / 2)} />)}</svg>
+        <span className="muted small">{t('ma_expense')}</span><strong>{sign}{seen(Math.round(all))}</strong>
+      </div>
+      <ul>{parts.map(([n, v]) => <li key={n}><i style={{ background: color(n) }} /><span>{n || t('wp_rest')}</span><strong>{Math.round((v * 100) / all)}%</strong></li>)}</ul>
+    </div>
   );
 }
 

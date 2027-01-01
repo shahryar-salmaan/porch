@@ -860,6 +860,7 @@ private fun OneChat(
     var menuFor by remember(chatId, me.id) { mutableStateOf<Message?>(null) }
     var forwarding by remember(chatId, me.id) { mutableStateOf<List<Message>>(emptyList()) }   // messages being forwarded
     val pick = remember(chatId, me.id) { MessagePicker() }   // several messages at once
+    var infoFor by remember(chatId, me.id) { mutableStateOf<Long?>(null) }   // "Message info"
     var unsending by remember(chatId, me.id) { mutableStateOf<List<Message>>(emptyList()) }
     // Only "is it up?": the screen isn't redrawn for every step of the keyboard's slide.
     val imeInsets = androidx.compose.foundation.layout.WindowInsets.ime
@@ -2027,6 +2028,7 @@ private fun OneChat(
                 onForward = { forwarding = listOf(m) },
                 onRemove = if (ownerMayRemove(m, me)) ({ removing = m }) else null,
                 onSelect = if (com.porch.app.data.ViewAs.on) null else ({ stickersOpen = false; galleryOpen = false; plusOpen = false; keyboard?.hide(); pick.start(m.id) }),
+                onInfo = if (!com.porch.app.data.ViewAs.on && hasInfo(m, me.id, kind == "group")) ({ infoFor = m.id }) else null,
             )
         }
         if (forwarding.isNotEmpty()) com.porch.app.ui.components.SendPostSheet(post = null, forward = forwarding, onDismiss = { forwarding = emptyList(); pick.stop() })
@@ -2200,7 +2202,7 @@ private fun OneChat(
         PorchSheet("Reactions", onDismiss = { reactorsFor = null }) { close ->
             Column(Modifier.padding(horizontal = Space.sm)) {
                 list.forEach { r ->
-                    val who = members.firstOrNull { it.profile?.id == r.profileId }?.profile
+                    val who = byId[r.profileId]?.profile   // (also someone who left)
                     ItemRow(if (r.profileId == me.id) "You" else (nameOf(r.profileId) ?: "Someone"), who?.let { "@${it.username}" },
                         leading = { Avatar(who?.avatarUrl, who?.displayName ?: "?", 44.dp) },
                         trailing = {
@@ -2232,6 +2234,7 @@ private fun OneChat(
             } },
             onDismiss = { unreacting = null })
     }
+    infoFor?.let { id -> messages.firstOrNull { it.id == id } }?.let { m -> MessageInfoSheet(m, members, me.id, { nameOf(it) }, onOpenProfile) { infoFor = null } }
     if (unsending.isNotEmpty()) UnsendPicked(unsending, onDismiss = { unsending = emptyList() }) { l -> pick.stop(); merge(l) }
     deleting?.let { m ->
         ConfirmDialog("Unsend message?", "This will remove the message from the conversation for everyone.", "Unsend", danger = true,

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ShopBuy, useShopTilt } from './ShopMotion.jsx';
+import { JustBought, ShopBuy, useShopTilt } from './ShopMotion.jsx';
 import ListLoading from './ListLoading.jsx';
 import { supabase } from '../supabase.js';
 import { useApp } from '../lib/live.js';
@@ -165,17 +165,19 @@ export function ShopItemSheet({ item, shop, onClose, onShop }) {
   const [query, setQuery] = useState('');
   const [to, setTo] = useState(null);
   const [price, setPrice] = useState(String(item.price));
+  const [bought, setBought] = useState(null); // what the sheet says once it is paid
+  const [tools, setTools] = useState(false);
   const request = useRef(null); // { id, what }: trying the same again keeps its number, so it can't pay twice
   const enough = shop.balance >= item.price;
   const left = shop.balance - item.price;
 
   async function run(work, done, close = true) {
-    if (busy) return;
+    if (busy || bought) return;
     setBusy(true);
     const { data, error } = await resultOf(work);
     setBusy(false);
     if (error) { showError(error); if (/shop_(price|gone|has)/.test(error.message)) onShop(); return; }
-    if (done) toast(done);
+    if (typeof done === 'function') done(); else if (done) toast(done);
     onShop(data?.items ? data : undefined);
     if (close) onClose();
   }
@@ -183,7 +185,7 @@ export function ShopItemSheet({ item, shop, onClose, onShop }) {
     const what = `${item.id}/${person?.id || ''}`;
     if (request.current?.what !== what) request.current = { id: crypto.randomUUID(), what };
     return run(() => supabase.rpc('buy_from_shop', { p_item: item.id, p_price: item.price, p_to: person?.id || null, p_request: request.current.id }),
-      person ? t('shopGiven', { name: person.display_name }) : t('shopBought', { name: item.name }));
+      () => setBought(person ? t('shopGiven', { name: person.display_name }) : t('shopBought', { name: item.name })), false); // stays open: what you got takes the place of the buttons
   };
   const wear = (on) => run(() => supabase.rpc('wear_shop_item', { p_kind: item.kind, p_item: on ? item.id : null }));
   const ownerSave = (onSale) => run(() => supabase.rpc('owner_shop_item', { p_item: item.id, p_price: Number(price) || 0, p_on_sale: onSale }), t('saved'));
@@ -215,9 +217,10 @@ export function ShopItemSheet({ item, shop, onClose, onShop }) {
           </>
         ) : (
           <>
-            {item.kind === 'theme' ? <ThemeTalk item={item} />
+            <JustBought yes={Boolean(bought)}>{item.kind === 'theme' ? <ThemeTalk item={item} />
               : item.kind === 'bubble' ? <BubbleTalk item={item} />
-              : <Preview me={to || me} look={{ ...(to ? {} : wornItems(shop)), [item.kind]: item }} whole={item.kind === 'profile' || item.kind === 'effect'} />}
+              : <Preview me={to || me} look={{ ...(to ? {} : wornItems(shop)), [item.kind]: item }} whole={item.kind === 'profile' || item.kind === 'effect'} />}</JustBought>
+            {bought ? <Bought title={bought} about={t(to ? 'shopGotGift' : item.kind === 'theme' ? 'shopGotTheme' : 'shopGotWorn')} left={shop.balance} onDone={onClose} /> : <>
             <p className="muted small shop-about">{item.kind === 'theme' ? t('shop_theme_about') : t(to ? 'shopGiftAbout' : item.price ? 'shopKeep' : 'shopFreeAbout')}</p>
             {to ? (
               <>
@@ -226,13 +229,14 @@ export function ShopItemSheet({ item, shop, onClose, onShop }) {
               </>
             ) : (
               <>
-                {!item.owned && item.on_sale && <ShopBuy key={item.id + '/' + item.price} price={item.price} busy={busy} enough={enough} onBuy={() => buy(null)} />}
+                {!item.owned && item.on_sale && <ShopBuy key={item.id + '/' + item.price} price={item.price} busy={busy} enough={enough} onBuy={() => buy(null)} onGive={() => setGiving(true)} />}
                 {item.owned && item.kind !== 'theme' && <button type="button" className="btn primary" disabled={busy} onClick={() => wear(!worn(item, shop))}>{t(worn(item, shop) ? 'shopTakeOff' : 'shopUse')}</button>}
-                {item.on_sale && <button type="button" className="btn" disabled={busy || !enough} onClick={() => setGiving(true)}><Icon name="gift" size={18} /> {t('shopGive')}</button>}
+                {item.on_sale && item.owned && <button type="button" className="btn" disabled={busy || !enough} onClick={() => setGiving(true)}><Icon name="gift" size={18} /> {t('shopGive')}</button>}
               </>
             )}
             {item.on_sale && item.price > 0 && (to || !item.owned || !enough) && <p className="muted small shop-about">{enough ? t('coinsLeft', { n: t.num(left) }) : t('shopNeed', { n: t.num(-left) })}</p>}
-            {staff.role === 'owner' && !to && (
+            {staff.role === 'owner' && !to && !tools && <button type="button" className="link small muted shop-tools" onClick={() => setTools(true)}>{t('shopTools')}</button>}
+            {staff.role === 'owner' && !to && tools && (
               <div className="shop-owner">
                 <label className="small muted" htmlFor="shop-price">{t('shopOwner')}</label>
                 <div className="row">
@@ -242,9 +246,23 @@ export function ShopItemSheet({ item, shop, onClose, onShop }) {
                 </div>
               </div>
             )}
+            </>}
           </>
         )}
       </div>
+    </div>
+  );
+}
+
+/** In the buttons' place once it is paid. */
+function Bought({ title, about, left, onDone }) {
+  const t = useT();
+  return (
+    <div className="shop-got">
+      <p className="shop-got-title" role="status"><i><Icon name="check" size={18} strokeWidth={2.6} /></i>{title}</p>
+      <p className="muted small">{about}</p>
+      <p><strong>{t('shopLeftNow', { n: t.num(left) })}</strong></p>
+      <button type="button" className="btn primary" autoFocus onClick={onDone}>{t('done')}</button>
     </div>
   );
 }

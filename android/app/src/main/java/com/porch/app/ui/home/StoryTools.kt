@@ -22,7 +22,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
@@ -52,7 +51,8 @@ internal fun ToolColumn(tools: List<StoryTool>, modifier: Modifier = Modifier, o
 private fun ToolRow(icon: ImageVector, label: String, name: Boolean, onClick: () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         AnimatedVisibility(name, enter = fadeIn(), exit = fadeOut()) {
-            Text(label, color = Color.White, style = MaterialTheme.typography.labelLarge.copy(shadow = Shadow(Color.Black.copy(alpha = 0.7f), Offset(0f, 1f), 6f)), modifier = Modifier.padding(end = 9.dp))
+            // on a dark patch: over a white card the words couldn't be read
+            Text(label, color = Color.White, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(end = 6.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.7f)).padding(horizontal = 10.dp, vertical = 5.dp))
         }
         RoundTool(icon, label, onClick = onClick)
     }

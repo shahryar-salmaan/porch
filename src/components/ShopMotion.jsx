@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useT } from '../lib/i18n.jsx';
+import { Icon } from './Icons.jsx';
 import { purchaseStep, tilt } from '../lib/motion.js';
 
 // Keep the hit target fixed. Only the label follows a fine pointer.
@@ -34,11 +35,13 @@ export function useShopTilt(ready) {
 }
 
 // The click is the only commit point. Holding never submits on a timer.
-export function ShopBuy({ price, busy, enough, onBuy }) {
+// Two buttons that stay where they are, only their words change (the same in ShopBuy.kt).
+export function ShopBuy({ price, busy, enough, onBuy, onGive }) {
   const t = useT();
   const press = useRef(null);
   const [review, setReview] = useState(false);
-  const label = price ? t('shopBuy', { n: t.num(price) }) : t('shopGetFree');
+  const asked = useRef(0);
+  const label = price ? t(review ? 'shopYesBuy' : 'shopBuy', { n: t.num(price) }) : t('shopGetFree');
   function cancel(e) {
     press.current = null;
     e.currentTarget.removeAttribute('data-holding');
@@ -64,17 +67,21 @@ export function ShopBuy({ price, busy, enough, onBuy }) {
   function activate(e) {
     const action = purchaseStep(price, review, e.detail ? press.current?.elapsed : 0);
     cancel(e);
-    if (action === 'review') setReview(true);
-    else { setReview(false); onBuy(); }
+    if (busy) return;
+    if (action === 'review') { setReview(true); asked.current = e.timeStamp; }
+    else if (!review || e.timeStamp - asked.current > 350) onBuy(); // a quick double tap isn't a yes
   }
   return <>
-    <button type="button" className="btn primary motion-buy" disabled={busy || !enough} aria-busy={busy}
+    <button type="button" className="btn primary motion-buy" disabled={!enough} aria-busy={busy}
       onPointerDown={start} onPointerUp={release} onPointerLeave={leave} onPointerCancel={cancel} onBlur={cancel}
       onClick={activate} onPointerMove={magnet}>
-      <span>{busy ? t('loading') : review ? t('confirm') + ' · ' + label : label}</span>
+      <span key={busy ? 2 : review ? 1 : 0}>{busy ? t('shopBuying') : label}</span>
     </button>
-    {price > 0 && !busy && (review
-      ? <button type="button" className="btn" onClick={() => setReview(false)}>{t('cancel')}</button>
-      : enough && <p className="small muted center">{t('shopHoldHint')}</p>)}
+    <button type="button" className="btn" disabled={busy || (!review && !enough)} onClick={() => (review ? setReview(false) : onGive())}>{review && !busy ? t('notNow') : <><Icon name="gift" size={18} /> {t('shopGive')}</>}</button>
   </>;
+}
+
+/** What you look at, with a little jump and light around it the moment it becomes yours. */
+export function JustBought({ yes, children }) {
+  return <div className={yes ? 'just-bought' : undefined}>{children}{yes && <div className="sparks" aria-hidden="true">{Array.from({ length: 18 }, (_, i) => <i key={i} style={{ '--x': `${Math.round(Math.cos(i * 2.4) * (24 + (i % 5) * 6))}cqw`, '--y': `${Math.round(Math.sin(i * 2.4) * (60 + (i % 5) * 16))}px`, '--c': ['#e0a100', '#ffe08a', '#7cc4ff', '#ff9ec4'][i % 4] }} />)}</div>}</div>;
 }

@@ -57,6 +57,8 @@ import { dotsFollow, typingWords } from '../lib/typing.js';
 import { porchPlace, sharedProfileName } from '../lib/porchLinks.js';
 import { SharedProfileCard } from './SharedProfile.jsx';
 import { SendPostSheet, SharedPostCard, sharedPostId } from './SendPost.jsx';
+import { MessageInfo } from './MessageInfo.jsx';
+import { hasInfo } from '../lib/messageInfo.js';
 import { PickBar, PickOver, tooManyPicked } from './PickBar.jsx';
 import { canPick, pickedWords, tapPick } from '../lib/pickMessages.js';
 import { StoryPicture, StoryViewer, storyFromReply, SUPER_HEART } from './Stories.jsx';
@@ -468,6 +470,7 @@ function OneChat({ chatId }) {
   }
   const [forwarding, setForwarding] = useState(null); // messages being forwarded to other chats
   const [pickIds, setPickIds] = useState(null); // several messages at once: their ids, or null
+  const [infoFor, setInfoFor] = useState(null); // "Message info": its id
   const stopPicking = useCallback(() => setPickIds(null), []);
   useEffect(() => setPickIds(null), [chatId]);
   const [searching, setSearching] = useState(false); // the search bar under the chat's title
@@ -1119,6 +1122,7 @@ function OneChat({ chatId }) {
     if (action === 'reply') setReplyTo(m);
     if (action === 'edit') setEditing(m);
     if (action === 'copy') navigator.clipboard?.writeText(m.body);
+    if (action === 'info') return setInfoFor(m.id);
     if (action === 'pick') return setPickIds([m.id]);
     if (action === 'forward') setForwarding([m.refs || m]); // (your own just-sent photos show from this device)
     if (action === 'remove') return removeForAll(m);
@@ -1287,6 +1291,7 @@ function OneChat({ chatId }) {
               {m.id === freshFirst && <NewLine onSeen={sawLine} />}
               <Message
                 removes={mayRemove(m)}
+                info={!viewAs && hasInfo(m, me.id, chat.kind === 'group')}
                 pick={pickIds && canPick(m) ? pickIds.includes(m.id) : null}
                 onPick={() => pickOne(m)}
                 flash={flash === m.id}
@@ -1405,6 +1410,7 @@ function OneChat({ chatId }) {
             setUnreacting(null);
           }} />
       )}
+      {infoFor && byId[infoFor] && <MessageInfo m={byId[infoFor]} members={members} meId={me.id} onClose={() => setInfoFor(null)} />}
       {forwarding && <SendPostSheet messages={forwarding} onClose={() => { setForwarding(null); stopPicking(); }} />}
     </div>
   );
@@ -1455,7 +1461,7 @@ function QuoteThumb({ ref_, viewer }) {
   return <span className="quote-thumb">{url && <img src={url} alt="" loading="lazy" />}</span>;
 }
 
-function Message({ m: msg, removes = false, pick = null, onPick, onJump = null, flash = false, canPin, pinned, fromMe, sender, inGroup = false, showSender, showAvatar, first, last, replied, repliedSender, members, onAction, reacts, meId, onReact: saveReact, onRetry, onDiscard, canCall = false }) {
+function Message({ m: msg, removes = false, info = false, pick = null, onPick, onJump = null, flash = false, canPin, pinned, fromMe, sender, inGroup = false, showSender, showAvatar, first, last, replied, repliedSender, members, onAction, reacts, meId, onReact: saveReact, onRetry, onDiscard, canCall = false }) {
   // the one you just picked pops up; the ones that load with the chat are simply there
   const [picked, setPicked] = useState(null);
   const onReact = (kind) => { setPicked(kind); saveReact(kind); };
@@ -1672,7 +1678,7 @@ function Message({ m: msg, removes = false, pick = null, onPick, onJump = null, 
         {m.expires_at && last && !deleted && !m.failed && <TimeLeft until={Date.parse(m.expires_at)} />}
         {showTime && !deleted && <span className="msg-time-out">{time}</span>}
         {actions && (
-          <MessageActions removes={removes} hasReacts={reacts?.some((r) => viewAs || r.profile_id !== meId)} canPin={canPin} pinned={pinned}
+          <MessageActions info={info} removes={removes} hasReacts={reacts?.some((r) => viewAs || r.profile_id !== meId)} canPin={canPin} pinned={pinned}
             at={actions} fromMe={fromMe} m={m} reactSet={reactSet} myReact={myReact} t={t}
             onReact={(k) => { setActions(null); onReact(k); }}
             onMore={() => { setActions(null); setAllEmojis(true); }}
@@ -1844,7 +1850,7 @@ function RemoveReactions({ rows, nameOf, onRemove, onClose }) {
   );
 }
 
-function MessageActions({ removes, hasReacts, canPin, pinned, at, fromMe, m, reactSet, myReact, t, onReact, onMore, onAction, onClose }) {
+function MessageActions({ info, removes, hasReacts, canPin, pinned, at, fromMe, m, reactSet, myReact, t, onReact, onMore, onAction, onClose }) {
   // the finger lifting after a long press can send a click: it mustn't close what just opened
   const openedAt = useRef(Date.now());
   const sheetRef = useRef(null);
@@ -1862,6 +1868,7 @@ function MessageActions({ removes, hasReacts, canPin, pinned, at, fromMe, m, rea
     m.body && ['copy', t('copy'), 'copy'],
     canForward(m) && ['forward', t('forward'), 'send'],
     !viewAs && canPick(m) && ['pick', t('pickMessages'), 'check'],
+    info && ['info', t('messageInfo'), 'info'],
     fromMe && !viewAs && canEdit(m, m.sender_id) && ['edit', t('edit'), 'edit'],
     removes && hasReacts && ['unreact', t('actReactions'), 'smile', t('ownUnreact')],
     removes ? ['remove', t('remove'), 'trash', t('ownRemoveAll')] : fromMe && ['delete', t('unsendMessage'), 'trash'],

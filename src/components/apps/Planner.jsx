@@ -5,7 +5,7 @@ import { useT } from '../../lib/i18n.jsx';
 import { ask, toastAction } from '../../lib/feedback.jsx';
 import { viewAs } from '../../lib/viewAs.js';
 import { newId, save, useRows } from '../../lib/apps/store.js';
-import { moneyDays } from '../../lib/apps/wallet.js';
+import { balance, cardsDue, moneyDays } from '../../lib/apps/wallet.js';
 import { EVENT_COLORS, REPEATS, TASK_GROUPS, birthdaysOn, eventColor, happensOn, holiday, parseQuick, sameDayIn, taskGroup, taskOrder, ticked } from '../../lib/apps/planner.js';
 import { addDays, clock, dayLabel, isoDay, isoTime, monthGrid, showDay } from '../../lib/apps/dates.js';
 import { startsHere } from '../../lib/apps/start.js';
@@ -176,6 +176,13 @@ function TaskSheet({ start, lists, onClose }) {
   );
 }
 
+/** Cards to pay, for the Calendar. On the page only when a card has its day, so nobody else loads every entry. */
+function CardDays({ accounts, who, onCards }) {
+  const { rows, ready } = useRows('wallet_entries', who), today = isoDay();
+  useEffect(() => { if (ready) onCards(cardsDue(accounts, Object.fromEntries(accounts.map((a) => [a.id, balance(a, rows)])), rows, today)); }, [accounts, rows, ready, today, onCards]);
+  return null;
+}
+
 /** A month at a glance: your events, tasks with a date and friends' birthdays, and the chosen day's plan. */
 export function Calendar() {
   const t = useT();
@@ -185,8 +192,9 @@ export function Calendar() {
   const today = isoDay();
   // bills and debts from the Wallet, on their days; the amounts stay there
   const plans = useRows('wallet_plans', me.id).rows;
-  const money = useMemo(() => moneyDays(plans, addDays(today, 395)), [plans, today]);
-  const moneyKind = (p) => t(p.kind === 'lent' ? 'ma_owesYou' : p.kind === 'borrowed' ? 'ma_youOwe' : p.flow === 'income' ? 'ma_incomeDay' : 'ma_billDay');
+  const accounts = useRows('wallet_accounts', me.id).rows, [cards, setCards] = useState([]);
+  const money = useMemo(() => moneyDays([...plans, ...cards], addDays(today, 395)), [plans, cards, today]);
+  const moneyKind = (p) => t(p.kind === 'lent' ? 'ma_owesYou' : p.kind === 'borrowed' ? 'ma_youOwe' : p.flow === 'income' ? 'ma_incomeDay' : p.card ? 'ma_cardDay' : 'ma_billDay');
   const [day, setDay] = useState(today);
   const [event, setEvent] = useState(null);
   const [task, setTask] = useState(null);
@@ -208,6 +216,7 @@ export function Calendar() {
   const lists = [...new Set(tasks.rows.map((x) => x.list).filter(Boolean))].sort();
   return (
     <>
+      {accounts.some((a) => a.kind === 'card' && a.due_day && !a.archived) && <CardDays accounts={accounts} who={me.id} onCards={setCards} />}
       <AppHead title={t('ma_calendar')}>
         <button type="button" className="btn small" onClick={() => setDay(today)}>{t('ma_today')}</button>
         <a className="icon-btn" href="#/apps/tasks" aria-label={t('ma_tasks')} title={t('ma_tasks')}><Icon name="circleCheck" size={22} /></a>
