@@ -2929,3 +2929,6 @@ button.set-row .ms-dot { margin: 0 20px; }
 .quick-emojis { display: flex; justify-content: space-between; max-width: 420px; margin: 4px 0; } .quick-emojis button { width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%; background: none; font-size: 24px; line-height: 1; cursor: pointer; } .quick-emojis button:hover { background: var(--soft); }
 .note-said { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; margin-top: 2px; } .note-said:empty { display: none; }
 .note-answer { position: relative; z-index: 1; display: flex; width: fit-content; margin-left: -9px; } .note-answer button { display: inline-flex; align-items: center; min-height: 38px; padding: 0 10px; border: 0; border-radius: 10px; background: none; font: inherit; font-size: 13.5px; font-weight: 600; color: var(--muted); cursor: pointer; } .note-answer button:hover { background: var(--soft); } .note-answer .on { color: #ff3040; }
+/* a notification opened the post at this comment */
+.comment.is-lit { animation: comment-lit 2.4s ease-out; border-radius: 12px; }
+@keyframes comment-lit { 0%, 45% { background: color-mix(in srgb, var(--accent) 14%, transparent); box-shadow: 0 0 0 6px color-mix(in srgb, var(--accent) 14%, transparent); } }

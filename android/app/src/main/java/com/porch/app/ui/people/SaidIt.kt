@@ -24,13 +24,17 @@ import com.porch.app.data.Said
 import com.porch.app.ui.components.PorchIcons
 import com.porch.app.ui.components.Text
 
-/** "Reply" on a notification: the post opens with this comment being answered. Kept for the next post that opens only. */
-internal object AnswerTo {
+/**
+ * A notification about a comment opens the post at that comment; "Reply" ([Asked.write]) also starts answering it.
+ * Kept for the next post that opens only.
+ */
+internal object CommentToShow {
+    data class Asked(val comment: Long, val write: Boolean)
     private var post = 0L
-    private var comment = 0L
-    fun ask(postId: Long, commentId: Long) { post = postId; comment = commentId }
-    /** Which comment to answer on this post, told once. */
-    fun take(postId: Long): Long? = comment.takeIf { it > 0 && post == postId }.also { post = 0; comment = 0 }
+    private var asked: Asked? = null
+    fun ask(postId: Long, commentId: Long, write: Boolean = false) { post = postId; asked = Asked(commentId, write) }
+    /** Which comment to show on this post, told once. */
+    fun take(postId: Long): Asked? = asked.takeIf { post == postId }.also { post = 0; asked = null }
 }
 
 /** The line with a comment's words; null when it has none to show (or a word you muted). The same as saidLine in src/lib/commentNotes.js. */
@@ -47,9 +51,11 @@ internal fun SaidIt(said: Said, onHeart: (() -> Unit)?, onReply: (() -> Unit)?) 
     val muted by MutedWords.words.collectAsState()
     val grey = MaterialTheme.colorScheme.onSurfaceVariant
     saidLine(said, muted)?.let {
-        Text(it, style = MaterialTheme.typography.bodyMedium, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+        // your own words, which you know already, stand back
+        if (said.yours) Text(it, style = MaterialTheme.typography.bodySmall, color = grey, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+        else Text(it, style = MaterialTheme.typography.bodyMedium, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
     }
-    if (onHeart == null || onReply == null) return
+    if (said.yours || onHeart == null || onReply == null) return
     Row(Modifier.offset(x = (-9).dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(
             if (said.mine == null) PorchIcons.Heart else PorchIcons.HeartFull, if (said.mine == null) "Love this comment" else "Remove reaction",

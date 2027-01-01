@@ -25,8 +25,11 @@ object MyStatus {
     }
 
     suspend fun set(status: String, end: Instant? = null) {
-        Backend.client.postgrest.rpc("set_status", buildJsonObject { put("p_status", status); if (end != null) put("p_until", end.toString()) })
-        until.value = end.takeIf { status == "dnd" }
+        // shown at once, and put back if the server says no
+        val before = AppState.me?.active?.status; val endBefore = until.value
+        AppState.showStatus(status); until.value = end.takeIf { status == "dnd" }
+        try { Backend.client.postgrest.rpc("set_status", buildJsonObject { put("p_status", status); if (end != null) put("p_until", end.toString()) }) }
+        catch (t: Throwable) { if (before != null) AppState.showStatus(before); until.value = endBefore; throw t }
         AppState.reload()
         AppState.checkActive()
     }

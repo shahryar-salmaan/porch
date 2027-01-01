@@ -22,6 +22,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -1176,6 +1177,26 @@ internal fun CommentOrderPick(order: String, onPick: (String) -> Unit) {
 }
 
 /** The page or the sheet around the comments. */
+/** The comment a notification is about: brought into view and lit for a moment. [place]: where it stands in the list now. */
+private class ShownComment {
+    var comment by mutableStateOf<Long?>(null)
+    var place = -1
+    suspend fun show(list: LazyListState) {
+        if (comment == null) return
+        repeat(2) { androidx.compose.runtime.withFrameNanos { } }   // its thread is open and the list knows where it stands
+        // a little below the top, so what it answers can be seen too
+        if (place in 0 until list.layoutInfo.totalItemsCount) list.scrollToItem(place, -list.layoutInfo.viewportSize.height / 4)
+        kotlinx.coroutines.delay(2200)
+        comment = null
+    }
+}
+
+@Composable
+private fun Modifier.litWhen(on: Boolean): Modifier {
+    val light by androidx.compose.animation.animateColorAsState(if (on) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f) else Color.Transparent, androidx.compose.animation.core.tween(if (on) 0 else 700), label = "lit")
+    return drawBehind { drawRect(light) }
+}
+
 @Composable
 private fun DiscussionFrame(sheet: Boolean, count: Int?, onBack: () -> Unit, content: @Composable (PaddingValues) -> Unit) {
     if (!sheet) {
@@ -1247,6 +1268,8 @@ private fun PostDiscussion(postId: Long, sheet: Boolean, onBack: () -> Unit, onO
         }
     }
     val version by AppState.version.collectAsState()
+    val shown = remember(postId) { ShownComment() }
+    LaunchedEffect(shown.comment) { shown.show(list) }
 
     fun answer(c: Comment) {
         val u = c.author?.username ?: return
@@ -1264,8 +1287,12 @@ private fun PostDiscussion(postId: Long, sheet: Boolean, onBack: () -> Unit, onO
         }
             .onSuccess { (p, c) ->
                 post = p; gone = p == null; comments = c; error = null
-                // "Reply" on a notification: answering that comment, once the box is there
-                com.porch.app.ui.people.AnswerTo.take(postId)?.let { id -> c.firstOrNull { it.id == id } }?.let { scope.launch { kotlinx.coroutines.delay(300); answer(it) } }
+                // from a notification: the comment it is about, and "Reply" answers it once the box is there
+                com.porch.app.ui.people.CommentToShow.take(postId)?.let { a -> c.firstOrNull { it.id == a.comment }?.let { found ->
+                    found.replyTo?.let { openThreads = openThreads + it }
+                    shown.comment = found.id
+                    if (a.write) scope.launch { kotlinx.coroutines.delay(300); answer(found) }
+                } }
             }
             .onFailure { error = Errors.message(it) }
         comments?.let { list ->
@@ -1425,6 +1452,7 @@ private fun PostDiscussion(postId: Long, sheet: Boolean, onBack: () -> Unit, onO
                                 else addAll(replies)
                             }
                         }
+                        shown.place = rows.indexOfFirst { it is Comment && it.id == shown.comment }.let { if (it < 0) -1 else it + (if (sheet) 0 else 2) + (if ((comments?.size ?: 0) > 2) 1 else 0) }
                         items(rows, key = { r -> if (r is Comment) savedAs[r.id] ?: r.id else "more-${(r as Pair<*, *>).first}" }) { r ->
                             if (r is Pair<*, *>) {
                                 val threadId = r.first as Long
@@ -1437,7 +1465,7 @@ private fun PostDiscussion(postId: Long, sheet: Boolean, onBack: () -> Unit, onO
                             }
                             val c = r as Comment
                             CommentRow(
-                                c, modifier = Modifier.animateItem(),
+                                c, modifier = Modifier.animateItem().litWhen(c.id == shown.comment),
                                 pinned = c.id == pinnedComment,
                                 onPin = if (post?.authorId == me.id && c.id > 0 && c.replyTo == null) ({
                                     val pin = pinnedComment != c.id

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { supabase } from '../supabase.js';
 import { useApp } from '../lib/live.js';
 import { useT } from '../lib/i18n.jsx';
@@ -61,11 +61,13 @@ export function QuietLine() {
   const { me, refreshMe } = useApp();
   const until = useQuietUntil();
   const [open, setOpen] = useState(false);
-  if (me.status !== 'dnd' || viewAs) return null;
+  const [off, setOff] = useState(false); // gone at once, back if the server says no
+  useEffect(() => setOff(false), [me.status]);
+  if (me.status !== 'dnd' || off || viewAs) return null;
   return (
     <div className="ms-quiet">
       <button type="button" onClick={() => setOpen(true)}><i className="ms-dot" style={{ '--dot': LOOK.dnd }} /> <strong>{t('ms_dnd')} {untilText(until, t)}</strong></button>
-      <button type="button" className="btn" onClick={async () => { const error = await setMyStatus(supabase, 'auto'); if (error) showError(error); else refreshMe(); }}>{t('ms_off')}</button>
+      <button type="button" className="btn" onClick={async () => { setOff(true); const error = await setMyStatus(supabase, 'auto'); if (error) { setOff(false); showError(error); } else refreshMe(); }}>{t('ms_off')}</button>
       {open && <StatusSheet onClose={() => setOpen(false)} />}
     </div>
   );

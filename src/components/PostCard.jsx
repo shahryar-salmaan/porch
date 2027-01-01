@@ -20,7 +20,7 @@ import { ask, askText, showError, toast, toastAction } from '../lib/feedback.jsx
 import { MentionInput, MentionText } from './Mentions.jsx';
 import { Icon } from './Icons.jsx';
 import { PostTalk } from './FeedCards.jsx';
-import { takeAnswer } from '../lib/commentNotes.js';
+import { takeComment } from '../lib/commentNotes.js';
 import { QUICK_EMOJIS, addQuick, showQuick } from '../lib/quickEmojis.js';
 import { noteTalk, talkDone } from '../lib/feedTalk.js';
 import { SendPostSheet } from './SendPost.jsx';
@@ -791,13 +791,26 @@ function Comments({ postId, postAuthor, authorName, onChanged, write = false }) 
     inputRef.current?.focus();
   }
 
-  // "Reply" on a notification: answering that comment as soon as it is here
+  // From a notification: the comment it is about comes into view and lights up for a moment; "Reply" also starts answering it
+  const [lit, setLit] = useState(null);
   useEffect(() => {
     if (!items) return;
-    const id = takeAnswer(postId);
-    const c = id && items.find((x) => x.id === id);
-    if (c) startReply(c);
+    const asked = takeComment(postId);
+    const c = asked && items.find((x) => x.id === asked.comment);
+    if (!c) return;
+    if (c.reply_to) setOpenThreads((s) => new Set(s).add(c.reply_to));
+    setLit(c.id);
+    if (asked.write) startReply(c);
   }, [items]);
+  useEffect(() => {
+    if (!lit) return undefined;
+    // again once the pictures above have their place
+    const show = () => document.getElementById(`comment-${lit}`)?.scrollIntoView({ block: 'center' });
+    show();
+    const again = setTimeout(show, 450);
+    const end = setTimeout(() => setLit(null), 2600);
+    return () => { clearTimeout(again); clearTimeout(end); };
+  }, [lit]);
 
   async function react(c, emoji) {
     const list = reactions[c.id] || [];
@@ -872,6 +885,7 @@ function Comments({ postId, postAuthor, authorName, onChanged, write = false }) 
     <CommentRow
       key={c.id}
       c={c}
+      lit={lit === c.id}
       pinned={pin.id === c.id}
       onPin={me.id === postAuthor && !c.reply_to && c.id > 0 ? () => pin.toggle(c.id) : null}
       isReply={isReply}
@@ -991,7 +1005,7 @@ function CommentPhoto({ src }) {
 }
 
 // One comment: name, text, then "Love · Reply · Edit" and a small count of reactions.
-function CommentRow({ c, pinned, onPin, isReply, reactions, canDelete, onReact, onReply, onEdit, onDelete, onRetry, onDrop }) {
+function CommentRow({ c, lit, pinned, onPin, isReply, reactions, canDelete, onReact, onReply, onEdit, onDelete, onRetry, onDrop }) {
   const { me, staff } = useApp();
   const isOwner = staff?.role === 'owner';
   const t = useT();
@@ -1017,7 +1031,7 @@ function CommentRow({ c, pinned, onPin, isReply, reactions, canDelete, onReact, 
   const holdEnd = () => { if (hold.current && hold.current !== 'done') clearTimeout(hold.current); };
 
   return (
-    <div className={`comment ${isReply ? 'is-reply' : ''} ${c.pending && !c.failed ? 'is-pending' : ''}`}>
+    <div id={`comment-${c.id}`} className={`comment ${lit ? 'is-lit' : ''} ${isReply ? 'is-reply' : ''} ${c.pending && !c.failed ? 'is-pending' : ''}`}>
       <ProfileLink profile={c.author}>
         <Avatar profile={c.author} size={isReply ? 24 : 28} />
       </ProfileLink>

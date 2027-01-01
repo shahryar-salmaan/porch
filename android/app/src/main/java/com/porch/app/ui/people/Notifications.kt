@@ -365,7 +365,7 @@ fun NotificationsScreen(
                                         val system = n.kind == "verified" || n.kind == "verify_declined"
                                         when {
                                             n.chatId != null -> onOpenChat(n.chatId)
-                                            n.postId != null -> onOpenPost(n.postId)
+                                            n.postId != null -> { n.said?.let { CommentToShow.ask(n.postId, it.id) }; onOpenPost(n.postId) }
                                             n.kind == "friend_request" -> onOpenFriends()
                                             system -> onOpenVerification()
                                             n.notice?.coins() != null -> onOpenCoins()
@@ -376,7 +376,7 @@ fun NotificationsScreen(
                                     },
                                     onLongClick = { picked = group },
                                     onHeart = if (n.said == null || com.porch.app.data.ViewAs.on) null else ({ heart(n) }),
-                                    onReply = n.said?.let { s -> { AnswerTo.ask(n.postId!!, s.id); onOpenPost(n.postId) } },
+                                    onReply = n.said?.let { s -> { CommentToShow.ask(n.postId!!, s.id, write = true); onOpenPost(n.postId) } },
                                     onFollowBack = n.actor?.takeIf { n.kind == "follow" && it.id in canFollowBack && group.all { g -> g.actor?.id == it.id } }?.let { who -> { followBack(who) } },
                                     onOpenActor = { n.actor?.let { onOpenProfile(it.username) } },
                                     onOpenPerson = { onOpenProfile(it.username) }, onPeople = { everyone = group },
@@ -558,7 +558,7 @@ fun NotificationItem(n: NotificationRow, modifier: Modifier, onClick: () -> Unit
             )
             // what they said, or else the post it is about
             if (n.said != null) SaidIt(n.said, onHeart.takeIf { people.size < 2 }, onReply)
-            else n.post?.body?.takeIf { it.isNotBlank() }?.let {
+            else n.post?.body?.takeIf { it.isNotBlank() && n.kind != "comment_reaction" }?.let {   // never the post's words where your comment is meant
                 Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp))
             }

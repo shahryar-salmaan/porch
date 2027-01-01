@@ -264,8 +264,8 @@ data class NotificationRow(
     @kotlinx.serialization.Transient val said: Said? = null,
 )
 
-/** The comment behind a notification; [mine]: your reaction to it. */
-data class Said(val id: Long, val body: String, val photo: Boolean = false, val mine: String? = null)
+/** The comment behind a notification; [mine]: your reaction to it. [yours]: you wrote it, and somebody reacted to it. */
+data class Said(val id: Long, val body: String, val photo: Boolean = false, val mine: String? = null, val yours: Boolean = false)
 
 /** A message from the Porch team: to everyone (broadcast) or to one person (notice). */
 @Serializable
