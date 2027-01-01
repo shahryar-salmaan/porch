@@ -173,7 +173,7 @@ go friends friends "Friends"
 go notes apps/notes "Notes"; tap "New note"; look new-note "Title"; sh_ input keyevent 4; sh_ input keyevent 4
 go calendar apps/calendar "Calendar"
 go wallet apps/wallet "Wallet"; look wallet-new "How much do you have"; tap Cash; sleep 2; sh_ input text 900; sleep 2; look wallet-typing "How much do you have"; sh_ input keyevent 4; sleep 1; look wallet-typed "How much do you have"; tap Start; look wallet-home "Total balance"; tap "Add money in or out"; look wallet-entry "What for"; tap 5; tap 000; tap Food; tap Save; look wallet-spent "Where it went"; tap Cash; look wallet-account "Set balance"; sh_ input keyevent 4
-look wallet-after "Total balance"; tap "Categories and budgets"; look wallet-categories "Groceries"; tap "New category"; look wallet-new-category "Or an emoji of your own"; tap Cancel; sleep 1; sh_ input keyevent 4
+look wallet-after "Total balance"; tap "Categories and budgets"; look wallet-categories "Health"; tap "New category"; look wallet-new-category "Or an emoji of your own"; tap Cancel; sleep 1; sh_ input keyevent 4
 go games apps/games "Coin match"; tap Ludo; look how-to-play "Find a player"
 go chess game/solo:chess "Your move"; tap "e2, white pawn"; tap e4; look chess-move "e4, white pawn"; tap "Turn sounds off"; look chess-quiet "Turn sounds on"
 # typed <box> <text> <button>: the button moves up with the keyboard, so look again where it is before pressing it
@@ -182,7 +182,7 @@ typed() { tap "$1"; sleep 2; sh_ input text "$2"; sleep 2; words > /dev/null; ta
 go quick-match game/find:tictactoe "Make it a Coin match"; tap "Make it a Coin match"; look coin-match "You have 120 coins"; typed "Coins each" 20 "Ask Nadia[^\"]*"; asked "200 POST .*/rpc/coin_match$"; look coin-asked "You asked for a Coin match"
 go coin-page game/coins "Find a player"; tap "Find a player"; look coin-most "At most"; typed "At most" 20 "Find a player"; asked "200 POST .*/rpc/coin_find$"
 go friend-game game/77777777-7777-4777-8777-777777777777 "Coin match"; tap Chat; look game-chat "Bring the blue umbrella"; tap Message; sleep 3; look game-chat-typing "Bring the blue umbrella"; sh_ input keyevent 4; sleep 1; sh_ input keyevent 4
-go shop apps/shop "Paper hat"; tap "Paper hat"; look shop-item "Give to a friend"; tap "Buy for [0-9,]+ coins"; tap "Yes, buy for [0-9,]+ coins"; look shop-bought "Paper hat is yours"; tap Done
+go shop apps/shop "Paper hat"; tap "Paper hat"; look shop-item "Give to a friend"; tap "Buy for [0-9,]+ coins"; sleep 1; words > /dev/null; tap "Yes, buy for [0-9,]+ coins"; look shop-bought "Paper hat is yours"; tap Done
 go tasks apps/tasks "Tasks"
 go prayer apps/prayer "Next: "
 tap "Dhaka  ·  change"; look prayer-city "All countries"; tap Afghanistan; look prayer-country "Kabul"; tap Kabul; look prayer-kabul "Kabul  ·  change"
