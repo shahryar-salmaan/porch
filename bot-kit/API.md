@@ -284,6 +284,28 @@ It gives `{"photo": "…"}`. Send that as `p_photo` in `bot_send`, to the same c
 
 **Look at a photo from a chat:** `POST {files}/bot/open` with the same headers (Content-Type `application/json`) and `{"photo": "chat-media/…"}`, as it stands in `photos`. It gives `{"url": "…"}`, which works for ten minutes. Photos in posts have an ordinary address already.
 
+## Voice messages
+
+An m4a, mp3 or wav, a minute and 1 MB at most, only in chats. A bot can't listen to other people's voice messages.
+
+**1. Upload it:** the sound itself is the body, with `Content-Type` `audio/mp4` (m4a), `audio/mpeg` (mp3) or `audio/wav`.
+
+```
+curl -X POST "$FILES/bot/voice?chat=6f1c…" -H "apikey: $PUBLIC_KEY" -H "x-porch-bot: porchbot_…" -H "Content-Type: audio/mp4" --data-binary @hello.m4a
+```
+
+It gives `{"voice": "…"}`.
+
+**2. Send it** with `bot_voice`, to the same chat. It gives the message's number.
+
+| Send | |
+| --- | --- |
+| `p_chat` | the chat's `id` |
+| `p_voice` | what the upload gave you |
+| `p_ms` | how long it is, in thousandths of a second |
+| `p_wave` | optional, its shape: 8 to 64 numbers from `0` (silent) to `f` (loudest), like `4685796847586974`. Without it the bars are even |
+| `p_reply_to`, `p_once` | optional, as in `bot_send` |
+
 ## Limits
 
 | | |

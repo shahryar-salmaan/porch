@@ -1,3 +1,4 @@
+import { soundOf } from '../bot-kit/core/sound.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
@@ -300,4 +301,32 @@ test('after a short stop it goes on where it was, and leaves old things alone', 
   assert.deepEqual(x.asked, ['5.5', '6.6', '7.7']); assert.deepEqual(x.ran, [[3, [0], 1]]); assert.equal(x.data._heard.next, '7.7');
   const other = await begin({ bot: 'another', next: '5.5' }, [{ next: '1.1', updates: [] }]);
   assert.deepEqual(other.asked, [null, '1.1']); assert.deepEqual(other.data._heard, { bot: 'b1', next: '1.1' });
+});
+
+test('voice messages: kind, length and shape are read from the file, and bad ones are never sent', async () => {
+  const wav = (seconds) => {
+    const rate = 8000; const n = Math.round(rate * seconds); const b = Buffer.alloc(44 + n * 2);
+    b.write('RIFF', 0); b.writeUInt32LE(36 + n * 2, 4); b.write('WAVEfmt ', 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22);
+    b.writeUInt32LE(rate, 24); b.writeUInt32LE(rate * 2, 28); b.writeUInt16LE(2, 32); b.writeUInt16LE(16, 34); b.write('data', 36); b.writeUInt32LE(n * 2, 40);
+    for (let i = 0; i < n; i += 1) b.writeInt16LE(Math.round(Math.sin(i / 3) * (i < n / 2 ? 2000 : 20000)), 44 + i * 2);
+    return b;
+  };
+  const sound = soundOf(wav(2));
+  assert.equal(sound.type, 'audio/wav'); assert.equal(sound.ms, 2000); assert.match(sound.wave, /^[0-9a-f]{48}$/);
+  assert.ok(parseInt(sound.wave[5], 16) < 6 && sound.wave[40] === 'f');
+  const frame = Buffer.alloc(417); frame.set([0xff, 0xfb, 0x90, 0xc0]);   // 128 kbit/s, 44.1 kHz, one channel
+  const mp3 = soundOf(Buffer.concat(Array(100).fill(frame)));
+  assert.equal(mp3.type, 'audio/mpeg'); assert.equal(mp3.ms, 2612);
+  for (const no of ['OggS and more', 'GIF89a......', '', 'RIFF....WAVE']) assert.equal(soundOf(Buffer.from(no)), null);
+
+  const api = new Api({}); const calls = [];
+  api.file = async (path, _, type) => { calls.push([path, type]); return { voice: 'chat-media/v.wav' }; };
+  api.call = async (name, a) => { calls.push([name, a.voice, a.ms, a.reply_to]); return 5; };
+  api.send = async (_, text, more) => { calls.push(['send', text, more.replyTo]); return 4; };
+  await new Context(kit(api), u).send('Listen', { voice: wav(1) });
+  assert.deepEqual(calls, [['send', 'Listen', undefined], ['voice?chat=' + u.chat.id, 'audio/wav'], ['voice', 'chat-media/v.wav', 1000, undefined]]);
+  calls.length = 0;
+  await assert.rejects(api.sendVoice('c', wav(62)), /a minute/); await assert.rejects(api.sendVoice('c', Buffer.alloc(1024 * 1024 + 1)), /1 MB/);
+  await assert.rejects(api.sendVoice('c', Buffer.from('OggS')), /only m4a/); await assert.rejects(new Context(kit(api), u).send('', { voice: wav(1), photo: 'x' }), /alone/);
+  assert.deepEqual(calls, []);
 });

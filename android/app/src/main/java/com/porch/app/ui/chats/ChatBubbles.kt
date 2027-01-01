@@ -50,6 +50,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import com.porch.app.ui.components.wornBubble
+import com.porch.app.ui.components.wornWords
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -387,7 +388,7 @@ fun MessageBubble(
                                 .then(click),
                         ) {
                             Column(
-                                (if (onlyLink) Modifier.padding(4.dp) else Modifier.padding(horizontal = 13.dp + (worn?.beside ?: 0.dp), vertical = 8.dp))
+                                (if (onlyLink) Modifier.padding(4.dp) else if (worn != null) Modifier.wornWords(worn, centre = msg.audioUrl != null) else Modifier.padding(horizontal = 13.dp, vertical = 8.dp))
                                     .then(if (photoInBubble) Modifier.width(ChatPhotoWidth) else Modifier),
                                 // a short word in a bubble that can't get smaller stands in its middle
                                 horizontalAlignment = if (worn != null && link == null && !photoInBubble) Alignment.CenterHorizontally else Alignment.Start,
@@ -933,13 +934,7 @@ fun ChatPhoto(url: String?, maxHeight: androidx.compose.ui.unit.Dp, modifier: Mo
     ) }
     if (failed) IconButton(onClick = { failed = false; tries++ }) {
         Icon(PorchIcons.Refresh, "Photo didn't load. Try again", tint = MaterialTheme.colorScheme.onSurfaceVariant)
-    } else if (!loaded) {
-        // only when it is really slow: photos already on the phone just appear
-        var slow by remember(shapeKey) { mutableStateOf(false) }
-        LaunchedEffect(shapeKey) { kotlinx.coroutines.delay(400); slow = true }
-        if (slow) androidx.compose.material3.CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
+    }   // while it loads only its quiet place: a turning circle on every photo was annoying (the owner's wish, 1 Jan 2027)
     }
 }
 

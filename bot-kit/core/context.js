@@ -45,7 +45,7 @@ export class Context {
 
   get isGroup() { return this.chat?.kind === 'group'; }
 
-  /** Answers where you were spoken to. In a chat: { photo, poll: ['Tea', 'Coffee'] }. Gives back the message's number. */
+  /** Answers where you were spoken to. In a chat: { photo, voice, poll: ['Tea', 'Coffee'] }. Gives back the message's number. */
   async reply(text, extra = {}) {
     if (this.chat) return this.#toChat(text, { ...extra, replyTo: this.message?.id });
     if (!this.post) throw new PorchError('there is nothing to answer here');
@@ -56,7 +56,12 @@ export class Context {
   /** The same without quoting them. */
   send(text, extra = {}) { return this.chat ? this.#toChat(text, extra) : this.reply(text); }
 
-  async #toChat(text, { photo, poll, multi = false, replyTo } = {}) {
+  async #toChat(text, { photo, voice, poll, multi = false, replyTo } = {}) {
+    if (voice) {   // it has no words of its own, so words go before it
+      if (photo || poll) throw new PorchError('a voice message goes alone: send the photo or poll by itself');
+      if (String(text ?? '').trim()) { await this.#toChat(text, { replyTo }); replyTo = undefined; }
+      return this.api.sendVoice(this.chat.id, voice, { replyTo });
+    }
     const all = poll ? [pollText(text, poll)] : pieces(text, 4000);
     const upload = photo ? await this.api.upload(photo, this.chat.id) : undefined;
     const options = poll ? { options: poll, multi } : undefined;

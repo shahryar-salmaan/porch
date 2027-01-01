@@ -15,15 +15,18 @@ class BubbleArtTest {
             "art":[{"d":"M0 0"},{"d":"M0 0","g":1},{"d":"M0 0","g":2},{"d":"M0 0","g":3}]}""")
 
     private fun sizes(first: Boolean, last: Boolean) = BubbleArt.of(panda, first, last)!!.run {
-        listOf(above, below, beside, least, outLeft, outRight).map { Math.round(it.value * 10) / 10.0 }
+        listOf(above, below, left, right, least, outLeft, outRight).map { Math.round(it.value * 10) / 10.0 }
     }
 
     @Test fun drawingsOnTopBelongToTheFirstAndThoseBelowToTheLast() {
         assertEquals(listOf(4, 2, 0, 2), listOf(true to true, true to false, false to false, false to true).map { (f, l) -> BubbleArt.of(panda, f, l)!!.places.size })
-        assertEquals(listOf(17.0, 8.5, 17.0, 85.0, 6.8, 8.5), sizes(true, true))
-        assertEquals(listOf(17.0, 0.0, 17.0, 85.0, 6.8, 8.5), sizes(true, false))
-        assertEquals(listOf(0.0, 0.0, 4.0, 0.0, 6.8, 8.5), sizes(false, false))
-        assertEquals(listOf(0.0, 8.5, 17.0, 85.0, 6.8, 8.5), sizes(false, true))
+        assertEquals(listOf(17.0, 8.5, 17.0, 16.5, 85.0, 6.8, 8.5), sizes(true, true))
+        assertEquals(listOf(17.0, 0.0, 17.0, 4.0, 85.0, 6.8, 8.5), sizes(true, false))
+        assertEquals(listOf(0.0, 0.0, 4.0, 4.0, 0.0, 6.8, 8.5), sizes(false, false))
+        assertEquals(listOf(0.0, 8.5, 4.0, 16.5, 85.0, 6.8, 8.5), sizes(false, true))
+        // a little room is kept by the whole row, so the words start at the same place
+        val game = panda.copy(id = "g", style = "20 10 10 20 100|tl 40 -8 -20|br 40 10 0")
+        assertEquals(listOf(8.5f to 4f, 8.5f to 4f, 8.5f to 16.5f), listOf(true to false, false to false, false to true).map { (f, l) -> BubbleArt.of(game, f, l)!!.run { left.value to right.value } })
     }
 
     /** A number box that says "password" brings up saved passwords, and many phones then refuse screenshots. */

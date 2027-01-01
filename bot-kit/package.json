@@ -1,6 +1,6 @@
 {
   "name": "porch-bot",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "A bot for Porch. Commands are files in the folder commands/.",
   "type": "module",
   "private": true,

@@ -33,6 +33,7 @@ const CHAT = /^[\da-f-]{36}\/[\da-f-]{36}\/[\w.-]{1,120}$/;
 const TYPES = new Set(['image/jpeg', 'image/png', 'image/gif', 'image/webp']);
 const BIGGEST = 10 * 1024 * 1024;
 const BOT_PHOTO = 2 * 1024 * 1024;
+const BOT_VOICE = 1024 * 1024;
 const AT_ONCE = 40;   // the free plan lets one run ask other servers 50 things
 const LINK_MS = 600000;
 const CALL_SECONDS = 6 * 3600;   // the longest call
@@ -134,11 +135,22 @@ async function forBot(request, env, url, what) {
   if (what === 'photo') {   // the photo itself is what is sent; ?chat=… for a chat, without it for a post
     if (Number(request.headers.get('content-length')) > BOT_PHOTO) return say(413, { error: 'a photo can be 2 MB at most' });
     const bytes = await request.arrayBuffer(); const type = typeOf(request.headers); const chat = url.searchParams.get('chat');
+    if (type.startsWith('audio/')) return say(403, { error: 'only jpg, png, webp and gif' });
     const name = await askBot(request, 'bot_file_add', { p_key: key, p_chat: chat || null, p_bytes: bytes.byteLength, p_type: type });
     if (typeof name !== 'string' || name.startsWith('no: ')) return say(403, { error: String(name).slice(4) });
     const place = `${chat ? 'chat-media' : 'photos'}/${name}`;
     await keep(env, place, bytes, type, true);
     return say(200, { photo: chat ? place : `${SUPABASE}/storage/v1/object/public/${place}` });
+  }
+  if (what === 'voice') {   // a voice message for a chat: ?chat=…
+    if (Number(request.headers.get('content-length')) > BOT_VOICE) return say(413, { error: 'a voice message can be 1 MB at most' });
+    const bytes = await request.arrayBuffer(); const type = typeOf(request.headers);
+    const chat = url.searchParams.get('chat');
+    if (!chat || !type.startsWith('audio/')) return say(403, { error: 'a voice message needs ?chat=… and its Content-Type' });
+    const name = await askBot(request, 'bot_file_add', { p_key: key, p_chat: chat, p_bytes: bytes.byteLength, p_type: type });
+    if (typeof name !== 'string' || name.startsWith('no: ')) return say(403, { error: String(name).slice(4) });
+    await keep(env, `chat-media/${name}`, bytes, type, true);
+    return say(200, { voice: `chat-media/${name}` });
   }
   if (what === 'open') {
     const file = String((await read(request)).photo || '').replace(/^chat-media\//, '');

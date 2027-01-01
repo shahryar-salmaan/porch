@@ -1621,7 +1621,7 @@ function Message({ m: msg, removes = false, info = false, pick = null, onPick, o
           onClickCapture={(e) => { if (usable && Date.now() - lastGesture.current > 400) tapOrTwice(e, taps.current, () => { setShowTime(false); onReact(reactSet[0].kind); }); }}
           onDoubleClick={(e) => { if (!usable || Date.now() - (taps.current.at || 0) < 600) return; e.preventDefault(); setShowTime(false); onReact(reactSet[0].kind); }}
         >
-          {bubble && <WornBubble b={bubble} />}
+          {bubble && <WornBubble b={bubble} words={m.body} />}
           {replied && (
             // tap to go to the message it answers, like WhatsApp
             <button type="button" className="quote quote-btn" disabled={!onJump || Boolean(replied.deleted_at)} aria-label={t('goToOriginal')}

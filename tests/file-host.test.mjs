@@ -177,5 +177,11 @@ test('a bot saves and opens photos with its own key', async () => {
   assert.equal(await (await s.call('GET', url)).text(), 'pic');
   assert.equal((await s.call('POST', 'bot/open', JSON.stringify({ photo: `chat-media/${NOTE}` }), key)).status, 404);
   assert.match((await (await s.call('POST', 'bot/photo', 'pic', key)).json()).photo, /\/object\/public\/photos\//);
+  const mp3 = { ...key, 'content-type': 'audio/mpeg' };
+  s.bot = (path, a) => (a.p_chat && a.p_type === 'audio/mpeg' ? `${ME}/${CHAT}/1-b.mp3` : 'no: only m4a, mp3 and wav');
+  const { voice } = await (await s.call('POST', `bot/voice?chat=${CHAT}`, 'hello', mp3)).json();
+  assert.equal(voice, `chat-media/${ME}/${CHAT}/1-b.mp3`); assert.equal(s.kept.get(voice).custom.home, 'here');
+  for (const [path, h] of [['bot/voice', mp3], [`bot/voice?chat=${CHAT}`, key], [`bot/photo?chat=${CHAT}`, mp3], [`bot/voice?chat=${CHAT}`, { ...key, 'content-type': 'audio/ogg' }]]) assert.equal((await s.call('POST', path, 'x', h)).status, 403, path);
+  assert.equal((await s.call('POST', `bot/voice?chat=${CHAT}`, 'x', { ...mp3, 'content-length': String(1024 * 1024 + 1) })).status, 413);
   assert.equal((await s.call('POST', 'bot/photo', 'x'.repeat(2 * 1024 * 1024 + 1), { ...key, 'content-length': String(2 * 1024 * 1024 + 1) })).status, 413);
 });

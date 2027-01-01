@@ -156,6 +156,21 @@ select test.expect_error(format($$select public.bot_send(%L, %L, '', p_photo => 
 select public.bot_file_add(:'key', null, 5000, 'image/jpeg') as f2 \gset
 select test.ok(public.bot_post(:'key', '', 'https://abc.supabase.co/storage/v1/object/public/photos/' || :'f2') > 0, 'a post with a photo');
 
+\echo 'voice messages'
+select public.bot_file_add(:'key', :'grp', 9000, 'audio/mpeg') as v \gset
+select test.ok(:'v' like :'bot' || '/' || :'grp' || '/%.mp3' and public.bot_file_add(:'key', :'grp', 1100000, 'audio/mp4') like 'no: a voice%'
+  and public.bot_file_add(:'key', :'grp', 9000, 'audio/ogg') like 'no: only m4a%' and public.bot_file_add(:'key', null, 9000, 'audio/wav') like 'no: voice%', 'one of three kinds, 1 MB, chats only');
+select public.bot_voice(:'key', :'grp', 'chat-media/' || :'v', 4200, '0123456789abcdef', p_once => '11111111-2222-4333-8444-555555555555') as vm \gset
+reset role;
+select test.ok((select audio_ms = 4200 and audio_wave = '0123456789abcdef' and body = '' and sender_id = :'bot' from public.messages where id = :vm)
+  and public.bot_voice(:'key', :'grp', 'chat-media/' || :'v', 4200, p_once => '11111111-2222-4333-8444-555555555555') = :vm, 'sent, and only once');
+set role authenticated;
+select test.expect_error(format($$select public.bot_voice(%L, %L, 'chat-media/%s', 61001)$$, :'key', :'grp', :'v'), 'a minute at most');
+select test.expect_error(format($$select public.bot_voice(%L, %L, 'chat-media/%s', 900)$$, :'key', :'grp', :'f'), 'voice message not found');
+select test.expect_error(format($$select public.bot_voice(%L, %L, 'chat-media/%s/%s/x.mp3', 900)$$, :'key', :'grp', :'p_bob', :'grp'), 'voice message not found');
+select test.expect_error(format($$select public.bot_send(%L, %L, '', p_photo => 'chat-media/%s')$$, :'key', :'grp', :'v'), 'photo not found');
+select test.ok(not public.bot_file_open(:'key', :'v'), 'a bot can''t open voice messages');
+
 \echo 'blocked, and too fast'
 insert into public.blocks (blocker, blocked) values (:'p_bob', :'bot');
 select test.ok(jsonb_array_length((public.bot_updates(:'key', :'u5'::jsonb->>'next'))->'updates') = 0, 'nothing');
