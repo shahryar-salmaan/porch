@@ -1,5 +1,6 @@
 package com.porch.app
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.verticalScroll
 import com.porch.app.data.*
 import com.porch.app.ui.apps.*
@@ -100,6 +101,12 @@ class MiniShots {
         shot("mini-wallet-plans") { androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) { PlansPage(plans, entries, balances(accounts, entries), emptyList(), "BDT", 5200.0, {}, {}, {}, {}) } }
         shot("mini-wallet-reports", true) { ReportsPage(java.time.YearMonth.now(), entries.filter { it.accountId != "c" }, entries, accounts.filter { it.currency == "BDT" }, emptyList(), "৳") {} }
         MiniApps.plans.showForTests("me", emptyList())
+    }
+    @Test fun walletAccount() {
+        val card = WalletAccount("v", "me", "Visa Platinum", "card", opening = -4200.0, creditLimit = 50000.0, dueDay = 15)
+        shot("wallet-account-edit", true) { Column { com.porch.app.ui.apps.AccountFields(WalletAccount("b", "me", "DBBL Bank", "bank", opening = 18500.0), true, emptyList(), {}) } }
+        shot("wallet-account-card") { Column { com.porch.app.ui.apps.AccountFields(card, true, emptyList(), {}) } }
+        shot("wallet-empty-month", true) { com.porch.app.ui.apps.EmptyMonth("Nothing this month yet. Tap + when you spend or get money.", java.time.YearMonth.of(2026, 12)) {} }
     }
     @Test fun wallet() { shot("mini-wallet") { WalletScreen {} }; shot("mini-wallet", true) { WalletScreen {} } }
 

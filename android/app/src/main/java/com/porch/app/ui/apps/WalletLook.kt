@@ -126,7 +126,7 @@ internal fun signedSeen(sign: String, v: Double) = (if (v < 0) "−" else "") + 
 
 /** The top of one account's page: what is in it, this month, and what you can do. */
 @Composable
-internal fun AccountHead(a: WalletAccount, balance: Double, earned: Double, spent: Double, month: String, icon: ImageVector, canMove: Boolean, onMove: () -> Unit, onSet: () -> Unit, onEdit: () -> Unit) {
+internal fun AccountHead(a: WalletAccount, balance: Double, earned: Double, spent: Double, month: String, icon: ImageVector, canMove: Boolean, onMove: () -> Unit, onSet: () -> Unit, onShow: (() -> Unit)? = null, onEdit: () -> Unit) {
     val sign = symbol(a.currency); val credit = a.kind == "card" && (a.creditLimit != null || balance < 0)
     val limit = a.creditLimit?.takeIf { it > 0 }
     Column(Modifier.fillMaxWidth().padding(horizontal = Space.lg, vertical = Space.sm).clip(RoundedCornerShape(24.dp)).background(colorOf(accountColor(a))).padding(Space.lg)) {
@@ -150,6 +150,7 @@ internal fun AccountHead(a: WalletAccount, balance: Double, earned: Double, spen
     }
     if (!ViewAs.on) Row(Modifier.fillMaxWidth().padding(horizontal = Space.lg, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (canMove) HeadButton(PorchIcons.Swap, if (credit) "Pay the card" else "Move money", Modifier.weight(1f), onMove)
+        if (onShow != null) HeadButton(PorchIcons.Eye, "Show again", Modifier.weight(1f), onShow)
         HeadButton(PorchIcons.Check, if (credit) "Set what you owe" else "Set balance", Modifier.weight(1f), onSet)
         HeadButton(PorchIcons.Edit, "Edit", Modifier.weight(1f), onEdit)
     }

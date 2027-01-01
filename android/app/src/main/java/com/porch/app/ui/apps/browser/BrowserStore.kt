@@ -41,6 +41,10 @@ import kotlinx.serialization.json.Json
     /** What the person hid on a site. */
     val hidden: Map<String, List<String>> = emptyMap(),
     val saved: List<SavedPage> = emptyList(),
+    /** Sites the person took off the start page; the ones opened often stand there by themselves. */
+    val notOften: List<String> = emptyList(),
+    /** When "Continue" was taken away: only a page opened after that stands there again. */
+    val doneAt: Long = 0,
 )
 
 /** A few useful places so the first page isn't empty; anyone can take them away. */

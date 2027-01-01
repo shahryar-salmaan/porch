@@ -382,6 +382,7 @@ internal fun ReportsPage(month: YearMonth, flows: List<WalletEntry>, all: List<W
             } }
         }
         Head("Everything together", "At the end of each month")
+        if (accounts.any { it.kind == "card" && it.creditLimit != null }) Text("What you have, less what you owe on cards.", Modifier.padding(horizontal = Space.lg).padding(bottom = 6.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Box2 {
             WorthLine(worth, sign)
             if (worth.size > 1) Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {

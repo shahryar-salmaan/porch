@@ -20,7 +20,7 @@ class SlideRealTest {
         lateinit var tabs: MainTabs
         rule.mainClock.autoAdvance = false
         rule.setContent { com.porch.app.ui.theme.PorchTheme {
-            val p = rememberPagerState { 3 }; val s = rememberCoroutineScope(); tabs = remember { MainTabs(p, s) }
+            val p = rememberPagerState { 3 }; tabs = remember { MainTabs(p) }
             MainTabsPager(tabs) { when (it) { 0 -> com.porch.app.ui.people.FriendsScreen({}, {}); 1 -> com.porch.app.ui.chats.ChatsScreen({}, {}, {}); else -> com.porch.app.ui.apps.AppsScreen({}) } }
         } }
         rule.mainClock.advanceTimeBy(1000)

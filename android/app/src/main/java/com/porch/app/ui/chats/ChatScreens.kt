@@ -578,7 +578,7 @@ fun ChatsScreen(
         },
         floatingActionButton = {
             // The words only while there's room: over a full list the pencil alone, so it covers less of the last chat.
-            val room by remember(chatList) { derivedStateOf { !chatList.canScrollForward && !chatList.canScrollBackward } }
+            val room by remember(chatList) { derivedStateOf { roomFor(chatList) } }
             if (mainInbox && !searching) ExtendedFloatingActionButton(onClick = onNewChat, icon = { Icon(PorchIcons.Compose, "New chat") }, text = { Text("New chat") },
                 expanded = room,
                 containerColor = MaterialTheme.colorScheme.onBackground, contentColor = MaterialTheme.colorScheme.background,
@@ -2585,4 +2585,11 @@ private fun ChatSearchSheet(chatId: String, clearedId: Long, nameOf: (String) ->
             }
         }
     }
+}
+
+/** Whether "New chat" stands there in words. Before the list is laid out nobody knows; then it is as it was last, or the words folded away at every visit. */
+private var hadRoom = false
+private fun roomFor(list: androidx.compose.foundation.lazy.LazyListState): Boolean {
+    if (list.layoutInfo.totalItemsCount > 0) hadRoom = !list.canScrollForward && !list.canScrollBackward
+    return hadRoom
 }
