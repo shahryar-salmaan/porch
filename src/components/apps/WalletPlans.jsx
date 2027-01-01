@@ -191,7 +191,7 @@ export function PlanSheet({ start, isNew, accounts, cats, entries, onClose }) {
 }
 
 /** How the month went, what changed, and how everything together grew. `flows` has no debts in it; `accounts` are of one currency. */
-export function ReportsPage({ month, flows, entries, accounts, byId, cats, sign, onImport }) {
+export function ReportsPage({ month, flows, entries, accounts, byId, cats, sign, onImport, where }) {
   const t = useT();
   const r = reportOf(flows, month, isoDay()), worth = worthByMonth(accounts, entries, month), kept = round2(r.earned - r.spent);
   const signed = (v) => (v < 0 ? '−' : '') + sign + seen(Math.abs(v));
@@ -209,7 +209,7 @@ export function ReportsPage({ month, flows, entries, accounts, byId, cats, sign,
         {tile(t(kept < 0 ? 'wp_moreOut' : 'wp_kept'), signed(kept), r.earned > 0 && kept >= 0 && t('wp_keptShare', { n: Math.round((kept * 100) / r.earned) }))}
         {tile(t('wp_biggest'), r.biggest ? sign + seen(r.biggest.amount) : t('wp_nothingYet'), r.biggest && (r.biggest.note || r.biggest.category))}
       </div>
-      {r.spent > 0 && <Part title={t('wp_where')}><div className="wallet-box"><SpentRing parts={sharesOf(monthSums(flows, month).byCategory)} all={r.spent} sign={sign} /></div></Part>}
+      {r.spent > 0 && <Part title={t('wp_where')}><div className="wallet-box"><SpentRing parts={sharesOf(monthSums(flows, month).byCategory)} all={r.spent} sign={sign} /></div>{where}</Part>}
       {r.changes.length > 0 && <Part title={t('wp_against')} side={month === isoDay().slice(0, 7) && t('wp_notOver')}>
         <div className="wallet-box">{r.changes.map(([c, a, b]) => <div key={c} className="wallet-change"><span className="row"><WalletSign emoji={categoryEmoji(c, cats)} color={categoryColor(c)} size={30} /> {c}</span><span className="row"><Icon name={a > b ? 'up' : 'down'} size={17} /> {t(a > b ? 'wp_more' : 'wp_less', { a: sign + seen(round2(Math.abs(a - b))) })}</span></div>)}</div>
       </Part>}

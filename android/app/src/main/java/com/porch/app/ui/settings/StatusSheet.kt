@@ -131,7 +131,10 @@ fun StatusPill(p: Profile, modifier: Modifier = Modifier) {
 
 /** At the top of the chats while "Do not disturb" is on, so nobody forgets it and wonders why the phone is quiet. */
 @Composable
-fun QuietLine(p: Profile) {
+fun QuietLine() {
+    // listens itself: the chats list isn't built again when only your status changes (the line stayed after "Turn off", 1 Jan 2027)
+    val state by AppState.status.collectAsState()
+    val p = (state as? com.porch.app.data.AppStatus.SignedIn)?.me?.active ?: return
     if (p.status != "dnd" || ViewAs.on) return
     val until by MyStatus.until.collectAsState()
     var open by remember { mutableStateOf(false) }

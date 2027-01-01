@@ -1486,40 +1486,64 @@ object Repo {
                 .getOrElse { load(base) }
         }
         know(rows.mapNotNull { it.actor })
-        // "reacted 😂 to your post": which reaction each person left (your own posts' reactions).
+        // Which reaction each person left, and the comments' words: asked together, not one after another.
+        return kotlinx.coroutines.coroutineScope {
+            val reactions = async { postReactions(rows) }
+            val words = async { withComments(me, rows) }
+            val found = reactions.await()
+            words.await().map { n -> if (n.kind == "like") n.copy(reaction = found["${n.postId}/${n.actor?.id}"]) else n }
+        }
+    }
+
+    /** "reacted 😂 to your post": which reaction each person left (your own posts' reactions). */
+    private suspend fun postReactions(rows: List<NotificationRow>): Map<String, String?> {
         val likes = rows.filter { it.kind == "like" && it.postId != null && it.actor != null }
-        if (likes.isEmpty()) return withComments(me, rows)
-        val found = runCatching {
+        if (likes.isEmpty()) return emptyMap()
+        return attempt {
             db.from("likes").select(Columns.raw("post_id, user_id, kind")) {
                 filter { isIn("post_id", likes.mapNotNull { it.postId }.distinct()); isIn("user_id", likes.mapNotNull { it.actor?.id }.distinct()) }
             }.decodeList<JsonObject>().associate { o ->
                 (o["post_id"]?.jsonPrimitive?.contentOrNull + "/" + o["user_id"]?.jsonPrimitive?.contentOrNull) to o["kind"]?.jsonPrimitive?.contentOrNull
             }
         }.getOrDefault(emptyMap())
-        return withComments(me, rows.map { n -> if (n.kind == "like") n.copy(reaction = found["${n.postId}/${n.actor?.id}"]) else n })
     }
 
     private val aboutComments = setOf("comment", "comment_reply", "mention")
 
     /** Puts each comment's words on its notification. Both are saved in one step, so they carry the very same time: never a guess. */
-    private suspend fun withComments(me: String, rows: List<NotificationRow>): List<NotificationRow> {
+    private suspend fun withComments(me: String, rows: List<NotificationRow>): List<NotificationRow> = kotlinx.coroutines.coroutineScope {
         val about = rows.filter { it.kind in aboutComments && it.postId != null }.take(40)   // the newest; older ones show as before
-        if (about.isEmpty()) return rows
-        return attempt {
-            joinComments(rows, db.from("comments").select(Columns.raw("id, post_id, author_id, body, image_url, created_at, comment_reactions(emoji)")) {
-                filter { isIn("created_at", about.map { it.createdAt }.distinct()); eq("comment_reactions.profile_id", me) }
-            }.decodeList<JsonObject>())
-        }.getOrDefault(rows)
+        val hearts = rows.filter { it.kind == "comment_reaction" && it.postId != null && it.actor != null }.take(40)
+        val comments = async {
+            if (about.isEmpty()) emptyList() else attempt {
+                db.from("comments").select(Columns.raw("id, post_id, author_id, body, image_url, created_at, comment_reactions(emoji)")) {
+                    filter { isIn("created_at", about.map { it.createdAt }.distinct()); eq("comment_reactions.profile_id", me) }
+                }.decodeList<JsonObject>()
+            }.getOrDefault(emptyList())
+        }
+        // a reaction to your comment: the comment itself, not the post it stands under
+        val yours = async {
+            if (hearts.isEmpty()) emptyList() else attempt {
+                db.from("comment_reactions").select(Columns.raw("profile_id, created_at, comments!inner(id, post_id, body, image_url)")) {
+                    filter { isIn("profile_id", hearts.map { it.actor!!.id }.distinct()); isIn("created_at", hearts.map { it.createdAt }.distinct()); eq("comments.author_id", me) }
+                }.decodeList<JsonObject>()
+            }.getOrDefault(emptyList())
+        }
+        joinComments(rows, comments.await(), yours.await())
     }
 
-    internal fun joinComments(rows: List<NotificationRow>, comments: List<JsonObject>): List<NotificationRow> {
+    internal fun joinComments(rows: List<NotificationRow>, comments: List<JsonObject>, hearts: List<JsonObject> = emptyList()): List<NotificationRow> {
         fun JsonObject.text(k: String) = (this[k] as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull
         val found = comments.associateBy { "${it.text("post_id")}/${it.text("author_id")}/${it.text("created_at")}" }
+        val yours = hearts.mapNotNull { h -> (h["comments"] as? JsonObject)?.let { "${it.text("post_id")}/${h.text("profile_id")}/${h.text("created_at")}" to it } }.toMap()
         return rows.map { n ->
-            val c = (if (n.kind in aboutComments && n.postId != null) found["${n.postId}/${n.actor?.id}/${n.createdAt}"] else null) ?: return@map n
+            if (n.postId == null) return@map n
+            val key = "${n.postId}/${n.actor?.id}/${n.createdAt}"
+            val own = n.kind == "comment_reaction"
+            val c = (if (own) yours[key] else if (n.kind in aboutComments) found[key] else null) ?: return@map n
             val id = c.text("id")?.toLongOrNull() ?: return@map n
             val mine = (c["comment_reactions"] as? kotlinx.serialization.json.JsonArray)?.firstOrNull() as? JsonObject
-            n.copy(said = Said(id, c.text("body").orEmpty(), c.text("image_url") != null, mine?.text("emoji")))
+            n.copy(said = Said(id, c.text("body").orEmpty(), c.text("image_url") != null, mine?.text("emoji"), own))
         }
     }
 

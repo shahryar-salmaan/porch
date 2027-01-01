@@ -7,10 +7,9 @@ const post = (more) => ({ id: 1, author_id: 'a', commentCount: 0, ...more });
 const on = (more) => ({ feed: true, me: 'me', said: null, hearted: false, likes: 2, ...more });
 
 test('one line, and which', () => {
-  const peek = { text: 'Hi' }; const likedBy = { display_name: 'Rafi' };
+  const peek = { text: 'Hi' };
   assert.equal(talkOf(post(), on()), 'nothing');
-  assert.equal(talkOf(post({ likedBy }), on()), 'liked');
-  assert.equal(talkOf(post({ likedBy }), on({ hearted: true })), 'first');
+  assert.equal(talkOf(post(), on({ hearted: true })), 'first');
   assert.equal(talkOf(post({ commentCount: 3 }), on({ hearted: true })), 'nothing');
   assert.equal(talkOf(post({ peek, commentCount: 3 }), on({ hearted: true })), 'peek');
   assert.equal(talkOf(post({ peek, commentCount: 3 }), on({ said: 'Me too' })), 'yours');

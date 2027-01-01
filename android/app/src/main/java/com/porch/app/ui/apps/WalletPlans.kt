@@ -354,7 +354,7 @@ internal fun PlanSheet(start: WalletPlan, accounts: List<WalletAccount>, cats: L
 
 /** How the month went, what changed, and how everything together grew. [all] is of one currency, debts left out in [flows]. */
 @Composable
-internal fun ReportsPage(month: YearMonth, flows: List<WalletEntry>, all: List<WalletEntry>, accounts: List<WalletAccount>, cats: List<WalletCategory>, sign: String, onImport: () -> Unit = {}, onExport: () -> Unit) {
+internal fun ReportsPage(month: YearMonth, flows: List<WalletEntry>, all: List<WalletEntry>, accounts: List<WalletAccount>, cats: List<WalletCategory>, sign: String, onImport: () -> Unit = {}, places: @Composable () -> Unit = {}, onExport: () -> Unit) {
     val today = LocalDate.now()
     val r = remember(flows, month, today) { reportOf(flows, month, today) }
     val worth = remember(accounts, all, month) { worthByMonth(accounts, all, month) }
@@ -368,7 +368,7 @@ internal fun ReportsPage(month: YearMonth, flows: List<WalletEntry>, all: List<W
             Tile("Biggest", r.biggest?.let { sign + seen(it.amount) } ?: "Nothing yet", r.biggest?.let { it.note.ifBlank { it.category } } ?: "", Modifier.weight(1f))
         }
         val where = remember(flows, month) { flows.filter { it.kind == "expense" && it.happenedOn.startsWith(month.toString()) }.groupBy { it.category.ifBlank { "Other" } }.map { (k, v) -> k to cents(v.sumOf { it.amount }) }.sortedByDescending { it.second } }
-        if (where.isNotEmpty()) { Head("Where it went"); Box2 { SpentRing(where, sign) } }
+        if (where.isNotEmpty()) { Head("Where it went"); Box2 { SpentRing(where, sign) }; places() }
         if (r.changes.isNotEmpty()) {
             Head("Against the month before", if (month == YearMonth.from(today)) "This month isn't over yet" else "")
             Box2 { r.changes.forEach { (c, a, b) ->

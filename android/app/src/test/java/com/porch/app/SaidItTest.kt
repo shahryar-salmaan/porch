@@ -11,7 +11,7 @@ import com.porch.app.data.NotificationRow
 import com.porch.app.data.PostSnippet
 import com.porch.app.data.Repo
 import com.porch.app.data.Said
-import com.porch.app.ui.people.AnswerTo
+import com.porch.app.ui.people.CommentToShow
 import com.porch.app.ui.people.NotificationItem
 import com.porch.app.ui.people.saidLine
 import kotlinx.serialization.json.Json
@@ -54,9 +54,27 @@ class SaidItTest {
         assertNull(saidLine(Said(1, "Nice light!"), listOf("light")))
     }
 
-    @Test fun whatToAnswerIsToldOnceForItsOwnPost() {
-        AnswerTo.ask(7, 5); assertEquals(listOf(5L, null), listOf(AnswerTo.take(7), AnswerTo.take(7)))
-        AnswerTo.ask(7, 5); assertEquals(listOf<Long?>(null, null), listOf(AnswerTo.take(8), AnswerTo.take(7)))
+    @Test fun aReactionToYourCommentShowsYourCommentNotThePost() {
+        val heart = Json.parseToJsonElement("""{"profile_id":"rafi","created_at":"$at","comments":{"id":9,"post_id":7,"body":"Here you go","image_url":"x"}}""").jsonObject
+        fun said(n: NotificationRow) = Repo.joinComments(listOf(n), listOf(comment), listOf(heart)).single().said
+        assertEquals(Said(9, "Here you go", photo = true, yours = true), said(note("comment_reaction")))
+        assertNull(said(note("comment_reaction", by = "mim")))
+        assertEquals(5L, said(note("comment"))?.id)
+        // not found (taken back since): no words at all rather than the post's
+        rule.setContent { com.porch.app.ui.theme.PorchTheme { Column {
+            NotificationItem(note("comment_reaction", said = Said(9, "Here you go", yours = true)), Modifier, {}, {}, {}, onHeart = {}, onReply = {})
+            NotificationItem(note("comment_reaction", 2), Modifier, {}, {}, {})
+        } } }
+        rule.onNodeWithText("Here you go").assertExists()
+        rule.onNodeWithText("Reply").assertDoesNotExist()
+        rule.onNodeWithText("Evening by the river").assertDoesNotExist()
+    }
+
+    @Test fun whichCommentToShowIsToldOnceForItsOwnPost() {
+        fun take(post: Long) = CommentToShow.take(post)
+        CommentToShow.ask(7, 5, write = true); assertEquals(listOf(CommentToShow.Asked(5, true), null), listOf(take(7), take(7)))
+        CommentToShow.ask(7, 5); assertEquals(listOf<Any?>(null, null), listOf(take(8), take(7)))
+        CommentToShow.ask(7, 5); assertEquals(CommentToShow.Asked(5, false), take(7))
     }
 
     @Test fun heartAndReplyAreTheirOwnButtons() {

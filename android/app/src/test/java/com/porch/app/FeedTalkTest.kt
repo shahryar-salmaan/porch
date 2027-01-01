@@ -3,7 +3,6 @@ package com.porch.app
 import com.porch.app.data.CommentPeek
 import com.porch.app.data.FeedPost
 import com.porch.app.data.PostMemory
-import com.porch.app.data.TagRef
 import com.porch.app.ui.home.Talk
 import com.porch.app.ui.home.talkOf
 import org.junit.Assert.assertEquals
@@ -13,13 +12,11 @@ import org.junit.Test
 class FeedTalkTest {
     private val post = FeedPost(1, "Hello", createdAt = "2026-12-24T10:00:00Z", authorId = "a")
     private val peek = CommentPeek(1, "b", "riya", "Riya", text = "Hi")
-    private val rafi = TagRef("c", "rafi", "Rafi")
-    private fun on(p: FeedPost, feed: Boolean = true, said: String? = null, hearted: Boolean = false) = talkOf(p, feed, "me", said, hearted, 2)
+    private fun on(p: FeedPost, feed: Boolean = true, said: String? = null, hearted: Boolean = false) = talkOf(p, feed, "me", said, hearted)
 
     @Test fun oneLineAndWhich() {
         assertEquals(Talk.Nothing, on(post))
-        assertEquals(Talk.Liked, on(post.copy(likedBy = rafi)))
-        assertEquals(Talk.First, on(post.copy(likedBy = rafi), hearted = true))
+        assertEquals(Talk.First, on(post, hearted = true))
         assertEquals(Talk.Nothing, on(post.copy(commentCount = 3), hearted = true))
         assertEquals(Talk.Peek, on(post.copy(peek = peek, commentCount = 3), hearted = true))
         assertEquals(Talk.Yours, on(post.copy(peek = peek, commentCount = 3), said = "Me too"))

@@ -347,6 +347,8 @@ fun MainScreen() {
                 }
                 SnackbarHost(snackbar, when {
                     dest?.hasRoute(ChatRoute::class) == true -> Modifier.imePadding().padding(bottom = com.porch.app.ui.components.ABOVE_BOX)
+                    // the Browser's bar is at the bottom
+                    dest?.hasRoute(MiniAppRoute::class) == true && entry?.toRoute<MiniAppRoute>()?.app == "browser" -> Modifier.imePadding().padding(bottom = com.porch.app.ui.components.ABOVE_BOX)
                     // over the round button on Home and Chats, not on top of it
                     onTab && tabs[pager.currentPage].route.let { it == HomeRoute || it == ChatsRoute } -> Modifier.padding(bottom = 76.dp)
                     else -> Modifier

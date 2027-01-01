@@ -99,6 +99,13 @@ object AppState {
 
     val me: Me? get() = (status.value as? AppStatus.SignedIn)?.me
 
+    /** Your own status on the screen, before the server has answered. */
+    internal fun showStatus(status: String) {
+        val m = me ?: return
+        val active = m.active.copy(status = status)
+        publishStatus(AppStatus.SignedIn(m.copy(active = active, profiles = m.profiles.map { if (it.id == active.id) active else it })))
+    }
+
     private fun publishStatus(status: AppStatus) {
         val previousProfile = me?.id
         if (status is AppStatus.SignedIn) {

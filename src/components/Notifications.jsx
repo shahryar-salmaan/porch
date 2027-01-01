@@ -9,7 +9,7 @@ import { Avatar, LoadFailed } from './Bits.jsx';
 import { Icon } from './Icons.jsx';
 import { followSuggestions, followersAmong } from '../lib/feedExtras.js';
 import { coinNews } from '../lib/coinNews.js';
-import { askAnswer, saidLine, withComments } from '../lib/commentNotes.js';
+import { askComment, saidLine, withComments } from '../lib/commentNotes.js';
 import { useMutedWords } from '../lib/mutedWords.js';
 import { viewAs } from '../lib/viewAs.js';
 import { reactionEmoji } from '../lib/posts.js';
@@ -288,17 +288,18 @@ export default function Notifications() {
                   : !n.reaction || mixed ? t('n_react_any')
                   : n.reaction === 'like' || n.reaction === 'love' ? t('n_like')
                   : t('n_react', { e: reactionEmoji(n.reaction) })}
-                {!n.said && snippet && <span className="muted"> "{snippet.length > 60 ? `${snippet.slice(0, 60)}…` : snippet}"</span>}
+                {/* never the post's words where your comment is meant */}
+                {!n.said && n.kind !== 'comment_reaction' && snippet && <span className="muted"> "{snippet.length > 60 ? `${snippet.slice(0, 60)}…` : snippet}"</span>}
                 <span className="muted"> · {t.ago(n.created_at)}</span>
-                {n.said && <span className="note-said">{saidLine(n.said, muted)}</span>}</>;
+                {n.said && <span className={`note-said ${n.said.yours ? 'muted small' : ''}`}>{saidLine(n.said, muted)}</span>}</>;
                 // the whole row opens it, except the names
                 if (n.kind === 'story_reaction') return <button type="button" className="note-open" onClick={() => openStory(n)}>{words}</button>;
-                return second && n.kind === 'follow' ? <button type="button" className="note-open" onClick={showAll}>{words}</button> : <a className="note-open" href={link}>{words}</a>;
+                return second && n.kind === 'follow' ? <button type="button" className="note-open" onClick={showAll}>{words}</button> : <a className="note-open" href={link} onClick={() => n.said && askComment(n.post_id, n.said.id)}>{words}</a>;
               })()}
-              {n.said && people.length === 1 && !viewAs && (
+              {n.said && !n.said.yours && people.length === 1 && !viewAs && (
                 <span className="note-answer">
                   <button type="button" className={n.said.mine ? 'on' : ''} aria-pressed={!!n.said.mine} aria-label={t('react')} title={t('react')} onClick={() => heart(n.said)}><Icon name={n.said.mine ? 'heartFilled' : 'heart'} size={19} /></button>
-                  <button type="button" onClick={() => { askAnswer(n.post_id, n.said.id); window.location.hash = link; }}>{t('reply')}</button>
+                  <button type="button" onClick={() => { askComment(n.post_id, n.said.id, true); window.location.hash = link; }}>{t('reply')}</button>
                 </span>
               )}
             </span>

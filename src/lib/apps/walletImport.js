@@ -93,6 +93,11 @@ function categoryFor(name, kind, mine) {
   if (!n) return 'Other';
   return categoriesOf(kind, mine, true).find((c) => c.name.toLowerCase() === low)?.name || Object.entries(SAME[kind]).find(([, l]) => l.includes(low))?.[0] || n;
 }
+/** The sign an account gets: what it was said to be, unless its name clearly says a bank or card was left as "Cash". */
+export function lookKind(a) {
+  const said = ['cash', 'other'].includes(a.kind) ? accountKind(a.name || '') : 'other';
+  return said === 'other' || said === 'cash' ? a.kind : said;
+}
 export function accountKind(name) {
   const n = name.toLowerCase();
   return /bkash|nagad|rocket|upay|mobile/.test(n) ? 'mobile' : /card|visa|amex/.test(n) ? 'card' : /sav/.test(n) ? 'savings' : /bank/.test(n) ? 'bank' : /cash|wallet|hand/.test(n) ? 'cash' : 'other';

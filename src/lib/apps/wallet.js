@@ -221,6 +221,16 @@ export function dayTotals(entries, month) {
   }
   return out;
 }
+/** What you wrote lately for the same thing, most often first, to tap instead of typing. */
+export function noteIdeas(entries, kind, category, typed, today) {
+  const from = addDays(today, -180), t = typed.trim().toLowerCase(), c = category.toLowerCase(), groups = new Map();
+  for (const e of entries) {
+    const note = (e.note || '').trim(), key = note.toLowerCase();
+    if (e.deleted || e.kind !== kind || (c && e.category.toLowerCase() !== c) || e.happened_on < from || e.plan_id || !note || note.length > 30 || !key.startsWith(t) || key === t) continue;
+    groups.set(key, [...(groups.get(key) || []), note]);
+  }
+  return [...groups.values()].sort((a, b) => b.length - a.length).slice(0, 6).map((g) => g[0]);
+}
 /** The names you used most in the last 90 days first, the others in the order they had. */
 export function usedFirst(names, entries, kind, today) {
   const from = addDays(today, -90), count = {};

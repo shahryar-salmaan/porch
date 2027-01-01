@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 // (the muted words read the database client, which needs the website's settings)
 registerHooks({ resolve: (s, c, next) => (s.endsWith('supabase.js') ? { url: 'data:text/javascript,export const supabase = {}', shortCircuit: true } : next(s, c)) });
-const { askAnswer, joinComments, saidLine, takeAnswer } = await import('../src/lib/commentNotes.js');
+const { askComment, joinComments, saidLine, takeComment } = await import('../src/lib/commentNotes.js');
 
 // The same examples as SaidItTest.kt
 const at = '2027-01-01T10:00:00.123456+00:00';
@@ -24,9 +24,18 @@ test('its words, a photo, or nothing for a muted word', () => {
   assert.equal(saidLine({ body: '', photo: true }, []), '📷 Photo');
   assert.equal(saidLine({ body: 'Nice light!' }, ['light']), null);
 });
-test('what to answer is told once, for its own post only', () => {
-  askAnswer(7, 5);
-  assert.deepEqual([takeAnswer(7), takeAnswer(7)], [5, null]);
-  askAnswer(7, 5);
-  assert.deepEqual([takeAnswer(8), takeAnswer(7)], [null, null]);
+test('a reaction to your comment shows your comment, not the post', () => {
+  const heart = { profile_id: 'rafi', created_at: at, comments: { id: 9, post_id: 7, body: 'Here you go', image_url: 'x' } };
+  const said = (n) => joinComments([n], [comment], [heart])[0].said;
+  assert.deepEqual(said(note('comment_reaction')), { id: 9, body: 'Here you go', photo: true, mine: null, yours: true });
+  assert.equal(said(note('comment_reaction', { actor: { id: 'mim' } })), undefined);
+  assert.equal(said(note('comment')).id, 5);
+});
+test('which comment to show is told once, for its own post only', () => {
+  askComment(7, 5, true);
+  assert.deepEqual([takeComment(7), takeComment(7)], [{ comment: 5, write: true }, null]);
+  askComment(7, 5);
+  assert.deepEqual([takeComment(8), takeComment(7)], [null, null]);
+  askComment(7, 5);
+  assert.deepEqual(takeComment(7), { comment: 5, write: false });
 });

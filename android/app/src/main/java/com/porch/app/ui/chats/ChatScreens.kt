@@ -598,7 +598,7 @@ fun ChatsScreen(
                             Modifier.fillMaxWidth().padding(horizontal = Space.lg, vertical = Space.xs))
                     }
                     if (mainInbox && !searching) {
-                        item(key = "quiet") { com.porch.app.ui.settings.QuietLine(me.active) }
+                        item(key = "quiet") { com.porch.app.ui.settings.QuietLine() }
                         item(key = "strip") { NotesStrip(me.active, visible, active, loads, onOpenChat, onOpenProfile) }
                         stickyHeader(key = "filters") {
                             Surface(color = MaterialTheme.colorScheme.background) {

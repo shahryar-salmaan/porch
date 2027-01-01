@@ -81,22 +81,29 @@ internal enum class ToolGroup(val label: String) { Page("This page"), Look("How 
 
 /** Everything that can be done here. [page]: only with a page open; [kept]: leaves something on the phone, so not in a private tab. */
 internal enum class Tool(val label: String, val icon: ImageVector, val group: ToolGroup, val page: Boolean = true, val kept: Boolean = false) {
-    Share("Send in Porch", PorchIcons.Message, ToolGroup.Page), Note("Save to Notes", PorchIcons.Note, ToolGroup.Page), Read("Reading view", PorchIcons.Article, ToolGroup.Page), Listen("Read aloud", PorchIcons.Headphones, ToolGroup.Page),
-    Find("Find on this page", PorchIcons.Search, ToolGroup.Page), Translate("Translate", PorchIcons.Language, ToolGroup.Page), Save("Save page", PorchIcons.Save, ToolGroup.Page, kept = true), HomeScreen("Add to home", PorchIcons.Phone, ToolGroup.Page, kept = true),
-    Print("Print or save as PDF", PorchIcons.Paste, ToolGroup.Page), Other("Open elsewhere", PorchIcons.Globe, ToolGroup.Page),
-    Text("Text size", PorchIcons.Text, ToolGroup.Look, page = false), Full("Full screen", PorchIcons.Full, ToolGroup.Look), Sideways("Turn sideways", PorchIcons.Turn, ToolGroup.Look, page = false), Pictures("No pictures", PorchIcons.Photo, ToolGroup.Look, page = false),
-    Computer("Computer view", PorchIcons.Computer, ToolGroup.Look), Agent("Show page as", PorchIcons.Person, ToolGroup.Look), Hide("Hide an ad", PorchIcons.Eraser, ToolGroup.Look), Shield("Ad blocker", PorchIcons.ShieldCheck, ToolGroup.Look),
-    Files("Files on this page", PorchIcons.Music, ToolGroup.Behind), Source("Page source", PorchIcons.Code, ToolGroup.Behind), Log("Network log", PorchIcons.Activity, ToolGroup.Behind),
-    Saved("Saved pages", PorchIcons.Layers, ToolGroup.Browser, page = false), Scan("Scan QR code", PorchIcons.Scan, ToolGroup.Browser, page = false), Clear("Clear history", PorchIcons.Trash, ToolGroup.Browser, page = false);
+    Share("Send", PorchIcons.Message, ToolGroup.Page), Note("To Notes", PorchIcons.Note, ToolGroup.Page), Read("Reading", PorchIcons.Article, ToolGroup.Page), Listen("Listen", PorchIcons.Headphones, ToolGroup.Page),
+    Find("Find", PorchIcons.Search, ToolGroup.Page), Translate("Translate", PorchIcons.Language, ToolGroup.Page), Save("Save page", PorchIcons.Save, ToolGroup.Page, kept = true), HomeScreen("Add icon", PorchIcons.Phone, ToolGroup.Page, kept = true),
+    Print("Print", PorchIcons.Paste, ToolGroup.Page), Other("Open in…", PorchIcons.Globe, ToolGroup.Page),
+    Text("Text size", PorchIcons.Text, ToolGroup.Look, page = false), Full("Full screen", PorchIcons.Full, ToolGroup.Look), Sideways("Sideways", PorchIcons.Turn, ToolGroup.Look, page = false), Pictures("No pictures", PorchIcons.Photo, ToolGroup.Look, page = false),
+    Computer("Computer", PorchIcons.Computer, ToolGroup.Look), Agent("Show as", PorchIcons.Person, ToolGroup.Look), Hide("Hide an ad", PorchIcons.Eraser, ToolGroup.Look), Shield("Ad blocker", PorchIcons.ShieldCheck, ToolGroup.Look),
+    Files("Files", PorchIcons.Music, ToolGroup.Behind), Source("Source", PorchIcons.Code, ToolGroup.Behind), Log("Network log", PorchIcons.Activity, ToolGroup.Behind),
+    Saved("Saved pages", PorchIcons.Layers, ToolGroup.Browser, page = false), Scan("Scan QR", PorchIcons.Scan, ToolGroup.Browser, page = false), Clear("Clear history", PorchIcons.Trash, ToolGroup.Browser, page = false);
+
+    /** The ad blocker has a card of its own there. */
+    val inPanel get() = this != Shield
 
     companion object {
-        val USUAL = listOf(Share, Note, Read, Find, Computer).map { it.name }
-        const val MOST = 8
+        /** What stands in the panel before "More", until someone chooses otherwise. */
+        val USUAL = listOf(Read, Listen, Find, Translate, Share, Note, Save, Text, Computer, Full, Pictures).map { it.name }
+        const val MOST = 11
+        /** The five of the old three-dots menu, saved by older versions: nobody chose those, so the new usual ones come. */
+        private val OLD = listOf(Share, Note, Read, Find, Computer).map { it.name }
+        fun chosen(names: List<String>) = of(if (names == OLD) USUAL else names)
         fun of(names: List<String>) = names.mapNotNull { n -> entries.firstOrNull { it.name == n } }
     }
 }
 
-internal enum class ToolSheet { All, Translate, Text, Agent, Clear }
+internal enum class ToolSheet { Translate, Text, Agent, Clear }
 
 /** What the tools are doing now. It lives beside the pages, so turning the phone doesn't end it. */
 internal class ToolState {
@@ -111,77 +118,15 @@ internal class ToolState {
     fun end() { sheet = null; full = false; sideways = false; picking = false; picked = null; scanned = null; source = ""; open = null }
 }
 
-/** The pages of "All tools", five beside each other in two rows: what is done with a page, how it looks, and all the rest. */
-internal val TOOL_PAGES: List<List<Tool>> = listOf(listOf(ToolGroup.Page), listOf(ToolGroup.Look), listOf(ToolGroup.Behind, ToolGroup.Browser)).map { groups -> Tool.entries.filter { it.group in groups } }
-
-/** All tools: small signs on pages you slide through (the owner's wish). "Customize menu" picks which of them also stand behind the three dots. */
-@Composable
-internal fun ToolsBody(page: Boolean, private: Boolean, on: Set<Tool>, menu: List<Tool>, onTool: (Tool) -> Unit, onMenu: (List<Tool>) -> Unit, choosing: Boolean, onChoosing: (Boolean) -> Unit, onClose: () -> Unit, at: Int = 0) =
-    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(top = 14.dp)) {
-        val soft = MaterialTheme.colorScheme.onSurfaceVariant
-        val pager = rememberPagerState(at) { TOOL_PAGES.size }
-        if (choosing) Text("Tap the tools you want in the menu, ${Tool.MOST} at most.", Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 10.dp), style = MaterialTheme.typography.bodyMedium, color = soft, textAlign = TextAlign.Center)
-        // all pages are there from the start: the panel is as tall as the tallest and doesn't change while sliding
-        HorizontalPager(pager, Modifier.fillMaxWidth(), beyondViewportPageCount = TOOL_PAGES.size, verticalAlignment = Alignment.Top) { p ->
-            Column(Modifier.fillMaxWidth().padding(horizontal = 6.dp)) { TOOL_PAGES[p].chunked(5).forEach { five -> Row {
-                five.forEach { t ->
-                    ToolTile(t, can = choosing || (page || !t.page) && !(private && t.kept), lit = if (choosing) t in menu else t in on, choosing) {
-                        if (!choosing) onTool(t) else if (t in menu) onMenu(menu - t) else if (menu.size < Tool.MOST) onMenu(menu + t) else AppState.toast("${Tool.MOST} at most. Take one out first.")
-                    }
-                }
-                repeat(5 - five.size) { Spacer(Modifier.weight(1f)) }
-            } } }
-        }
-        Row(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 10.dp).semantics { contentDescription = "Page ${pager.currentPage + 1} of ${TOOL_PAGES.size}" }, horizontalArrangement = Arrangement.Center) {
-            repeat(TOOL_PAGES.size) { i -> Box(Modifier.padding(horizontal = 3.dp).size(6.dp).background(MaterialTheme.colorScheme.onSurface.copy(alpha = if (i == pager.currentPage) 0.7f else 0.2f), CircleShape)) }
-        }
-        Row(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Row(Modifier.clip(CircleShape).clickable(role = Role.Button) { onChoosing(!choosing) }.heightIn(min = 48.dp).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(if (choosing) PorchIcons.Check else PorchIcons.Edit, null, Modifier.size(20.dp), tint = if (choosing) MaterialTheme.colorScheme.primary else soft)
-                Text(if (choosing) "Done" else "Customize menu", Modifier.padding(start = 10.dp), style = MaterialTheme.typography.labelLarge, color = if (choosing) MaterialTheme.colorScheme.primary else soft)
-            }
-            Spacer(Modifier.weight(1f))
-            IconButton(onClick = onClose) { Icon(PorchIcons.Down, "Close the tools", Modifier.size(26.dp)) }
-        }
-    }
-
-@Composable
-private fun RowScope.ToolTile(t: Tool, can: Boolean, lit: Boolean, choosing: Boolean, onClick: () -> Unit) {
-    val ink = if (lit) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
-    Column(Modifier.weight(1f).clip(RoundedCornerShape(18.dp)).clickable(enabled = can, role = Role.Button, onClick = onClick).semantics { if (lit) stateDescription = if (choosing) "In the menu" else "On" }
-        .alpha(if (can) 1f else 0.35f).heightIn(min = 90.dp).padding(horizontal = 2.dp, vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        // switched on: filled in, so it is seen without reading
-        val full = lit && !choosing
-        Box(if (full) Modifier.size(width = 44.dp, height = 26.dp).background(ink, CircleShape) else Modifier, contentAlignment = Alignment.Center) {
-            Icon(t.icon, null, Modifier.size(if (full) 19.dp else 26.dp), tint = if (full) MaterialTheme.colorScheme.onPrimary else ink)
-            if (choosing && lit) Box(Modifier.align(Alignment.TopEnd).offset(9.dp, (-7).dp).size(16.dp).background(ink, CircleShape), contentAlignment = Alignment.Center) { Icon(PorchIcons.Check, null, Modifier.size(11.dp), tint = MaterialTheme.colorScheme.onPrimary) }
-        }
-        Text(t.label, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.labelMedium, color = ink, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun ToolsPanel(b: BrowserTabs, tab: Tab, onTool: (Tool) -> Unit, onDismiss: () -> Unit) {
-    var choosing by remember { mutableStateOf(false) }
-    val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val scope = rememberCoroutineScope()
-    fun close(after: () -> Unit) { scope.launch { state.hide() }.invokeOnCompletion { onDismiss(); after() } }
-    ModalBottomSheet(onDismiss, sheetState = state, shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp), containerColor = MaterialTheme.colorScheme.surfaceContainer, dragHandle = null) {
-        ToolsBody(hasPage(tab), tab.private, toolsOn(b, tab), Tool.of(b.store.kept.menu), { t -> close { onTool(t) } }, { list -> b.store.change { it.copy(menu = list.map { t -> t.name }) } }, choosing, { choosing = it }, { close {} })
-    }
-}
-
 /** The sheets and small questions of the tools. */
 @Composable
-internal fun ToolSheets(b: BrowserTabs, tab: Tab, onTool: (Tool) -> Unit) {
+internal fun ToolSheets(b: BrowserTabs, tab: Tab) {
     val s = b.window.tools
     val kept = b.store.kept
     val end = { s.sheet = null }
     fun change(how: (BrowserKept) -> BrowserKept) { b.store.change { how(it) }; b.window.tuneAll() }
     when (s.sheet) {
         null -> {}
-        ToolSheet.All -> ToolsPanel(b, tab, onTool, end)
         ToolSheet.Translate -> PorchSheet("Translate to", "Google translates the page, so Google sees its address. Pages you are signed in to may not work.", onDismiss = end) { close ->
             untranslated(tab.url)?.let { was -> ItemRow("Show the page as it was", icon = PorchIcons.Undo, arrow = false) { close { b.open(tab, was) } } }
             (LANGUAGES.filter { it.first == kept.translateTo } + LANGUAGES.filter { it.first != kept.translateTo }).forEach { (code, name) ->
