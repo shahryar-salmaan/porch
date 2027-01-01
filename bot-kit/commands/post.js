@@ -7,7 +7,7 @@ export default {
   cooldown: 10,
   async run(ctx) {
     if (!ctx.text) return ctx.reply(`Like this: ${ctx.config.prefix}${this.usage}`);
-    await ctx.api.call('post', { text: ctx.text });
+    await ctx.api.post(ctx.text);
     await ctx.reply('Posted.').catch(() => console.error('Posted, but confirmation failed.'));
   },
 };

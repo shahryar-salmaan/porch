@@ -1121,7 +1121,7 @@ const en = {
   newKey: 'New key',
   confirmNewKey: 'Make a new key? The old one stops working right away.',
   confirmDeleteBot: 'This deletes @{username} and everything it posted. Type the username to confirm.',
-  bot_err_limit: 'You can have up to 3 bots.',
+  bot_err_limit: 'You already have as many bots as you can have.',
   bot_err_bad_username: 'Bot usernames are 3 to 20 lowercase letters, numbers, dots, dashes or underscores, ending in "bot".',
   bot_err_taken: "That username isn't available.", bot_err_length: 'That username is too short or too long.', bot_err_reserved: "That username isn't available.",
 
@@ -1793,7 +1793,7 @@ const en = {
   set_notifications_hint: 'What you are told about', set_appearance_hint: 'Theme, data saver, your reactions', set_security_hint: 'Signed-in devices',
   set_verification_hint: 'Ask for a verified badge', set_activity_hint: "Show what you're listening to or playing",
   set_problem_hint: "Tell us what's broken, or an idea", set_developer_hint: 'Make a bot, the guide and the Bot API',
-  bg_make: 'Make a bot', bg_yours: 'Your bots', bg_wrongName: "That isn't its username, so nothing was deleted.", bg_copied: 'Copied',
+  bg_make: 'Make a bot', bg_yours: 'Your bots', bg_wrongName: "That isn't its username, so nothing was deleted.", bg_copied: 'Copied', bg_copyYourself: "Your browser doesn't copy by itself. The key is marked now: press and hold it, then Copy.",
   bg_guide: 'Guide', bg_guideHint: 'Step by step, on a phone or a computer', bg_api: 'Porch Bot API', bg_apiHint: 'Everything a bot can ask Porch to do',
   bg_kit: 'Download the bot kit', bg_kitHint: 'A ready bot you can change',
   np_help: 'Choose what {name} is told about. Each profile has its own settings.',

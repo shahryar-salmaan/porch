@@ -8,6 +8,8 @@ The guide for people who make bots is **`bot-kit/README.md`**. The website shows
   Bots read `/bot.json` when they start, so after a move to another server they only need to be started again.
 - The database part is migration 152: `bot_updates`, `bot_send`, `bot_comment`, `bot_group` and so on. The older
   `bot_get_updates`, `bot_send_message` and `bot_create_post` still work.
+- Migration 187: votes in a bot's own polls (`vote`, `bot_poll`), comments and posts that arrive once (`p_once`), being called by an edit,
+  and one limit for everything in `bot_updates`. `my_bot_room` tells the apps how many more bots somebody may make.
 - Photos go through the file helper (`cloudflare/photos.js`, `bot/photo` and `bot/open`).
 - Tests: `supabase/tests/test_porch_bots.sql`, `tests/bot-kit.test.mjs`, `tests/file-host.test.mjs`.
 

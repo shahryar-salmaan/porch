@@ -41,20 +41,24 @@ internal fun MyBots() {
     val me = AppState.me ?: return
     val context = LocalContext.current
     var bots by remember { mutableStateOf<List<OwnBot>?>(null) }
+    var room by remember { mutableStateOf<Int?>(null) }
     var problem by remember { mutableStateOf<String?>(null) }
     var tick by remember { mutableIntStateOf(0) }
     var creating by remember { mutableStateOf(false) }
     var key by remember { mutableStateOf<BotKey?>(null) }
     var open by remember { mutableStateOf<OwnBot?>(null) }
     var editing by remember { mutableStateOf<OwnBot?>(null) }
-    LaunchedEffect(tick) { attempt { OwnBots.mine(me.accountId) }.onSuccess { bots = it; problem = null }.onFailure { problem = Errors.message(it) } }
+    LaunchedEffect(tick) {
+        val (mine, left) = com.porch.app.data.together({ attempt { OwnBots.mine(me.accountId) } }, { OwnBots.room() })
+        mine.onSuccess { bots = it; room = left; problem = null }.onFailure { problem = Errors.message(it) }
+    }
 
     SettingsCard("Your bots") {
         fun page(name: String) { runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse("${BuildConfig.SITE_URL}/bots/$name"))) } }
         ItemRow("Guide and bot kit", "Step by step, on a phone or a computer", PorchIcons.Bot) { page("index.html") }
         ItemRow("Porch Bot API", "Everything a bot can ask Porch to do", PorchIcons.Code) { page("api.html") }
         bots?.forEach { b -> BotLine(b) { open = b } }
-        if ((bots?.size ?: 3) < 3) ItemRow("Make a new bot", icon = PorchIcons.Plus, onClick = { creating = true })
+        if (bots != null && room != 0) ItemRow("Make a new bot", icon = PorchIcons.Plus, onClick = { creating = true })
     }
     problem?.let { RetryNote(it) { tick++ } }
     if (creating) NewBot(onDismiss = { creating = false }) { creating = false; key = it; tick++ }
@@ -174,6 +178,7 @@ private fun EditBot(b: OwnBot, onDismiss: () -> Unit, onSaved: () -> Unit) {
     var cover by remember { mutableStateOf<Uri?>(null) }
     var cropping by remember { mutableStateOf<Pair<Uri, Boolean>?>(null) }   // the picture, and whether it is the cover
     var busy by remember { mutableStateOf(false) }
+    val sent = remember { java.util.concurrent.ConcurrentHashMap<Uri, String>() }   // uploaded already: trying again doesn't send a picture twice
     val pickAvatar = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { it?.let { u -> cropping = u to false } }
     val pickCover = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { it?.let { u -> cropping = u to true } }
     val image = PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
@@ -194,8 +199,8 @@ private fun EditBot(b: OwnBot, onDismiss: () -> Unit, onSaved: () -> Unit) {
                 busy = true
                 AppState.finish {   // goes on when the sheet is pulled away
                     attempt {
-                        val pictures = withContext(Dispatchers.IO) { avatar?.let { readPhoto(context, it, 512).first } to cover?.let { readPhoto(context, it, 1200).first } }
-                        OwnBots.save(b.id, name.trim(), bio.trim(), pictures.first, pictures.second)
+                        suspend fun up(u: Uri?, size: Int): String? = u?.let { sent[it] ?: OwnBots.upload(b.id, withContext(Dispatchers.IO) { readPhoto(context, it, size).first }).also { at -> sent[it] = at } }
+                        OwnBots.save(b.id, name.trim(), bio.trim(), up(avatar, 512), up(cover, 1200))
                     }.onSuccess { AppState.toast("Saved"); close(onSaved) }.onFailure { AppState.toast(OwnBots.problem(it)) }
                     busy = false
                 }

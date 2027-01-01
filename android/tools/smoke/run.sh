@@ -116,6 +116,8 @@ keep_session() {
 keep_session
 sh_ am start -n $PKG/.MainActivity > /dev/null
 look home "Rain on the roof"
+# shellcheck source=/dev/null
+[ -z "${SPEED:-}" ] || { . "$HERE/speed.sh"; exit 0; }
 go() { sh_ am start -n $PKG/.MainActivity -a android.intent.action.VIEW -d "porch://$2" > /dev/null 2>&1; look "$1" "$3"; }
 go chat c/cccccccc-cccc-4ccc-8ccc-cccccccccccc "Bring the blue umbrella"
 echo "== chat heads"

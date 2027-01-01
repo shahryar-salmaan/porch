@@ -23,9 +23,12 @@ select public.bot_updates(:'k')->>'next' as cur \gset
 insert into public.messages(chat_id,sender_id,body) values (:'room',:'person','first'),(:'room',:'person','second');
 update public.message_reactions set emoji='🔥' where message_id=:m;
 update public.message_reactions set emoji='👍' where message_id=:m;
-select public.bot_updates(:'k',:'cur',2) as lost \gset
+select public.bot_updates(:'k',:'cur',4) as lost \gset
+select test.ok(jsonb_array_length(:'lost'::jsonb->'updates')=4,'messages and events in one answer');
 select public.bot_updates(:'k',:'cur',1) as retry \gset
-select public.bot_updates(:'k',:'retry'::jsonb->>'next',1) as tail \gset
+select test.ok(jsonb_array_length(:'retry'::jsonb->'updates')=1 and (:'retry'::jsonb->>'more')::boolean,'B07 the limit counts both together');
+select public.bot_updates(:'k',:'retry'::jsonb->>'next',50) as tail \gset
+select test.ok(not (:'tail'::jsonb->>'more')::boolean,'nothing more');
 select test.ok((select count(*)=4 and count(distinct event)=4
   from jsonb_array_elements((:'retry'::jsonb->'updates') || (:'tail'::jsonb->'updates')) event),
   'smaller retry did not skip or repeat messages or events');
@@ -41,7 +44,7 @@ update porch_private.bot_events set receipt=id where bot=:'bot';
 set local role authenticated;
 insert into public.messages(chat_id,sender_id,body) values (:'room',:'person','new');
 select public.bot_updates(:'k',:'old_cursor',1) as first_page \gset
-select public.bot_updates(:'k',:'first_page'::jsonb->>'next',1) as last_page \gset
+select public.bot_updates(:'k',:'first_page'::jsonb->>'next',50) as last_page \gset
 select test.ok((select count(*)=4 and count(distinct event)=4
   from jsonb_array_elements((:'first_page'::jsonb->'updates') || (:'last_page'::jsonb->'updates')) event),
   'legacy cursor drains both streams across cutover');

@@ -6,3 +6,6 @@ export const botDid = (did, t) => WHAT.filter((w) => did?.[w] > 0)
 
 /** Is this bot of yours paused right now? */
 export const isPaused = (b, now = Date.now()) => Boolean(b.paused_at) && (!b.paused_until || new Date(b.paused_until) > now);
+
+/** May a bot be called this? The same rule as in the database and the app (OwnBots.goodName). */
+export const goodBotName = (u) => /^([a-z0-9][a-z0-9._-]{0,16})?bot$/.test(u) && !/[._-]{2}/.test(u);
