@@ -704,6 +704,7 @@ private fun lastWords(c: ChatSummary, meId: String): String = when {
     c.lastBody.isNullOrBlank() -> if (c.kind == "group") "${c.memberCount} members" else "Say hello 👋"
     com.porch.app.ui.components.sharedPostId(c.lastBody) != null -> if (c.lastSender == meId) "You sent a post" else "Sent a post"
     com.porch.app.ui.components.sharedProfileName(c.lastBody) != null -> if (c.lastSender == meId) "You sent a profile" else "Sent a profile"
+    com.porch.app.ui.components.sharedGroup(c.lastBody) != null -> if (c.lastSender == meId) "You sent a group link" else "Sent a group link"
     GameInvite.parse(c.lastBody) != null -> GameInvite.parse(c.lastBody)!!.text.let { if (c.lastSender == meId) "You: $it" else it }
     NoteReply.parse(c.lastBody) != null -> NoteReply.parse(c.lastBody)!!.reply.let { if (c.lastSender == meId) "You replied to a note: $it" else "Replied to your note: $it" }
     c.lastSender == meId -> "You: ${c.lastBody}"

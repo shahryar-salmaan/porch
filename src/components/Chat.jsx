@@ -59,6 +59,8 @@ import { rememberShape, shapeOf } from '../lib/photoShapes.js';
 import { dotsFollow, typingWords } from '../lib/typing.js';
 import { porchPlace, sharedProfileName } from '../lib/porchLinks.js';
 import { SharedProfileCard } from './SharedProfile.jsx';
+import { GroupCard } from './GroupCard.jsx';
+import { sharedGroup } from '../lib/groupCard.js';
 import { SendPostSheet, SharedPostCard, sharedPostId } from './SendPost.jsx';
 import { MessageInfo } from './MessageInfo.jsx';
 import { hasInfo } from '../lib/messageInfo.js';
@@ -120,7 +122,7 @@ function TimeLeft({ until }) {
 }
 
 // The newest message of a chat, in the list.
-const rowWords = (c, t) => c.last_kind === 'temporary' ? t('disappearingMessage') : c.last_gif && !c.last_body ? t('gifSent') : c.last_has_audio ? t('voiceMessage') : c.last_sticker && !c.last_body ? t('sticker') : c.last_has_image && !c.last_body ? t('photo') : (sharedPostId(c.last_body) ? t('sharedAPost') : sharedProfileName(c.last_body) ? t('sharedAProfile') : parseNoteReply(c.last_body)?.reply || withoutGameCode(c.last_body, t) || '');
+const rowWords = (c, t) => c.last_kind === 'temporary' ? t('disappearingMessage') : c.last_gif && !c.last_body ? t('gifSent') : c.last_has_audio ? t('voiceMessage') : c.last_sticker && !c.last_body ? t('sticker') : c.last_has_image && !c.last_body ? t('photo') : (sharedPostId(c.last_body) ? t('sharedAPost') : sharedProfileName(c.last_body) ? t('sharedAProfile') : sharedGroup(c.last_body) ? t('gc_link') : parseNoteReply(c.last_body)?.reply || withoutGameCode(c.last_body, t) || '');
 
 const PROFILE_FIELDS = 'id, username, display_name, avatar_url, is_bot, verified';
 const PAGE = 60;
@@ -1566,7 +1568,7 @@ function Message({ m: msg, removes = false, info = false, pick = null, onPick, o
 
   // their bubble from the shop, or yours; pictures, cards and big emoji have a look of their own
   const worn = bubbleOf(useWorn(m.sender_id, 'bubble'), first, last);
-  const plain = deleted || m.poll || m.coins || m.call || m.image_url || sharedPostId(m.body) || sharedProfileName(m.body) || (!replied && (bigEmoji(m.body) || (!m.audio_url && isOnlyLink(m.body))));
+  const plain = deleted || m.poll || m.coins || m.call || m.image_url || sharedPostId(m.body) || sharedProfileName(m.body) || sharedGroup(m.body) || (!replied && (bigEmoji(m.body) || (!m.audio_url && isOnlyLink(m.body))));
   const bubble = plain ? null : worn;
 
   const time = new Date(m.created_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
@@ -1609,7 +1611,7 @@ function Message({ m: msg, removes = false, info = false, pick = null, onPick, o
         <div className="msg-bubble-anchor">
         <div
           ref={bubbleRef}
-          className={`bubble ${deleted ? 'deleted' : m.poll ? 'has-poll' : m.coins ? 'has-coins' : m.call ? 'has-call' : ''} ${!deleted && !replied && !m.image_url && bigEmoji(m.body) ? `emoji-only e${bigEmoji(m.body)}` : ''} ${!m.body && m.image_url && !replied ? 'photo-only' : ''} ${!deleted && m.body && m.image_url && !replied && !m.audio_url && !sharedPostId(m.body) ? 'photo-caption' : ''} ${!m.body && isSticker(m.image_url) && !m.additional_image_urls?.length ? 'sticker-only' : ''} ${!deleted && !replied && !m.image_url && (sharedPostId(m.body) || sharedProfileName(m.body)) ? 'post-only' : ''} ${!deleted && !replied && !m.image_url && !m.audio_url && isOnlyLink(m.body) ? 'link-only' : ''} ${bubble ? 'worn-bubble' : ''}`}
+          className={`bubble ${deleted ? 'deleted' : m.poll ? 'has-poll' : m.coins ? 'has-coins' : m.call ? 'has-call' : ''} ${!deleted && !replied && !m.image_url && bigEmoji(m.body) ? `emoji-only e${bigEmoji(m.body)}` : ''} ${!m.body && m.image_url && !replied ? 'photo-only' : ''} ${!deleted && m.body && m.image_url && !replied && !m.audio_url && !sharedPostId(m.body) ? 'photo-caption' : ''} ${!m.body && isSticker(m.image_url) && !m.additional_image_urls?.length ? 'sticker-only' : ''} ${!deleted && !replied && !m.image_url && (sharedPostId(m.body) || sharedProfileName(m.body) || sharedGroup(m.body)) ? 'post-only' : ''} ${!deleted && !replied && !m.image_url && !m.audio_url && isOnlyLink(m.body) ? 'link-only' : ''} ${bubble ? 'worn-bubble' : ''}`}
           style={bubble?.css}
           title={new Date(m.created_at).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })}
           onPointerDown={onPointerDown}
@@ -1639,7 +1641,7 @@ function Message({ m: msg, removes = false, info = false, pick = null, onPick, o
               {replied.image_url && !replied.deleted_at && <QuoteThumb ref_={replied.image_url} viewer={replied.expires_at ? null : meId} />}
               <span className="quote-text">
                 <strong>{repliedSender?.display_name || ''}</strong>
-                <span>{replied.deleted_at ? t('messageDeleted') : sharedPostId(replied.body) ? t('sharedAPost') : sharedProfileName(replied.body) ? `@${sharedProfileName(replied.body)}` : plainNames(replied.body, true) || (replied.audio_url ? t('voiceMessage') : (replied.additional_image_urls?.length ? t('nPhotos', { n: replied.additional_image_urls.length + 1 }) : isSticker(replied.image_url) ? t('sticker') : t('photo')))}</span>
+                <span>{replied.deleted_at ? t('messageDeleted') : sharedPostId(replied.body) ? t('sharedAPost') : sharedProfileName(replied.body) ? `@${sharedProfileName(replied.body)}` : sharedGroup(replied.body) ? t('gc_link') : plainNames(replied.body, true) || (replied.audio_url ? t('voiceMessage') : (replied.additional_image_urls?.length ? t('nPhotos', { n: replied.additional_image_urls.length + 1 }) : isSticker(replied.image_url) ? t('sticker') : t('photo')))}</span>
               </span>
             </button>
           )}
@@ -1665,6 +1667,7 @@ function Message({ m: msg, removes = false, info = false, pick = null, onPick, o
               {m.body && (sharedPostId(m.body)
                 ? <SharedPostCard id={sharedPostId(m.body)} />
                 : sharedProfileName(m.body) ? <SharedProfileCard name={sharedProfileName(m.body)} />
+                : sharedGroup(m.body) ? <GroupCard group={sharedGroup(m.body)} here={m.chat_id} />
                 : <>
                   {(m.image_url || !isOnlyLink(m.body)) && <span className="msg-text"><Body text={withoutGameCode(m.body, t)} members={members} shortLinks /></span>}
                   {!m.image_url && <LinkCard text={m.body} chat />}

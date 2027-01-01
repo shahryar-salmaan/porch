@@ -52,6 +52,17 @@ class OwnerShots {
         val g = com.porch.app.data.LinkedChat("ab12ab12ab12ab12ab12", "Weekend trips", null, false, 12)
         for (dark in listOf(false, true)) shot("group-link", dark) { androidx.compose.foundation.layout.Box(Modifier.padding(top = 24.dp)) { com.porch.app.ui.chats.JoinChatBody(g, false, false) {} } }
         shot("group-link-in", true) { androidx.compose.foundation.layout.Box(Modifier.padding(top = 24.dp)) { com.porch.app.ui.chats.JoinChatBody(g.copy(approval = true, chat = "c1"), false, false) {} } }
+        fakeApp(); Fake.signIn()
+        val l = com.porch.app.ui.PorchWebLink("j", "ab12ab12ab12ab12ab12"); val mineToo = l.copy(id = "cd12ab12ab12ab12ab12"); val page = com.porch.app.ui.PorchWebLink("g", "old-dhaka-walks")
+        val known = com.porch.app.ui.components.GroupCards
+        known.remember(l, com.porch.app.ui.components.GroupCardFacts("Weekend trips", null, 12, false)); known.remember(mineToo, com.porch.app.ui.components.GroupCardFacts("Cousins", null, 8, false, chat = "other")); known.remember(page, com.porch.app.ui.components.GroupCardFacts("Old Dhaka walks", null, 214, true))
+        for (dark in listOf(false, true)) shot("group-card-chat", dark) { androidx.compose.foundation.layout.Column(Modifier.padding(12.dp)) {
+            listOf("u2" to l, Fake.me.id to mineToo).forEachIndexed { i, (who, x) -> com.porch.app.ui.chats.MessageBubble(com.porch.app.data.Message(i + 1L, "c", who, "https://porch.bd/j/${x.id}", createdAt = "2026-12-26T10:00:00Z"), who == Fake.me.id, true, true, null, null, false, null, null, emptyList(), onLongPress = {}, onReply = {}, onOpenReactions = {}, onOpenSender = {}, onOpenProfile = {}) }
+        } }
+        for (dark in listOf(false, true)) shot("group-card-post", dark) { androidx.compose.foundation.layout.Column {
+            com.porch.app.ui.components.PostCard(Fake.posts[1].copy(body = "We walk every Friday morning, come along! https://porch.bd/g/old-dhaka-walks", imageUrl = null, quoteOf = null, poll = null), {}, {}, {})
+            com.porch.app.ui.components.PostCard(Fake.posts[0].copy(body = "https://porch.bd/j/${l.id}", imageUrl = null, quoteOf = null, poll = null), {}, {}, {})
+        } }
         shot("group-link-ask") { androidx.compose.foundation.layout.Box(Modifier.padding(top = 24.dp)) { com.porch.app.ui.chats.JoinChatBody(g.copy(approval = true), false, false) {} } }
     }
 

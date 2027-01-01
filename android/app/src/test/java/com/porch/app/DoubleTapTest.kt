@@ -39,7 +39,7 @@ class DoubleTapTest {
             "photo with words" to m(4).copy(imageUrl = a, body = "Look"), "video" to m(5).copy(imageUrl = a, video = VideoRef("v.mp4", 12, 9, 16)),
             "link" to m(6).copy(body = "https://example.com/tea"), "emoji" to m(8).copy(body = "😂"),
             "voice" to m(9).copy(audioUrl = "chat-media/a/b", audioMs = 4000), "coins" to m(10).copy(coins = ChatCoins(amount = 5, to = "a")), "call" to m(11).copy(call = ChatCall("answered", 60)),
-            "post" to m(12).copy(body = com.porch.app.ui.components.postLink(7)), "profile" to m(13).copy(body = "https://porch-alpha.vercel.app/#/u/nadia"),
+            "post" to m(12).copy(body = com.porch.app.ui.components.postLink(7)), "profile" to m(13).copy(body = "https://porch-alpha.vercel.app/#/u/nadia"), "group" to m(14).copy(body = "https://porch.bd/j/ab12ab12ab12ab12ab12"),
         )
         rule.setContent { Column(Modifier.width(400.dp)) {
             for ((name, msg) in kinds) MessageBubble(msg, false, true, true, null, null, false, null, null, emptyList(), onLongPress = { held += name }, onDoubleTap = { twice += name },
