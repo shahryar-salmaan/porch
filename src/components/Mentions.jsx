@@ -6,6 +6,8 @@ import { useT } from '../lib/i18n.jsx';
 import { emojify } from '../lib/emoji.jsx';
 import { sameSiteHash, tokenize } from '../lib/richText.js';
 import { knowNames, mentionName, useMentionNames } from '../lib/mentionNames.js';
+import { sharedGroup } from '../lib/groupCard.js';
+import { porchLabel } from '../lib/porchLinks.js';
 import { fitting, typingName, withoutName } from '../lib/mentioning.js';
 
 // Shows text with @mentions, #hashtags and web addresses as links.
@@ -24,6 +26,8 @@ export function MentionText({ text }) {
       return <a key={i} className="tag-link" href={`#/tag/${encodeURIComponent(part.tag)}`}>{part.value}</a>;
     }
     if (part.type === 'url') {
+      const group = sharedGroup(part.value); // its address says nothing: "Porch group chat"
+      if (group) return <a key={i} className="text-link" href={`#/${group.type}/${group.id}`}>{porchLabel(part.value)}</a>;
       const inside = sameSiteHash(part.value);
       return inside
         ? <a key={i} className="text-link" href={inside}>{part.value}</a>

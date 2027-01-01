@@ -459,6 +459,8 @@ data class LinkedChat(val code: String = "", val name: String? = null, @SerialNa
     /** Only for somebody who is in it already (update 199). */
     val chat: String? = null)
 @Serializable
+data class LinkedGroup(val name: String = "", @SerialName("cover_url") val coverUrl: String? = null, val members: Int = 0)
+@Serializable
 data class JoinedChat(val chat: String? = null, val state: String = "")
 
 /** Someone asked to come into a group who isn't in it yet. [asked]: a member wants to add them, and an admin hasn't said yes. */

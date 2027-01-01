@@ -43,6 +43,8 @@ import com.porch.app.data.LinkPreviews
  */
 @Composable
 fun LinkPreviewCard(text: String, modifier: Modifier = Modifier) {
+    val group = remember(text) { firstGroupLink(text) }
+    if (group != null) return GroupLinkCard(group, modifier.fillMaxWidth().padding(top = 8.dp))
     val url = remember(text) { LinkPreviews.firstLink(text) } ?: return
     var preview by remember(url) { mutableStateOf<LinkPreview?>(LinkPreviews.cached(url)) }
     LaunchedEffect(url) { if (preview == null) preview = LinkPreviews.get(url) }

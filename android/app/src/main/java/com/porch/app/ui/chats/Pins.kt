@@ -55,6 +55,7 @@ internal fun pinWords(m: Message): String = when {
     m.coins != null -> "${m.coins.amount} Porch coins" + if (m.coins.note.isNotBlank()) ": ${m.coins.note}" else ""
     m.body.isNotBlank() && com.porch.app.ui.components.sharedPostId(m.body) != null -> "Shared post"
     com.porch.app.ui.components.sharedProfileName(m.body) != null -> "@${com.porch.app.ui.components.sharedProfileName(m.body)}"
+    com.porch.app.ui.components.sharedGroup(m.body) != null -> "Group link"
     m.body.isNotBlank() -> GameInvite.parse(m.body)?.text ?: NoteReply.parse(m.body)?.reply ?: m.body.trim().replace(Regex("\\s*\\n\\s*"), " ")
     m.audioUrl != null -> "Voice message"
     Stickers.isSticker(m.imageUrl) -> "Sticker"

@@ -295,6 +295,7 @@ fun MessageBubble(
                     )
                     val sharedPost = if (!deleted && quoted == null && !hasPhoto && msg.audioUrl == null) com.porch.app.ui.components.sharedPostId(m.body) else null
                     val sharedProfile = if (!deleted && quoted == null && !hasPhoto && msg.audioUrl == null) com.porch.app.ui.components.sharedProfileName(m.body) else null
+                    val sharedGroup = if (!deleted && quoted == null && !hasPhoto && msg.audioUrl == null) remember(m.body) { com.porch.app.ui.components.sharedGroup(m.body) } else null
                     val invite = if (!deleted && !hasPhoto && msg.audioUrl == null) GameInvite.parse(m.body) else null
                     if (msg.poll != null && !deleted && pollCard != null) {
                         pollCard(click) { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onLongPress() }
@@ -327,6 +328,8 @@ fun MessageBubble(
                             onClickLabel = "Open profile", onClick = { onOpenProfile(sharedProfile) }, onDoubleClick = twice,
                             onLongClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onLongPress() },
                         )) { com.porch.app.ui.components.SharedProfileCard(sharedProfile, onOpenProfile) }
+                    } else if (sharedGroup != null) {
+                        com.porch.app.ui.components.GroupLinkCard(sharedGroup, Modifier.width(252.dp).clip(RoundedCornerShape(18.dp)).then(click), here = m.chatId)
                     } else if (emojiOnly) {
                         // one to three emoji, big like Messenger (fewer = bigger)
                         val glyphs = remember(m.body) { com.porch.app.ui.components.EmojiImages.graphemes(m.body.trim()).filter { it.isNotBlank() } }
@@ -551,6 +554,7 @@ private fun QuotedLine(q: Message, name: String?, mine: Boolean, onOpen: (() -> 
         deleted -> "Message deleted"
         com.porch.app.ui.components.sharedPostId(q.body) != null -> "Shared a post"
         com.porch.app.ui.components.sharedProfileName(q.body) != null -> "@${com.porch.app.ui.components.sharedProfileName(q.body)}"
+        com.porch.app.ui.components.sharedGroup(q.body) != null -> "Group link"
         q.body.isNotBlank() -> com.porch.app.data.MentionNames.plain(q.body, chat = true)
         q.audioUrl != null -> "Voice message"
         q.photoUrls.size > 1 -> "${q.photoUrls.size} photos"

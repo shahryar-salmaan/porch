@@ -197,7 +197,7 @@ fun RichText(
                                 context.startActivity(intent)
                             }
                         }
-                    }) { append(if (shortLinks) com.porch.app.data.LinkPreviews.shortLink(url) else url) }
+                    }) { append(if (shortLinks || sharedGroup(url) != null) com.porch.app.data.LinkPreviews.shortLink(url) else url) }
                     append(m.value.removePrefix(url))
                 }
                 last = m.range.last + 1
@@ -594,7 +594,7 @@ fun PostCard(
                     ))
                 }
             val body = editedBody ?: post.body
-            if (body.isNotBlank()) {
+            if (body.isNotBlank() && !onlyGroupCard(post, body)) {
                 Spacer(Modifier.height(1.dp))
                 val long = body.length > SHORT + 40
                 RichText(if (long && !more) body.take(SHORT).trimEnd() + "…" else body, onMention = onOpenProfile,

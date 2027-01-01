@@ -2620,6 +2620,13 @@ button.note-pic { padding: 0; border: 0; background: none; cursor: pointer; }
 .rank-row.static { cursor: default; }
 .bubble a.shared-profile { flex-direction: row; align-items: center; gap: 12px; }
 .shared-profile .grow { display: flex; flex-direction: column; min-width: 0; }
+.group-card { display: flex; flex-direction: column; gap: 12px; width: 252px; max-width: 100%; padding: 12px; border: 1px solid var(--line); border-radius: 18px; background: var(--card); color: var(--ink); }
+.group-card.in-post { width: auto; margin-top: 8px; }
+.group-card-top { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.group-card-top .grow { display: flex; flex-direction: column; min-width: 0; }
+.group-card .avatar img { width: 100%; height: 100%; max-height: none; object-fit: cover; border-radius: 50%; }
+.bubble .group-card .btn, .group-card .btn { justify-content: center; text-decoration: none; }
+.group-card-gone { width: auto; max-width: max-content; }
 .shared-profile-go { font-size: 13px; font-weight: 600; margin-top: 3px; }
 .shared-profile .avatar img { width: 100%; height: 100%; max-height: none; object-fit: cover; border-radius: 50%; }
 

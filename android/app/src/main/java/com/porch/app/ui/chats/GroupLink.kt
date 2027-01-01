@@ -90,7 +90,7 @@ internal fun JoinChatSheet(code: String, onDismiss: () -> Unit, onOpen: (String)
             g.chat?.let { chat -> close { onOpen(chat) }; return@JoinChatBody }
             busy = true
             scope.launch {
-                attempt { Repo.joinGroupLink(code) }.onSuccess { chat -> if (chat != null) close { onOpen(chat) } else asked = true }.onFailure { AppState.toast(Errors.message(it)) }
+                attempt { Repo.joinGroupLink(code) }.onSuccess { chat -> com.porch.app.ui.components.GroupCards.forget(); if (chat != null) close { onOpen(chat) } else asked = true }.onFailure { AppState.toast(Errors.message(it)) }
                 busy = false
             }
         }

@@ -2048,6 +2048,8 @@ object Repo {
     suspend fun makeGroupLink(chatId: String): String = rpcText("make_group_link", buildJsonObject { put("p_chat", chatId) })
     suspend fun stopGroupLink(chatId: String) { db.rpc("stop_group_link", buildJsonObject { put("p_chat", chatId) }) }
     suspend fun linkedChat(code: String): LinkedChat? = db.rpc("public_chat_link", buildJsonObject { put("p_code", code) }).data.takeIf { it.trim() != "null" }?.let { Backend.json.decodeFromString(it) }
+    /** What a group's public page shows (195). */
+    suspend fun linkedGroup(slug: String): LinkedGroup? = db.rpc("public_group", buildJsonObject { put("p_slug", slug) }).data.takeIf { it.trim() != "null" }?.let { Backend.json.decodeFromString(it) }
     /** The chat when you are in it now, null when an admin decides first. */
     suspend fun joinGroupLink(code: String): String? = db.rpc("join_group_link", buildJsonObject { put("p_code", code) }).decodeAs<JoinedChat>().chat
     suspend fun groupInvite(chatId: String): GroupInvite? = db.rpc("group_invite", buildJsonObject { put("p_chat", chatId) }).decodeAs()

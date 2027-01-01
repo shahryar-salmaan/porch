@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Globe } from 'lucide-react';
 import { useT } from '../lib/i18n.jsx';
+import { firstGroupLink } from '../lib/groupCard.js';
+import { GroupCard } from './GroupCard.jsx';
 import { firstLink, linkPreview, shortLink, siteOf, usefulTitle } from '../lib/linkPreview.js';
 
 /**
@@ -21,6 +23,8 @@ export function LinkCard({ text, chat = false }) {
     return () => { live = false; };
   }, [url]);
   const title = usefulTitle(preview);
+  const group = chat ? null : firstGroupLink(text);
+  if (group) return <GroupCard group={group} post />;
   if (!url || (!title && !chat)) return null;
   const picture = title && !noPicture ? preview.image : null;
   return (
