@@ -177,7 +177,7 @@ go calendar apps/calendar "Calendar"
 go wallet apps/wallet "Wallet"; look wallet-new "How much do you have"; tap Cash; sleep 2; sh_ input text 900; sleep 2; look wallet-typing "How much do you have"; sh_ input keyevent 4; sleep 1; look wallet-typed "How much do you have"; tap Start; look wallet-home "You have"; tap "Add money in or out"; look wallet-entry "Note"; tap 5; tap 0; tap 0; tap 0; tap Food; tap Save; look wallet-spent "spent"; tap Cash; look wallet-account "Set balance"; tap Edit; look wallet-edit "Edit account"; tap Close
 # the note stands on the keyboard, what was chosen stays in sight
 tap Money; look wallet-after "You have"; tap "Add money in or out"; look wallet-entry2 "Note"; tap 9; tap Food; tap Note; sleep 2; look wallet-note "What for"; look wallet-note-chosen "Today"; sh_ input text Tea; sleep 1; tap Save; look wallet-tea "Tea"
-tap Calendar; look wallet-calendar "Went out"; tap Plans; look wallet-plans "Lent and borrowed"; tap Reports; look wallet-reports "Everything together"; tap Money; look wallet-money "You have"
+tap Calendar; look wallet-calendar "Went out"; tap Plans; look wallet-plans "Lent and borrowed"; tap Reports; look wallet-reports "Where it went"; tap Money; look wallet-money "You have"
 tap More; look wallet-menu "Categories and budgets"; tap "Categories and budgets"; look wallet-categories "Health"; tap "New category"; look wallet-new-category "Or an emoji of your own"; tap Cancel; sleep 1; sh_ input keyevent 4
 go games apps/games "Coin match"; tap Ludo; look how-to-play "Find a player"
 go chess game/solo:chess "Your move"; tap "e2, white pawn"; tap e4; look chess-move "e4, white pawn"; tap "Turn sounds off"; look chess-quiet "Turn sounds on"

@@ -218,12 +218,12 @@ internal fun MoneyCalendar(ym: YearMonth, days: Map<Int, Pair<Double, Double>>, 
                 val d = w * 7 + i - lead + 1
                 if (d !in 1..ym.lengthOfMonth()) { Spacer(Modifier.weight(1f)); continue }
                 val (got, spent) = days[d] ?: (0.0 to 0.0)
-                val shape = RoundedCornerShape(14.dp); val strong = if (most > 0 && spent > 0) 0.07f + 0.2f * (spent / most).toFloat() else 0f
+                val shape = RoundedCornerShape(14.dp); val strong = if (most > 0 && spent > 0) 0.05f + 0.15f * (spent / most).toFloat() else 0f
                 Column(Modifier.weight(1f).height(54.dp).padding(2.dp).clip(shape).background(ink.copy(alpha = strong)).border(2.dp, if (chosen == d) ink else Color.Transparent, shape)
                     .clickable(onClickLabel = "Show day $d") { onPick(d) }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                     Text("$d", style = MaterialTheme.typography.bodyMedium, lineHeight = 17.sp, fontWeight = if (d == today || chosen == d) FontWeight.ExtraBold else null, color = if (d == today) WalletGreen else ink)
                     if (got > 0) Text("+" + seenShort(got), fontSize = 10.sp, lineHeight = 12.sp, color = WalletGreen, maxLines = 1, softWrap = false)
-                    if (spent > 0) Text("−" + seenShort(spent), fontSize = 10.sp, lineHeight = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false)
+                    if (spent > 0) Text("−" + seenShort(spent), fontSize = 10.sp, lineHeight = 12.sp, color = ink, maxLines = 1, softWrap = false)
                 }
             }
         }
