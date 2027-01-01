@@ -56,13 +56,14 @@ import kotlinx.coroutines.launch
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun PersonCard(
-    m: ChatMember, meId: String, amAdmin: Boolean, scope: CoroutineScope, onDismiss: () -> Unit, onOpenProfile: (String) -> Unit,
-    onOpenChat: ((String) -> Unit)?, onMention: ((String) -> Unit)?, onAdmin: suspend (Boolean) -> Unit, onRemove: suspend () -> Unit,
+    m: ChatMember, meId: String, members: List<ChatMember>, scope: CoroutineScope, onDismiss: () -> Unit, onOpenProfile: (String) -> Unit,
+    onOpenChat: ((String) -> Unit)?, onMention: ((String) -> Unit)?, onPower: suspend (GroupPower) -> Unit,
 ) {
     val context = LocalContext.current
     val p = m.profile ?: return
     val name = m.nickname ?: p.displayName
-    var sure by remember { mutableStateOf<String?>(null) }
+    var blocking by remember { mutableStateOf(false) }
+    var sure by remember { mutableStateOf<GroupPower?>(null) }
     fun go(block: suspend () -> Unit) { onDismiss(); scope.launch { attempt { block() }.onFailure { AppState.toast(Errors.message(it)) } } }
     val other = m.profileId != meId && !ViewAs.on
     ModalBottomSheet(onDismissRequest = onDismiss) {
@@ -76,21 +77,24 @@ internal fun PersonCard(
             } else null,
             if (other && onMention != null) PersonAction(PorchIcons.At, "Mention") { onDismiss(); onMention(p.username) } else null,
             PersonAction(PorchIcons.Person, "Profile") { onDismiss(); onOpenProfile(p.username) },
-        ), listOfNotNull(
-            if (other && amAdmin) (if (m.role == "admin") PersonAction(PorchIcons.RemovePerson, "Remove as admin") { sure = "admin" }
-                else PersonAction(PorchIcons.ShieldCheck, "Make admin") { go { onAdmin(true); AppState.toast("$name is an admin now") } }) else null,
-            if (other && amAdmin) PersonAction(PorchIcons.Leave, "Remove from group", danger = true) { sure = "remove" } else null,
-            if (other) PersonAction(PorchIcons.Block, "Block", danger = true) { sure = "block" } else null,
-        ))
+        ), (if (ViewAs.on) emptyList() else groupPowers(meId, m, members)).map { power ->
+            PersonAction(power.icon, power.label, danger = power == GroupPower.Remove) {
+                if (power == GroupPower.MakeAdmin) go { onPower(power); AppState.toast("$name is an admin now") } else sure = power
+            }
+        } + listOfNotNull(if (other) PersonAction(PorchIcons.Block, "Block", danger = true) { blocking = true } else null))
     }
-    when (sure) {
-        "admin" -> ConfirmDialog("Remove $name as admin?", "They stay in the group, but can't add or remove people or change the group any more.", "Remove as admin",
-            onConfirm = { sure = null; go { onAdmin(false) } }, onDismiss = { sure = null })
-        "remove" -> ConfirmDialog("Remove $name from the group?", "They won't see new messages here. An admin can add them again.", "Remove", danger = true,
-            onConfirm = { sure = null; go { onRemove() } }, onDismiss = { sure = null })
-        "block" -> ConfirmDialog("Block $name?", "They won't be able to message you, see your posts or find your profile. They aren't told. You both stay in this group.", "Block", danger = true,
-            onConfirm = { sure = null; go { Repo.setBlocked(meId, m.profileId, true); AppState.toast("Blocked"); AppState.bumpChats() } }, onDismiss = { sure = null })
+    sure?.let { power -> SureOfPower(power, name, onYes = { sure = null; go { onPower(power) } }, onDismiss = { sure = null }) }
+    if (blocking) {
+        ConfirmDialog("Block $name?", "They won't be able to message you, see your posts or find your profile. They aren't told. You both stay in this group.", "Block", danger = true,
+            onConfirm = { blocking = false; go { Repo.setBlocked(meId, m.profileId, true); AppState.toast("Blocked"); AppState.bumpChats() } }, onDismiss = { blocking = false })
     }
+}
+
+private val GroupPower.icon get() = when (this) {
+    GroupPower.MakeAdmin -> PorchIcons.ShieldCheck
+    GroupPower.TakeAdmin, GroupPower.StepDown -> PorchIcons.RemovePerson
+    GroupPower.MakeCreator -> PorchIcons.Star
+    GroupPower.Remove -> PorchIcons.Leave
 }
 
 internal class PersonAction(val icon: ImageVector, val label: String, val danger: Boolean = false, val onClick: () -> Unit)
@@ -106,8 +110,7 @@ internal fun PersonCardBody(m: ChatMember, quick: List<PersonAction>, more: List
                 NameLine(m.nickname ?: p.displayName, p.verified, p.isBot, style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold))
                 Text((if (m.nickname != null) "${p.displayName} · " else "") + "@${p.username}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
             }
-            if (m.role == "admin") Text("Admin", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.background(MaterialTheme.colorScheme.surfaceContainerHighest, CircleShape).padding(horizontal = 12.dp, vertical = 6.dp))
+            groupRole(m)?.let { RolePill(it) }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             quick.forEach { a ->

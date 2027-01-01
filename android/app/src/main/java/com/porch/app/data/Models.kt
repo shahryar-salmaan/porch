@@ -418,6 +418,8 @@ data class ChatMember(
     @SerialName("request_state") val requestState: String = "open",
     @SerialName("profile_id") val profileId: String,
     val role: String = "member",
+    /** The group's creator, always an admin too (database update 186). */
+    val creator: Boolean = false,
     @SerialName("last_read_id") val lastReadId: Long = 0,
     // newest message that reached one of their devices (database update 017)
     @SerialName("last_delivered_id") val lastDeliveredId: Long = 0,

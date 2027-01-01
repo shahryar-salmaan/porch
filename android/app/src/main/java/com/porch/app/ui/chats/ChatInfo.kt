@@ -130,7 +130,7 @@ fun ChatInfoScreen(
                 if (isGroup && members.isNotEmpty()) {
                     SectionHead("${members.size} members", if (actions.onMembers != null) "See all" else null, actions.onMembers)
                     LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                        items(members.sortedByDescending { it.role == "admin" }, key = { it.profileId }) { m ->
+                        items(members.sortedByDescending { if (it.creator) 2 else if (it.role == "admin") 1 else 0 }, key = { it.profileId }) { m ->
                             val p = m.profile
                             Column(Modifier.width(68.dp).clip(RoundedCornerShape(12.dp)).clickable(enabled = p != null) { actions.onOpenMember(m.profileId) },
                                 horizontalAlignment = Alignment.CenterHorizontally) {
@@ -138,7 +138,7 @@ fun ChatInfoScreen(
                                 Spacer(Modifier.height(4.dp))
                                 Text(if (m.profileId == meId) "You" else m.nickname ?: p?.displayName?.substringBefore(' ') ?: "",
                                     style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                if (m.role == "admin") Text("Admin", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                groupRole(m)?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary) }
                             }
                         }
                     }

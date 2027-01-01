@@ -75,6 +75,7 @@ import WornBubble from './WornBubble.jsx';
 import { CallButton, CallLine } from './Call.jsx';
 import { callsWork, startCall } from '../lib/calls.js';
 import { PersonCard } from './PersonCard.jsx';
+import { leaveWords } from '../lib/groupPowers.js';
 import { ShopItemSheet } from './CoinShop.jsx';
 import { loadShop as fetchShop } from '../lib/shop.js';
 import { sameSiteHash, tokenize } from '../lib/richText.js';
@@ -529,7 +530,7 @@ function OneChat({ chatId }) {
   const sawLine = useCallback(() => setSince((s) => ({ ...s, seen: true })), []);
   const loadMembers = useCallback(async () => {
     const base = `role, last_read_id, profile:profiles(${PROFILE_FIELDS})`;
-    let { data, error } = await supabase.from('chat_members').select(`${base}, nickname, muted_until, cleared_id, last_delivered_id, request_state`).eq('chat_id', chatId);
+    let { data, error } = await supabase.from('chat_members').select(`${base}, nickname, muted_until, cleared_id, last_delivered_id, request_state, creator`).eq('chat_id', chatId);
     // before update 017 (no "last_delivered_id"), then before 005
     if (error) ({ data, error } = await supabase.from('chat_members').select(`${base}, nickname, muted_until, cleared_id`).eq('chat_id', chatId));
     if (error) ({ data } = await supabase.from('chat_members').select(base).eq('chat_id', chatId));
@@ -1244,10 +1245,10 @@ function OneChat({ chatId }) {
       </div>
 
       {searching && <ChatSearch chatId={chatId} clearedId={mine?.cleared_id || 0} members={memberById} onPick={jumpTo} onClose={() => setSearching(false)} />}
-      {showInfo && <ChatInfo chat={chat} members={members} clearedId={mine?.cleared_id || 0} onJump={jumpTo} onChanged={loadMembers} onEvent={showSoon} onStyle={(c) => setChat((old) => ({ ...old, ...c }))} onClose={() => setShowInfo(false)}
+      {showInfo && <ChatInfo chat={chat} members={members} onPerson={setPersonId} clearedId={mine?.cleared_id || 0} onJump={jumpTo} onChanged={loadMembers} onEvent={showSoon} onStyle={(c) => setChat((old) => ({ ...old, ...c }))} onClose={() => setShowInfo(false)}
         pinnedCount={pinned.length} onPinned={() => { setShowInfo(false); setPinsOpen(true); }} />}
 
-      {personId && memberById[personId] && <PersonCard chat={chat} member={memberById[personId]} amAdmin={mine?.role === 'admin'} onChanged={loadMembers} onEvent={showSoon} onClose={closePerson} />}
+      {personId && memberById[personId] && <PersonCard chat={chat} member={memberById[personId]} members={members} onChanged={loadMembers} onEvent={showSoon} onClose={closePerson} />}
 
       {pinned.length > 0 && !searching && (
         <PinnedBar pins={pinned} showing={showingPin} onAll={() => setPinsOpen(true)}
@@ -2264,7 +2265,10 @@ function ChatPhotoTile({ m, onClick, label }) {
   );
 }
 
-function ChatInfo({ chat, members, clearedId = 0, pinnedCount = 0, onPinned, onJump = () => {}, onChanged, onEvent, onStyle, onClose }) {
+// who runs the group first
+const memberRank = (m) => (m.creator ? 2 : m.role === 'admin' ? 1 : 0);
+
+function ChatInfo({ chat, members, onPerson, clearedId = 0, pinnedCount = 0, onPinned, onJump = () => {}, onChanged, onEvent, onStyle, onClose }) {
   const { me } = useApp();
   const t = useT();
   const [adding, setAdding] = useState(false);
@@ -2316,8 +2320,9 @@ function ChatInfo({ chat, members, clearedId = 0, pinnedCount = 0, onPinned, onJ
   }
 
   async function leave() {
-    if (!(await ask(chat.kind === 'group' ? t('confirmLeave') : t('confirmHideChat')))) return;
-    await supabase.rpc('leave_chat', { p_chat: chat.id });
+    if (!(await ask(t(chat.kind === 'group' ? leaveWords(me.id, members) : 'confirmHideChat')))) return;
+    const { error } = await supabase.rpc('leave_chat', { p_chat: chat.id });
+    if (error) return showError(error);
     window.location.hash = '#/chats';
   }
 
@@ -2357,26 +2362,15 @@ function ChatInfo({ chat, members, clearedId = 0, pinnedCount = 0, onPinned, onJ
             )}
           </div>
           <p className="small muted">{t('membersCount', { n: members.length })}</p>
-          {members.map((m) => (
-            <div key={m.profile.id} className="person">
-              <a href={`#/u/${encodeURIComponent(m.profile.username)}`}><Avatar profile={m.profile} size={32} /></a>
-              <div className="grow">
-                <a href={`#/u/${encodeURIComponent(m.profile.username)}`}>
-                  {m.profile.display_name} <NameBadges profile={m.profile} />
-                </a>
-                {m.role === 'admin' && <span className="pill small-pill">{t('groupAdmin')}</span>}
-              </div>
-              {isGroupAdmin && m.profile.id !== me.id && (
-                <div className="row">
-                  <button className="btn small" onClick={() => call('set_group_admin', { p_chat: chat.id, p_profile: m.profile.id, p_admin: m.role !== 'admin' })}>
-                    {m.role === 'admin' ? t('removeAdmin') : t('makeAdmin')}
-                  </button>
-                  <button className="btn small danger" onClick={async () => (await ask(t('confirmRemoveMember'))) && call('remove_group_member', { p_chat: chat.id, p_profile: m.profile.id }, t('evRemoved', { a: myName, b: m.profile.real_name || m.profile.display_name }))}>
-                    {t('remove')}
-                  </button>
-                </div>
-              )}
-            </div>
+          {[...members].sort((a, b) => memberRank(b) - memberRank(a)).map((m) => (
+            <button key={m.profile.id} type="button" className="person member-row" onClick={() => onPerson(m.profile.id)}>
+              <Avatar profile={m.profile} size={40} />
+              <span className="grow">
+                <strong>{m.profile.display_name} <NameBadges profile={m.profile} /></strong>
+                <span className="muted small">{m.profile.id === me.id ? `${t('youWord')} · ` : ''}@{m.profile.username}</span>
+              </span>
+              {m.role === 'admin' && <span className={`pill${m.creator ? ' creator-pill' : ''}`}>{m.creator && <Icon name="star" size={12} />}{t(m.creator ? 'groupCreator' : 'groupAdmin')}</span>}
+            </button>
           ))}
           {isGroupAdmin && (
             <div className="row wrap">
