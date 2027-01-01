@@ -71,6 +71,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.scale
@@ -326,15 +327,16 @@ fun LudoDice(value: Int?, color: Color, enabled: Boolean, rolling: Boolean, size
         Modifier.size(size).clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null, enabled = enabled) { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onRoll() }
             .semantics { contentDescription = if (enabled) "Roll the dice" else "Dice shows ${value ?: 6}" },
     ) {
-        val r = this.size.width * 0.3f; val t = ready?.value ?: 0f
-        val o = Offset(this.size.width / 2, this.size.height * 0.53f)
+        // small enough that it stays inside its card on every side, also at the top of its jump (the owner's wish, 2 Jan 2027)
+        val h = this.size.height; val r = h * 0.255f; val t = ready?.value ?: 0f
+        val o = Offset(this.size.width / 2, h * 0.55f)
         if (ready != null) {
-            drawCircle(color.copy(alpha = 0.16f + 0.16f * t), this.size.width * (0.5f + 0.05f * t), center)
-            drawCircle(color, this.size.width * (0.5f + 0.05f * t), center, style = Stroke(this.size.width * 0.045f))
+            drawCircle(color.copy(alpha = 0.16f + 0.16f * t), h * (0.44f + 0.03f * t), center)
+            drawCircle(color, h * (0.44f + 0.03f * t), center, style = Stroke(h * 0.04f))
         }
         val high = up.value
         drawOval(Color.Black.copy(alpha = 0.28f - 0.14f * high), Offset(o.x - r * (1.15f - 0.25f * high), o.y + r * 0.62f), Size(r * (2.3f - 0.5f * high), r * 0.85f))
-        dice(o - Offset(0f, r * (0.75f * high + 0.12f * t)), r * (1f + 0.1f * high), ax.value, ay.value, color)
+        dice(o - Offset(0f, h * (0.17f * high + 0.03f * t)), r, ax.value, ay.value, color)
     }
 }
 internal const val LAND_MS = 420
@@ -378,7 +380,9 @@ internal fun PlayerCard(
     val base = MaterialTheme.colorScheme.surfaceContainer
     Row(
         modifier.height(72.dp).background(base, RoundedCornerShape(24.dp)).background(color.copy(alpha = 0.2f * glow), RoundedCornerShape(24.dp))
-            .border(2.dp, color.copy(alpha = glow), RoundedCornerShape(24.dp)).padding(horizontal = 10.dp),
+            // the line stays behind the dice (border() would draw it over everything in the card)
+            .drawBehind { val w = 2.dp.toPx(); drawRoundRect(color.copy(alpha = glow), Offset(w / 2, w / 2), Size(size.width - w, size.height - w), CornerRadius(23.dp.toPx()), Stroke(w)) }
+            .padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (alignEnd) { dice(); Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) { text() }; avatar() }
