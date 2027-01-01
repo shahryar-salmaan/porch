@@ -8,6 +8,7 @@ import { crc32, deflateSync } from 'node:zlib';
 const [port, dir] = process.argv.slice(2);
 const id = (n) => `${String(n).repeat(8)}-${String(n).repeat(4)}-4${String(n).repeat(3)}-8${String(n).repeat(3)}-${String(n).repeat(12)}`;
 const ago = (minutes) => new Date(Date.now() - minutes * 60_000).toISOString().replace('Z', '+00:00');
+const SAID = ago(18); // one comment and its notification: saved in one step, so the very same time
 const ACCOUNT = id('a');
 const SECOND = id('b');   // another account, for "Add another account"
 const CHAT = id('c');
@@ -73,7 +74,7 @@ function answer(name, { host, one, eq, signIn, account, body }) {
     case 'my_staff': case 'my_ban': case 'im_here': return null;
     case 'feed_posts_with_photos': case 'feed_posts': case 'tag_posts': case 'saved_posts': return body.p_post ? posts.filter((p) => p.id === body.p_post) : posts;
     case 'posts': return list(eq('id') ? posts.filter((p) => String(p.id) === eq('id')) : posts);
-    case 'comments': return [1, 2].map((n) => ({ id: n, post_id: 1, author_id: who[n].id, author: who[n], body: n === 1 ? 'The light in this one!' : 'Save me some cha 🙏', parent_id: n === 2 ? 1 : null, created_at: ago(20 - n), like_count: n }));
+    case 'comments': return [1, 2].filter((n) => !eq('created_at') || (n === 2 && eq('created_at').includes(SAID))).map((n) => ({ id: n, post_id: 1, author_id: who[n].id, author: who[n], body: n === 1 ? 'The light in this one!' : 'Save me some cha 🙏', parent_id: n === 2 ? 1 : null, created_at: n === 2 ? SAID : ago(19), like_count: n }));
     case 'comment_reactions': return [nadia, tanvir, me].map((p, i) => ({ comment_id: 1, profile_id: p.id, emoji: ['love', 'haha', 'love'][i] }));
     case 'story_tray': return [nadia, tanvir].map((p, i) => ({ id: i + 1, profile_id: p.id, image_url: i ? null : photo(host, 's5'), text_body: i ? 'Exam done.' : null, bg: '#5b2161', audience: 'everyone', created_at: ago(60), expires_at: ago(-900), author: p }));
     case 'my_chats_since': return { rows: chats, marks: {}, gone: [] };
@@ -89,7 +90,7 @@ function answer(name, { host, one, eq, signIn, account, body }) {
     case 'follow_counts': return { followers: 184, following: account === SECOND ? 0 : 92, friends: 37, requested: false };
     case 'can_see_private': case 'can_reach': return true;
     case 'profile_about': return [{ profile_id: eq('id') || nadia.id, current_city: 'Dhaka', hobbies: ['Tea'], links: [], languages: [], places: [] }];
-    case 'notifications': return [['like', { post_id: 1, reaction: 'love' }], ['comment', { post_id: 1 }], ['follow', {}], ['broadcast', { broadcast: { title: 'Porch has a new look', body: 'Same house.' } }]]
+    case 'notifications': return [['like', { post_id: 1, reaction: 'love' }], ['comment', { post_id: 1, created_at: SAID }], ['follow', {}], ['broadcast', { broadcast: { title: 'Porch has a new look', body: 'Same house.' } }]]
       .map(([kind, more], i) => ({ id: i + 1, kind, created_at: ago(i * 100 + 5), read: i > 1, actor: who[1 + (i % 3)], ...more }));
     case 'my_shop_light': return { balance: 120, welcome: true, wears: { frame: 'sunrise' }, items: [['sunrise', 'frame', 'Sunrise', 'ring', ['#FFB03A', '#FF4F7B']], ['aurora', 'frame', 'Aurora', 'ring-spin', ['#3DF5B0', '#4C7DFF']],
       ['hat', 'frame', 'Paper hat', 'art', ['#D62839'], [{ d: 'M20 30 L50 2 L80 30 Z', f: '#D62839', m: 'sway', p: 0.2, q: [50, 30] }]], ['petals', 'effect', 'Petals', 'petals', ['#FF8CC6', '#FFD1E8']]]
