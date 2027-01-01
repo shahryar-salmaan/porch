@@ -3,6 +3,7 @@ import App from './App.jsx';
 import { applyTheme } from './lib/theme.js';
 import { watchPhotos } from './lib/photoHost.js';
 import { readShared } from './lib/shared.js';
+import { watchLeaving } from './lib/leaving.js';
 import './styles.css';
 import './motion.css';
 
@@ -11,6 +12,7 @@ import './motion.css';
 applyTheme();
 watchPhotos();
 readShared();
+watchLeaving();
 
 // Coming back to the tab, phone browsers put focus back on the last link or
 // button tapped and draw a focus box around it (e.g. the profile tab). Drop
