@@ -194,8 +194,8 @@ internal fun ListenBar(playing: Boolean, speed: Float, onPlay: () -> Unit, onSki
 
 /** Save data is on: say so on the page, and let the pictures come with a tap. */
 @Composable
-internal fun BoxScope.PicturesPill(onShow: () -> Unit) = Row(
-    Modifier.align(Alignment.BottomCenter).padding(14.dp).clip(CircleShape).background(MaterialTheme.colorScheme.inverseSurface).clickable(role = Role.Button, onClick = onShow).padding(horizontal = 16.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically,
+internal fun BoxScope.PicturesPill(above: androidx.compose.ui.unit.Dp, onShow: () -> Unit) = Row(
+    Modifier.align(Alignment.BottomCenter).padding(bottom = above).padding(14.dp).clip(CircleShape).background(MaterialTheme.colorScheme.inverseSurface).clickable(role = Role.Button, onClick = onShow).padding(horizontal = 16.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically,
 ) {
     Icon(PorchIcons.Photo, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.inverseOnSurface)
     Text("Saving data · Show pictures", Modifier.padding(start = 8.dp), color = MaterialTheme.colorScheme.inverseOnSurface, style = MaterialTheme.typography.labelLarge)

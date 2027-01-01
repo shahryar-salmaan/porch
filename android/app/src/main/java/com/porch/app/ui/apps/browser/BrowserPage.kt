@@ -65,6 +65,9 @@ internal class BrowserWindow(app: Context, private val b: BrowserTabs) {
     /** What the tools are doing (BrowserTools.kt). */
     val tools = ToolState()
 
+    /** The bar at the bottom: whole, or a small label while someone reads on (BrowserBar.kt). */
+    val bar = BarMove()
+
     fun leaveFilm() { film = null; filmOver?.onCustomViewHidden(); filmOver = null }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -100,6 +103,11 @@ internal class BrowserWindow(app: Context, private val b: BrowserTabs) {
         web.setDownloadListener { url, agent, disposition, mime, size -> download(tab, url, agent, disposition, mime, size) }
         web.setFindListener { n, all, _ -> foundAt = (if (all == 0) 0 else n + 1) to all }
         web.setOnLongClickListener { held(web) }
+        val dp = context.resources.displayMetrics.density
+        web.setOnScrollChangeListener { _, _, y, _, old -> if (tab === b.now) {
+            @Suppress("DEPRECATION") val left = web.contentHeight * web.scale - web.height - y
+            bar.moved(old / dp, y / dp, left / dp, android.os.SystemClock.uptimeMillis())
+        } }
         tab.web = web
         return web
     }

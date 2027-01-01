@@ -54,8 +54,28 @@ class BrowserToolsTest {
         assertEquals(Tool.USUAL.size, Tool.of(Tool.USUAL + "GoneTool").size); assertEquals("porch://apps/browser?open=https%3A%2F%2Fa.com%2F%3Fa%3D1", shortcutLink("https://a.com/?a=1"))
     }
 
-    @Test fun `every tool stands on one page, ten at most`() {
-        assertEquals(Tool.entries.toSet(), TOOL_PAGES.flatten().toSet()); assertEquals(Tool.entries.size, TOOL_PAGES.flatten().size)
-        assertEquals(emptyList<Int>(), TOOL_PAGES.map { it.size }.filter { it > 10 })
+    @Test fun `the panel starts with the person's own tools, and never what a page or a private tab can't do`() {
+        val look = PanelLook(page = true, first = Tool.of(Tool.USUAL))
+        assertEquals(11, firstTools(look).size); assertEquals(Tool.MOST, Tool.USUAL.size)
+        assertEquals(listOf(Tool.Find), firstTools(look.copy(first = listOf(Tool.Find, Tool.Shield))))
+        assertEquals(emptyList<Tool>(), firstTools(look.copy(private = true)).filter { it.kept })
+        assertEquals(emptyList<Tool>(), firstTools(look.copy(page = false)).filter { it.page })
+        assertEquals(Tool.USUAL, Tool.chosen(listOf("Share", "Note", "Read", "Find", "Computer")).map { it.name }); assertEquals(listOf(Tool.Print), Tool.chosen(listOf("Print")))
+        // every tool but the ad blocker (it has its card) is behind "More"
+        assertEquals(listOf(Tool.Shield), Tool.entries.filter { !it.inPanel })
     }
+
+    @Test fun `the bar gets small going down and comes back going up or at the end`() {
+        val m = BarMove(); var t = 0L; var y = 0f
+        fun go(by: Float, left: Float = 5000f) { t += 400; m.moved(y, y + by, left, t); y += by }
+        go(50f); assertEquals(false, m.small)          // still at the top
+        go(30f); assertEquals(true, m.small)
+        go(200f); go(-10f); assertEquals(true, m.small); go(-20f); assertEquals(false, m.small)
+        go(60f); assertEquals(true, m.small); go(300f, left = 2f); assertEquals(false, m.small)
+        go(60f, left = 100f); assertEquals(false, m.small)   // nothing much left to read: it stays
+        go(60f); assertEquals(true, m.small); m.moved(y, 0f, 5000f, t + 100); assertEquals(true, m.small)   // just turned: the page settles
+        m.full(); assertEquals(false, m.small)
+    }
+
+    @Test fun `hello by the hour`() = assertEquals(listOf("Good evening", "Good morning", "Good afternoon", "Good evening"), listOf(3, 5, 12, 17).map(::greeting))
 }

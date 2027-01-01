@@ -35,7 +35,7 @@ import kotlinx.serialization.json.Json
     val keepTabs: Boolean = true,
     /** Links in Porch open here instead of in the phone's own browser. */
     val porchLinks: Boolean = false,
-    /** The tools that stand behind the three dots, by name. */
+    /** The tools that stand first in the panel, by name. */
     val menu: List<String> = Tool.USUAL,
     val translateTo: String = "bn",
     /** What the person hid on a site. */

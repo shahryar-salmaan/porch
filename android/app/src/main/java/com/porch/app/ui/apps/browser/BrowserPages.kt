@@ -37,6 +37,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -178,22 +179,20 @@ internal fun TabsBody(tabs: List<Tab>, now: Tab, private: Boolean, closed: Saved
     var words by remember(private) { mutableStateOf("") }
     val shown = if (words.isBlank()) tabs else tabs.filter { it.title.contains(words.trim(), true) || it.url.contains(words.trim(), true) }
     val here = androidx.compose.foundation.lazy.grid.rememberLazyGridState(remember { tabs.indexOfFirst { it === now }.coerceAtLeast(0) })
+    var searching by remember(private) { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding().navigationBarsPadding()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.padding(horizontal = 8.dp).size(46.dp).clip(RoundedCornerShape(15.dp)).background(if (private) PrivateInk else MaterialTheme.colorScheme.primary).clickable(role = Role.Button) { onNew(private) }, contentAlignment = Alignment.Center) {
-                Icon(PorchIcons.Plus, if (private) "New private tab" else "New tab", tint = if (private) Color.White else MaterialTheme.colorScheme.onPrimary) }
-            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.Center) { listOf(false to "Tabs", true to "Private").filter { canPrivate || !it.first }.forEach { (side, name) ->
-                Text(name, Modifier.clip(CircleShape).background(if (side == private) MaterialTheme.colorScheme.surfaceContainerHighest else Color.Transparent).clickable(role = Role.Tab) { onSide(side) }.padding(horizontal = 18.dp, vertical = 11.dp),
-                    style = MaterialTheme.typography.labelLarge, color = if (side && private) PrivateInk else MaterialTheme.colorScheme.onSurface) } }
-            IconButton(onClick = { sure = true }, enabled = tabs.isNotEmpty()) { Icon(PorchIcons.Trash, "Close all") }
-        }
-        if (tabs.size > 4) Row(Modifier.fillMaxWidth().padding(horizontal = Space.md, vertical = 4.dp).height(48.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(start = 18.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 6.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(4.dp)) { listOf(false to (if (private || tabs.isEmpty()) "Tabs" else if (tabs.size == 1) "1 tab" else "${tabs.size} tabs"), true to "Private").filter { canPrivate || !it.first }.forEach { (side, name) ->
+            Text(name, Modifier.weight(1f).clip(CircleShape).background(if (side != private) Color.Transparent else if (side) PrivateInk else MaterialTheme.colorScheme.surfaceContainerHighest).clickable(role = Role.Tab) { onSide(side) }.padding(vertical = 11.dp),
+                style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, color = if (side && private) Color.White else if (side == private) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant) } }
+        if (searching) Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).height(48.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(start = 18.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            val focus = remember { androidx.compose.ui.focus.FocusRequester() }
+            LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
             Box(Modifier.weight(1f)) {
-                androidx.compose.foundation.text.BasicTextField(words, { words = it }, Modifier.fillMaxWidth().semantics { contentDescription = "Search your tabs" }, singleLine = true, textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
+                androidx.compose.foundation.text.BasicTextField(words, { words = it }, Modifier.fillMaxWidth().focusRequester(focus).semantics { contentDescription = "Search your tabs" }, singleLine = true, textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
                     cursorBrush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.primary), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search))
                 if (words.isEmpty()) Text("Search your tabs", color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            if (words.isNotEmpty()) IconButton(onClick = { words = "" }) { Icon(PorchIcons.Close, "Clear", Modifier.size(20.dp)) }
+            IconButton(onClick = { words = ""; searching = false }) { Icon(PorchIcons.Close, "Clear", Modifier.size(20.dp)) }
         }
         if (tabs.isEmpty() && (private || others.isEmpty())) Column(Modifier.weight(1f).fillMaxWidth().padding(Space.xl), Arrangement.Center, Alignment.CenterHorizontally) {
             Icon(if (private) PorchIcons.Hide else PorchIcons.Globe, null, Modifier.size(36.dp), tint = if (private) PrivateInk else MaterialTheme.colorScheme.onSurfaceVariant)
@@ -206,16 +205,29 @@ internal fun TabsBody(tabs: List<Tab>, now: Tab, private: Boolean, closed: Saved
             }
         }
         if (closed != null && !private) DialogCancel(onUndo, Modifier.align(Alignment.CenterHorizontally).padding(Space.md)) { Icon(PorchIcons.Undo, null, Modifier.size(18.dp)); Text("Open last closed", Modifier.padding(start = 8.dp), maxLines = 1) }
+        TabsBar(private, some = tabs.isNotEmpty(), { onNew(private) }, { searching = true }, { sure = true }, onClose)
     }
     if (sure) PorchSheet(if (private) "Close all private tabs?" else "Close all tabs?", onDismiss = { sure = false }) { close -> Buttons("Close all", { close(onShutAll) }, { close {} }) }
+}
+
+/** The same bar as under a page, for the tabs: a new one, look for one, close all, and done. */
+@Composable
+private fun TabsBar(private: Boolean, some: Boolean, onNew: () -> Unit, onSearch: () -> Unit, onShutAll: () -> Unit, onDone: () -> Unit) = Row(
+    Modifier.padding(horizontal = 10.dp, vertical = 6.dp).fillMaxWidth().height(60.dp).clip(CircleShape).background(com.porch.app.ui.apps.floatColor).border(com.porch.app.ui.apps.floatEdge, CircleShape).padding(horizontal = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+    val back = if (private) PrivateInk else MaterialTheme.colorScheme.onSurface
+    val ink = if (private) Color.White else MaterialTheme.colorScheme.surface
+    Row(Modifier.weight(1f).height(46.dp).clip(CircleShape).background(back).clickable(role = Role.Button, onClick = onNew), Arrangement.Center, Alignment.CenterVertically) {
+        Icon(PorchIcons.Plus, null, Modifier.size(20.dp), tint = ink); Text(if (private) "New private tab" else "New tab", Modifier.padding(start = 8.dp), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = ink, maxLines = 1)
+    }
+    if (some) { BarSign(onSearch) { Icon(PorchIcons.Search, "Search your tabs", Modifier.size(21.dp)) }; BarSign(onShutAll) { Icon(PorchIcons.Trash, "Close all", Modifier.size(21.dp)) } }
+    BarSign(onDone) { Icon(PorchIcons.Check, "Done", Modifier.size(22.dp)) }
 }
 
 @Composable
 private fun TabCard(t: Tab, here: Boolean, onOpen: () -> Unit, onShut: () -> Unit) {
     val name = t.title.ifBlank { siteOf(t.url, true) }.ifBlank { "New tab" }
-    val back = if (!here) MaterialTheme.colorScheme.surfaceContainerHigh else if (t.private) PrivateInk else MaterialTheme.colorScheme.primary
-    val ink = if (!here) MaterialTheme.colorScheme.onSurface else if (t.private) Color.White else MaterialTheme.colorScheme.onPrimary
-    Column(Modifier.clip(RoundedCornerShape(22.dp)).background(back).clickable(onClickLabel = "Open", onClick = onOpen).padding(start = 5.dp, end = 5.dp, bottom = 5.dp)) {
+    val ink = MaterialTheme.colorScheme.onSurface
+    Column(Modifier.then(if (here) Modifier.border(2.5.dp, if (t.private) PrivateInk else ink, RoundedCornerShape(22.dp)) else Modifier).clip(RoundedCornerShape(22.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh).clickable(onClickLabel = "Open", onClick = onOpen).padding(start = 5.dp, end = 5.dp, bottom = 5.dp)) {
         Row(Modifier.height(46.dp).padding(start = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             if (t.url.isEmpty()) Icon(if (t.private) PorchIcons.Hide else PorchIcons.Home, null, Modifier.size(20.dp), tint = ink) else SiteLetter(Mark(t.url, siteOf(t.url, true)), 24)
             Text(name, Modifier.weight(1f).padding(start = 9.dp), style = MaterialTheme.typography.labelLarge, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -232,8 +244,8 @@ private fun TabCard(t: Tab, here: Boolean, onOpen: () -> Unit, onShut: () -> Uni
 
 /** Bookmarks and history: searched and cleared here, kept only on this phone. */
 @Composable
-internal fun LibraryPage(store: BrowserStore, onBack: () -> Unit, onOpen: (String) -> Unit, onForgetSites: () -> Unit) {
-    var marks by remember { mutableStateOf(true) }
+internal fun LibraryPage(store: BrowserStore, history: Boolean, onBack: () -> Unit, onOpen: (String) -> Unit, onForgetSites: () -> Unit) {
+    var marks by remember { mutableStateOf(!history) }
     LibraryBody(store.kept, marks, { marks = it }, onBack, onOpen, onChange = { how -> store.change { how(it) } }, onForgetSites)
 }
 
@@ -252,7 +264,7 @@ internal fun LibraryBody(kept: BrowserKept, marks: Boolean, onSide: (Boolean) ->
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 32.dp)) {
             if (marks) {
                 val shown = kept.marks.filter { fits(it.title + " " + it.folder, it.url) }
-                if (shown.isEmpty()) item { quiet(if (words.isBlank()) "Tap Bookmark in the menu of a page to keep it here." else "Nothing found") }
+                if (shown.isEmpty()) item { quiet(if (words.isBlank()) "Open a page's panel and tap Save to keep it here." else "Nothing found") }
                 shown.groupBy { it.folder }.toSortedMap().forEach { (folder, list) ->
                     if (folder.isNotEmpty()) item { com.porch.app.ui.components.SheetHeading(folder) }
                     items(list) { m -> PageRow(m.title, siteOf(m.url, true), null, letter = m, trailing = { IconButton(onClick = { edit = m }) { Icon(PorchIcons.More, "Change ${m.title}", Modifier.size(20.dp)) } }) { onOpen(m.url) } }
