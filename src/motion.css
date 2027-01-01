@@ -51,3 +51,34 @@
 @keyframes buy-words { from { opacity: 0; } }
 @keyframes got-it { from { transform: scale(.94); } }
 @keyframes spark { from { transform: none; opacity: 1; } to { transform: translate(var(--x), var(--y)) scale(.4); opacity: 0; } }
+
+/* Pop-ups, sheets and menus: in with a quick, soft stop, out a little faster (src/lib/leaving.js). Only opacity and movement,
+   which also old phones draw without effort. */
+@media (prefers-reduced-motion: no-preference) {
+  .sheet-backdrop, .modal-backdrop, .modal-back { animation: veil .2s ease-out; }
+  .sheet-backdrop > .sheet { animation: sheet-up .32s cubic-bezier(.22,1,.36,1); }
+  @media (min-width: 720px) { .person-card-back > .person-card { animation: modal-in .24s cubic-bezier(.22,1,.36,1); } }
+  .modal-backdrop > .modal, .modal-back > .modal { animation: modal-in .24s cubic-bezier(.22,1,.36,1); }
+  .is-leaving { pointer-events: none !important; }
+  .is-leaving :not(.sheet, .modal, .admin-panel, .msg-sheet) { animation: none !important; }   /* nothing in it starts again */
+  .sheet-backdrop.is-leaving, .modal-backdrop.is-leaving, .modal-back.is-leaving, .admin-panel-backdrop.is-leaving,
+  .msg-sheet-back.is-leaving { animation: veil-out .2s ease-out both; }   /* only the dark behind it: what stands on it stays solid */
+  .photo-viewer.is-leaving { animation: fade-away .18s ease-out both; }
+  .sheet-backdrop.is-leaving > .sheet { animation: sheet-down .2s cubic-bezier(.4,0,.8,.6) both; }
+  .modal-backdrop.is-leaving > .modal, .modal-back.is-leaving > .modal { animation: shrink-out .16s ease-out both; }
+  .admin-panel-backdrop.is-leaving > .admin-panel { animation: panel-out .2s cubic-bezier(.4,0,.8,.6) both; }
+  .msg-sheet-back.is-leaving > .msg-sheet { animation: shrink-out .16s ease-out both; }
+  .menu-wrap > .menu.is-leaving, .menu.is-leaving, .react-picker.is-leaving { animation: shrink-out .13s ease-out both; }
+  .toast { animation: toast-in .3s cubic-bezier(.22,1,.36,1); }
+  .toast.is-leaving { position: absolute; bottom: 0; animation: toast-out .2s ease-out both; }
+  .segmented button { transition: background .2s ease, color .2s ease; }
+}
+@keyframes veil { from { background-color: transparent; } }
+@keyframes veil-out { to { background-color: transparent; } }
+@keyframes fade-away { to { opacity: 0; } }
+@keyframes sheet-up { from { transform: translateY(100%); } }
+@keyframes sheet-down { to { transform: translateY(100%); } }
+@keyframes modal-in { from { opacity: 0; transform: translateY(8px) scale(.96); } }
+@keyframes shrink-out { to { opacity: 0; transform: scale(.96); } }
+@keyframes panel-out { to { transform: translateX(100%); } }
+@keyframes toast-out { to { opacity: 0; transform: translateY(8px) scale(.97); } }
