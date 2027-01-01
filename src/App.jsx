@@ -1,3 +1,4 @@
+import { Welcome } from './components/Welcome.jsx';
 import { loadProfileBundle } from './lib/profileBundle.js';
 import { Component, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { accounts, supabase, isConfigured } from './supabase.js';
@@ -386,6 +387,7 @@ function SignedIn({ accountId }) {
   return (
     <AppContext.Provider value={ctx}>
       {!viewAs && <CallCorner me={me} />}
+      {route.page === 'feed' && !viewAs && <Welcome key={myId} />}
       <Header page={route.page} />
       <main className={`container ${route.page === 'c' ? 'chat-page' : ''} ${route.page === 'admin' ? 'admin-page' : ''}`}>
         {(route.page === 'feed' || route.page === 'settings') && limits.map((l) => <SuspendedLine key={`${l.kind}${l.profile}`} item={l} onChanged={refreshBan} />)}

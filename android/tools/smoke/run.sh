@@ -247,6 +247,9 @@ me() { look "$1-home" "For You"; tap Profile; look "$1" "$2"; }   # after switch
 me account-one "@salma"
 tap "Switch profile or sign out"; look switch "Add another account"; tap "Add another account"; look add-account "Cancel"
 tap Email; sleep 1; sh_ input text second@example.com; words > /dev/null; tap Password; sleep 1; sh_ input text rightpass1; sh_ input keyevent 66
+# this account was made just now: the first minutes, each step skipped (the last one only when notifications are off)
+look welcome "Welcome, Nadia"; tap Skip; look welcome-people "Invite a friend"; tap Skip; sleep 2
+case $(words) in *"Turn on notifications"*) tap Skip;; esac
 me account-two "@nadia"
 # There and back more than once: one time in many the menu stayed open (25 Dec 2026). The one you left must still be kept each time.
 for n in 1 2 3; do

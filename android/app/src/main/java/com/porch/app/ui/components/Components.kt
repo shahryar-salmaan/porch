@@ -316,6 +316,12 @@ fun passwordProblem(p: String): String? = when {
 
 val usernameRegex = Regex("^[a-z0-9][a-z0-9._-]{1,18}[a-z0-9]$")
 fun validUsername(u: String) = usernameRegex.matches(u) && !Regex("[._-]{2}").containsMatchIn(u) && !u.endsWith("bot")
+/** Usernames to offer for a name ("Nadia Rahman": nadia.rahman, nadiarahman, nadia.rahman7...); none when it has too few Latin letters. The same in the website's welcome.js, same examples in both tests. */
+fun usernamesFrom(name: String, number: Int = (10..99).random()): List<String> {
+    val words = java.text.Normalizer.normalize(name, java.text.Normalizer.Form.NFD).lowercase().replace(Regex("\\p{M}"), "").split(Regex("[^a-z0-9]+")).filter { it.isNotEmpty() }.take(3)
+    val whole = words.joinToString(".").take(17).trimEnd('.')
+    return listOf(whole, words.joinToString("").take(17), whole + number, (words.firstOrNull() ?: "").take(15) + number).filter { validUsername(it) && it.any { c -> c in 'a'..'z' } }.distinct()
+}
 fun cleanUsername(v: String) = v.lowercase().filter { !it.isWhitespace() }.take(20)
 
 // ------------------------------------------------------------------ dialogs

@@ -1,5 +1,5 @@
 import { callFirst } from '../lib/callFirst.js';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { accounts, recoverWithCode, supabase, siteUrl } from '../supabase.js';
 import { MOST_ACCOUNTS, expectLink } from '../lib/accounts.js';
 import { SavedAccounts } from './SavedAccounts.jsx';
@@ -10,6 +10,7 @@ import { useT } from '../lib/i18n.jsx';
 import { UsernameHint, USERNAME_PATTERN, cleanUsername } from './UsernameHint.jsx';
 import PasswordInput from './PasswordInput.jsx';
 import { AuthGetApp } from './Download.jsx';
+import { usernamesFrom } from '../lib/welcome.js';
 import { isAndroid } from '../lib/getApp.js';
 import { TERMS_VERSION } from '../config.js';
 
@@ -27,6 +28,23 @@ export default function Auth({ adding = null, accountId = null, start = 'signin'
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+
+  // Offered from the name until somebody types one of their own.
+  const [ownUsername, setOwnUsername] = useState(false);
+  useEffect(() => {
+    if (mode !== 'signup' || ownUsername) return undefined;
+    let stale = false;
+    const timer = setTimeout(async () => {
+      let free = '';
+      for (const u of usernamesFrom(form.name)) {
+        const { data } = await supabase.rpc('username_status', { p_username: u });
+        if (stale) return;
+        if (data === 'ok') { free = u; break; }
+      }
+      setForm((old) => ({ ...old, username: free }));
+    }, 500);
+    return () => { stale = true; clearTimeout(timer); };
+  }, [form.name, mode, ownUsername]);
 
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
   const switchTo = (m) => {
@@ -138,7 +156,7 @@ export default function Auth({ adding = null, accountId = null, start = 'signin'
               {t('username')}
               <input
                 value={form.username}
-                onChange={(e) => setForm({ ...form, username: cleanUsername(e.target.value) })}
+                onChange={(e) => { const username = cleanUsername(e.target.value); setOwnUsername(username !== ''); setForm({ ...form, username }); }}
                 required
                 maxLength={20}
                 pattern={USERNAME_PATTERN}
@@ -214,7 +232,7 @@ export default function Auth({ adding = null, accountId = null, start = 'signin'
 
         <div className="auth-links">
           {mode !== 'signin' && <button type="button" className="link" onClick={() => switchTo('signin')}>{t('haveAccount')}</button>}
-          {mode !== 'signup' && <button type="button" className="link" onClick={() => switchTo('signup')}>{t('createAccountLink')}</button>}
+          {mode !== 'signup' && <button type="button" className="btn wide" onClick={() => switchTo('signup')}>{t('createAccountLink')}</button>}
           {mode === 'signin' && <button type="button" className="link" onClick={() => switchTo('reset')}>{t('forgot')}</button>}
         </div>
       </form>

@@ -38,6 +38,7 @@ const people = (host) => [['salma', 'Salma Khatun'], ['nadia', 'Nadia Rahman', '
 function answer(name, { host, one, eq, signIn, account, body }) {
   const who = people(host);
   const [me, nadia, tanvir, arif] = who;
+  const fresh = { ...nadia, avatar_url: null, created_at: ago(5) };   // the second account was made just now: the first minutes are shown
   const list = (rows) => (one ? rows[0] ?? null : rows);
   const post = (n, a, body, more = {}) => ({ id: n, body, audience: 'public', created_at: ago(n * 40), author_id: a.id, author_username: a.username, author_name: a.display_name, author_avatar: a.avatar_url,
     author_verified: a.verified, like_count: 0, comment_count: 0, repost_count: 0, ranked_at: ago(0), ...more });
@@ -62,10 +63,10 @@ function answer(name, { host, one, eq, signIn, account, body }) {
   switch (name) {
     case 'user': return signIn;
     case 'my_profile_bundle': {
-      const profile = account === SECOND ? nadia : me;
+      const profile = account === SECOND ? fresh : me;
       return { owned: [{ is_main: true, profile }], pages: [], active: profile.id };
     }
-    case 'profile_owners': return [{ is_main: true, profile: account === SECOND ? nadia : me }];
+    case 'profile_owners': return [{ is_main: true, profile: account === SECOND ? fresh : me }];
     case 'account_settings': return list([{ active_profile: (account === SECOND ? nadia : me).id }]);
     case 'is_banned': return false;
     case 'my_limits': return [];
@@ -84,7 +85,8 @@ function answer(name, { host, one, eq, signIn, account, body }) {
     case 'message_pins': return [{ message_id: 1, pinned_at: ago(10), message: messages[0] }];
     case 'profiles': return list(who.filter((p) => (!eq('id') || eq('id').includes(p.id)) && (!eq('username') || p.username === eq('username'))));
     case 'friendships': return [{ id: 1, requester: nadia.id, addressee: me.id, status: 'accepted', created_at: ago(9000) }];
-    case 'follow_counts': return { followers: 184, following: 92, friends: 37, requested: false };
+    case 'people_to_start': return [tanvir, arif].map((p) => ({ ...p, is_private: false, reason: 'posts', reason_name: null, mutual_count: 0 }));
+    case 'follow_counts': return { followers: 184, following: account === SECOND ? 0 : 92, friends: 37, requested: false };
     case 'can_see_private': case 'can_reach': return true;
     case 'profile_about': return [{ profile_id: eq('id') || nadia.id, current_city: 'Dhaka', hobbies: ['Tea'], links: [], languages: [], places: [] }];
     case 'notifications': return [['like', { post_id: 1, reaction: 'love' }], ['comment', { post_id: 1 }], ['follow', {}], ['broadcast', { broadcast: { title: 'Porch has a new look', body: 'Same house.' } }]]
