@@ -2632,6 +2632,11 @@ button.note-pic { padding: 0; border: 0; background: none; cursor: pointer; }
 @keyframes slide-out { to { transform: translateX(calc(var(--slide) * -1)); } }
 @keyframes slide-in { from { transform: translateX(var(--slide)); } }
 
+.game-invite { display: grid; justify-items: start; gap: 8px; padding: 6px; }
+.game-invite .btn { width: 100%; color: var(--ink); background: var(--card); text-decoration: none; }
+@media (max-width: 380px) {
+  .app-dock:has([href="#/apps/games"]) { grid-auto-flow: row; grid-template-columns: repeat(3, 1fr); }
+}
 /* Chat bubbles from the shop (WornBubble.jsx): the box grows with the words, the drawings stay at its corners. */
 .worn-bubble { position: relative; isolation: isolate; border-radius: 18px !important; background: none !important; border: 0 !important; color: var(--wb-ink) !important;
   min-width: var(--wb-min); margin: var(--wb-t) max(0px, var(--wb-or) - 2px) var(--wb-b) max(0px, var(--wb-ol) - 6px); padding: 8px calc(13px + var(--wb-r)) 8px calc(13px + var(--wb-l)) !important; }
