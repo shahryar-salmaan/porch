@@ -50,7 +50,8 @@ import kotlinx.coroutines.flow.collectLatest
 fun ModalBottomSheet(
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
-    sheetState: SheetState = rememberModalBottomSheetState(),
+    // the whole sheet at once: Material's own way stops halfway when it is long, and cut off the last choices (a group member's card, 1 Jan 2027)
+    sheetState: SheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     shape: Shape = BottomSheetDefaults.ExpandedShape,
     containerColor: Color = BottomSheetDefaults.ContainerColor,
     contentColor: Color = contentColorFor(containerColor),

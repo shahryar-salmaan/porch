@@ -100,6 +100,14 @@ class SheetKeyboardTest {
         assertTrue("the title moved from $title: $seen", seen.all { it == title })
     }
 
+    /** A card with many choices shows its last one too, not only what fits in half the screen. */
+    @Test fun allOfIt() {
+        rule.setContent { PorchTheme(theme = "dark") { Box(Modifier.fillMaxSize()) { com.porch.app.ui.components.ModalBottomSheet({}) { androidx.compose.foundation.layout.Column {
+            androidx.compose.material3.Text("Top"); androidx.compose.foundation.layout.Spacer(Modifier.sheetHeight(0.6f)); androidx.compose.material3.Text("End") } } } } }
+        rule.waitForIdle(); phone(48, 0)
+        assertTrue("the end is off the screen", rule.onNodeWithText("End").box().bottom <= windows().last().height - 48)
+    }
+
     /** Lower sheets: a short one goes up with the keyboard, a long one (emojis, a search) stops under the clock; both keep their height. */
     private fun lower(content: @androidx.compose.runtime.Composable () -> Unit, long: Boolean) {
         rule.setContent { PorchTheme(theme = "dark") { Box(Modifier.fillMaxSize()) {

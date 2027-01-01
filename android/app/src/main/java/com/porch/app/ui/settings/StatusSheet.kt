@@ -24,7 +24,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -79,14 +78,13 @@ private fun Dot(color: Color) = Box(Modifier.size(44.dp).background(color.copy(a
 /** Choose your status. "Do not disturb" keeps the phone quiet, for a while or until you turn it off. */
 @Composable
 fun StatusSheet(p: Profile, onDismiss: () -> Unit) {
-    val scope = rememberCoroutineScope()
     val until by MyStatus.until.collectAsState()
     var status by remember(p.status) { mutableStateOf(if (p.status == "playing") "auto" else p.status) }
     var busy by remember { mutableStateOf(false) }
     fun set(s: String, end: Instant? = null) {
         if (busy) return
         val before = status; status = s; busy = true
-        scope.launch { attempt { MyStatus.set(s, end) }.onFailure { status = before; AppState.toast(Errors.message(it)) }; busy = false }
+        AppState.finish { attempt { MyStatus.set(s, end) }.onFailure { status = before; AppState.toast(Errors.message(it)) }; busy = false }
     }
     PorchSheet("Your status", onDismiss = onDismiss) { StatusChoices(status, until, ::set) }
 }
@@ -138,12 +136,11 @@ fun QuietLine() {
     if (p.status != "dnd" || ViewAs.on) return
     val until by MyStatus.until.collectAsState()
     var open by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
     Row(Modifier.fillMaxWidth().padding(horizontal = Space.lg, vertical = Space.xs).clip(RoundedCornerShape(16.dp)).background(RED.copy(alpha = 0.12f)).clickable(onClickLabel = "Change your status") { open = true }.padding(start = 14.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(10.dp).background(RED, CircleShape))
         Text(listOf("Do not disturb", untilWords(until)).filter { it.isNotEmpty() }.joinToString(" "), Modifier.weight(1f).padding(horizontal = 10.dp), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-        TextButton(onClick = { scope.launch { attempt { MyStatus.set("auto") }.onFailure { AppState.toast(Errors.message(it)) } } }) { Text("Turn off") }
+        TextButton(onClick = { AppState.finish { attempt { MyStatus.set("auto") }.onFailure { AppState.toast(Errors.message(it)) } } }) { Text("Turn off") }
     }
     if (open) StatusSheet(p) { open = false }
 }
