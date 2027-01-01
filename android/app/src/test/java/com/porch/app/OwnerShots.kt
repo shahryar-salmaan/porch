@@ -38,7 +38,7 @@ class OwnerShots {
     /** Somebody opened a group chat's secret link. */
     @Test @Config(sdk = [35], qualifiers = "w360dp-h420dp-xxhdpi") fun groupLink() {
         val g = com.porch.app.data.LinkedChat("ab12ab12ab12ab12ab12", "Weekend trips", null, false, 12)
-        for (dark in listOf(false, true)) shot("group-link" + if (dark) "-dark" else "", dark) { androidx.compose.foundation.layout.Box(Modifier.padding(top = 24.dp)) { com.porch.app.ui.chats.JoinChatBody(g, false, false) {} } }
+        for (dark in listOf(false, true)) shot("group-link", dark) { androidx.compose.foundation.layout.Box(Modifier.padding(top = 24.dp)) { com.porch.app.ui.chats.JoinChatBody(g, false, false) {} } }
         shot("group-link-ask") { androidx.compose.foundation.layout.Box(Modifier.padding(top = 24.dp)) { com.porch.app.ui.chats.JoinChatBody(g.copy(approval = true), false, false) {} } }
     }
 
