@@ -69,6 +69,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -1176,7 +1177,21 @@ internal fun CommentOrderPick(order: String, onPick: (String) -> Unit) {
     }
 }
 
-/** The page or the sheet around the comments. */
+/** Comments you opened a moment ago: opened again they are there at once, and the newest come right after. In memory only. */
+internal object CommentsKept {
+    class Kept(val comments: List<Comment>, val reactions: Map<Long, List<com.porch.app.data.CommentReaction>>, val pinned: Long?)
+    private val all = object : LinkedHashMap<String, Kept>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Kept>?) = size > 30
+    }
+    private fun key(me: String, post: Long) = "$me/$post"
+    fun of(me: String, post: Long): Kept? = if (com.porch.app.data.ViewAs.on) null else all[key(me, post)]
+    fun keep(me: String, post: Long, kept: Kept) { if (!com.porch.app.data.ViewAs.on) all[key(me, post)] = kept }
+}
+
+/** Comments stand still when they first appear; only what comes or moves later is seen moving. */
+@Composable
+private fun LazyItemScope.calm(moving: Boolean): Modifier = if (moving) Modifier.animateItem() else Modifier.animateItem(fadeInSpec = null, placementSpec = null, fadeOutSpec = null)
+
 /** The comment a notification is about: brought into view and lit for a moment. [place]: where it stands in the list now. */
 private class ShownComment {
     var comment by mutableStateOf<Long?>(null)
@@ -1197,6 +1212,7 @@ private fun Modifier.litWhen(on: Boolean): Modifier {
     return drawBehind { drawRect(light) }
 }
 
+/** The page or the sheet around the comments. */
 @Composable
 private fun DiscussionFrame(sheet: Boolean, count: Int?, onBack: () -> Unit, content: @Composable (PaddingValues) -> Unit) {
     if (!sheet) {
@@ -1226,12 +1242,15 @@ private fun PostDiscussion(postId: Long, sheet: Boolean, onBack: () -> Unit, onO
     val wantFocus = remember { !sheet && CommentFocus.postId == postId }.also { if (!sheet) CommentFocus.postId = null }
     var post by remember { mutableStateOf(known) }   // in the sheet the post is already here: the comment box shows at once
     var gone by remember { mutableStateOf(false) }
-    var pinnedComment by remember(postId) { mutableStateOf<Long?>(null) }
+    val kept = remember(postId) { CommentsKept.of(me.id, postId) }
+    var pinnedComment by remember(postId) { mutableStateOf(kept?.pinned) }
     // who can comment (086): the box is replaced by a note when you can't
     var whoComments by remember(postId) { mutableStateOf("everyone") }
     var mayComment by remember(postId) { mutableStateOf(true) }
     var commentSetting by remember { mutableStateOf(false) }
-    var comments by remember { mutableStateOf<List<Comment>?>(null) }
+    var comments by remember { mutableStateOf(kept?.comments) }
+    var moving by remember { mutableStateOf(false) }
+    LaunchedEffect(comments != null) { if (comments != null) { kotlinx.coroutines.delay(300); moving = true } }
     var error by remember { mutableStateOf<String?>(null) }
     var text by remember { mutableStateOf(TextFieldValue("")) }
     // a photo to go with the comment you're writing
@@ -1254,7 +1273,7 @@ private fun PostDiscussion(postId: Long, sheet: Boolean, onBack: () -> Unit, onO
     // the order of comments: "top" (most reactions and replies), "newest" or "oldest"; kept for this session
     var commentOrder by rememberSaveable { mutableStateOf(CommentOrder.last) }
     LaunchedEffect(commentOrder) { CommentOrder.last = commentOrder }
-    var reactions by remember { mutableStateOf<Map<Long, List<com.porch.app.data.CommentReaction>>>(emptyMap()) }
+    var reactions by remember { mutableStateOf(kept?.reactions ?: emptyMap()) }
     var reactTaps by remember { mutableIntStateOf(0) }
     var reactSaving by remember { mutableIntStateOf(0) }
     var refreshing by remember { mutableStateOf(false) }
@@ -1267,6 +1286,7 @@ private fun PostDiscussion(postId: Long, sheet: Boolean, onBack: () -> Unit, onO
                 .onSuccess { photo = it }.onFailure { AppState.toast(Errors.message(it)) }
         }
     }
+    androidx.compose.runtime.DisposableEffect(postId) { onDispose { comments?.let { CommentsKept.keep(me.id, postId, CommentsKept.Kept(it, reactions, pinnedComment)) } } }
     val version by AppState.version.collectAsState()
     val shown = remember(postId) { ShownComment() }
     LaunchedEffect(shown.comment) { shown.show(list) }
@@ -1278,15 +1298,23 @@ private fun PostDiscussion(postId: Long, sheet: Boolean, onBack: () -> Unit, onO
     }
 
     suspend fun load() {
+        val taps = reactTaps
+        scope.launch { runCatching { whoComments = Repo.whoCanComment(postId) } }
+        scope.launch { runCatching { mayComment = Repo.canComment(postId, me.id) } }
+        // everything that decides the order comes together, so nothing changes places once it is on the screen
         attempt {
             kotlinx.coroutines.coroutineScope {
                 val p = async { Repo.post(postId) }
                 val c = async { Repo.comments(postId) }
-                p.await() to c.await()
+                val pin = async { attempt { Repo.pinnedCommentId(postId) } }
+                Triple(p.await(), c.await(), pin.await())
             }
         }
-            .onSuccess { (p, c) ->
+            .onSuccess { (p, c, pin) ->
                 post = p; gone = p == null; comments = c; error = null
+                pin.onSuccess { pinnedComment = it }
+                // you reacted meanwhile: this answer may miss it, so it would vanish for a moment
+                if (taps == reactTaps && reactSaving == 0) reactions = c.filter { it.reactions.isNotEmpty() }.associate { it.id to it.reactions }
                 // from a notification: the comment it is about, and "Reply" answers it once the box is there
                 com.porch.app.ui.people.CommentToShow.take(postId)?.let { a -> c.firstOrNull { it.id == a.comment }?.let { found ->
                     found.replyTo?.let { openThreads = openThreads + it }
@@ -1295,14 +1323,6 @@ private fun PostDiscussion(postId: Long, sheet: Boolean, onBack: () -> Unit, onO
                 } }
             }
             .onFailure { error = Errors.message(it) }
-        comments?.let { list ->
-            val taps = reactTaps
-            attempt { Repo.commentReactions(list.map { it.id }) }.onSuccess {
-                // you reacted meanwhile: this answer may miss it, so it would vanish for a moment
-                if (taps == reactTaps && reactSaving == 0) reactions = it.groupBy { r -> r.commentId }
-            }
-        }
-        runCatching { whoComments = Repo.whoCanComment(postId); mayComment = Repo.canComment(postId, me.id) }
     }
 
     // React to a comment: shown at once, put back if the database says no.
@@ -1323,9 +1343,6 @@ private fun PostDiscussion(postId: Long, sheet: Boolean, onBack: () -> Unit, onO
     }
     LaunchedEffect(postId, version) { load() }
     LaunchedEffect(postId) { AppState.postNews.collect { if (it == postId) load() } }
-    LaunchedEffect(postId, refreshing) {
-        if (!refreshing) attempt { Repo.pinnedCommentId(postId) }.onSuccess { pinnedComment = it }
-    }
 
     val sent = remember { HashMap<Long, String>() }   // photos uploaded for comments still being posted
     fun save(c: Comment) {
@@ -1427,7 +1444,7 @@ private fun PostDiscussion(postId: Long, sheet: Boolean, onBack: () -> Unit, onO
                             CommentOrderPick(commentOrder) { commentOrder = it }
                         }
                         if (comments == null && error != null) item { ErrorState(error!!) { scope.launch { load() } } }
-                        else if (comments == null && mine.isEmpty()) item { com.porch.app.ui.components.PostSkeleton() }
+                        else if (comments == null && mine.isEmpty() && post!!.commentCount > 0) item { com.porch.app.ui.components.PostSkeleton() }
                         else if (comments.isNullOrEmpty() && mine.isEmpty()) item {
                             EmptyState(PorchIcons.Message, "No comments yet", "Start the conversation.")
                         }
@@ -1459,13 +1476,13 @@ private fun PostDiscussion(postId: Long, sheet: Boolean, onBack: () -> Unit, onO
                                 Text("View ${r.second} more ${if (r.second == 1) "reply" else "replies"}",
                                     style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.animateItem().clickable { openThreads = openThreads + threadId }
+                                    modifier = calm(moving).clickable { openThreads = openThreads + threadId }
                                         .padding(start = Space.lg + 48.dp, top = Space.xs, bottom = Space.sm, end = Space.lg))
                                 return@items
                             }
                             val c = r as Comment
                             CommentRow(
-                                c, modifier = Modifier.animateItem().litWhen(c.id == shown.comment),
+                                c, modifier = calm(moving).litWhen(c.id == shown.comment),
                                 pinned = c.id == pinnedComment,
                                 onPin = if (post?.authorId == me.id && c.id > 0 && c.replyTo == null) ({
                                     val pin = pinnedComment != c.id

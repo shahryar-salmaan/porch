@@ -39,6 +39,7 @@ const people = (host) => [['salma', 'Salma Khatun'], ['nadia', 'Nadia Rahman', '
 function answer(name, { host, one, eq, signIn, account, body }) {
   const who = people(host);
   const [me, nadia, tanvir, arif] = who;
+  const cheers = [nadia, tanvir, me].map((p, i) => ({ comment_id: 1, profile_id: p.id, emoji: ['love', 'haha', 'love'][i] }));
   const fresh = { ...nadia, avatar_url: null, created_at: ago(5) };   // the second account was made just now: the first minutes are shown
   const list = (rows) => (one ? rows[0] ?? null : rows);
   const post = (n, a, body, more = {}) => ({ id: n, body, audience: 'public', created_at: ago(n * 40), author_id: a.id, author_username: a.username, author_name: a.display_name, author_avatar: a.avatar_url,
@@ -74,8 +75,8 @@ function answer(name, { host, one, eq, signIn, account, body }) {
     case 'my_staff': case 'my_ban': case 'im_here': return null;
     case 'feed_posts_with_photos': case 'feed_posts': case 'tag_posts': case 'saved_posts': return body.p_post ? posts.filter((p) => p.id === body.p_post) : posts;
     case 'posts': return list(eq('id') ? posts.filter((p) => String(p.id) === eq('id')) : posts);
-    case 'comments': return [1, 2].filter((n) => !eq('created_at') || (n === 2 && eq('created_at').includes(SAID))).map((n) => ({ id: n, post_id: 1, author_id: who[n].id, author: who[n], body: n === 1 ? 'The light in this one!' : 'Save me some cha 🙏', parent_id: n === 2 ? 1 : null, created_at: n === 2 ? SAID : ago(19), like_count: n }));
-    case 'comment_reactions': return [nadia, tanvir, me].map((p, i) => ({ comment_id: 1, profile_id: p.id, emoji: ['love', 'haha', 'love'][i] }));
+    case 'comments': return [1, 2].filter((n) => !eq('created_at') || (n === 2 && eq('created_at').includes(SAID))).map((n) => ({ id: n, post_id: 1, author_id: who[n].id, author: who[n], body: n === 1 ? 'The light in this one!' : 'Save me some cha 🙏', parent_id: n === 2 ? 1 : null, created_at: n === 2 ? SAID : ago(19), like_count: n, comment_reactions: n === 1 ? cheers : [] }));
+    case 'comment_reactions': return cheers;
     case 'story_tray': return [nadia, tanvir].map((p, i) => ({ id: i + 1, profile_id: p.id, image_url: i ? null : photo(host, 's5'), text_body: i ? 'Exam done.' : null, bg: '#5b2161', audience: 'everyone', created_at: ago(60), expires_at: ago(-900), author: p }));
     case 'my_chats_since': return { rows: chats, marks: {}, gone: [] };
     case 'my_chats': case 'chat_inbox': return chats;

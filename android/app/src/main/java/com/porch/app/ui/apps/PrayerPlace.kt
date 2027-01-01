@@ -4,7 +4,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -24,6 +23,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.porch.app.ui.components.sheetHeight
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -69,7 +69,7 @@ internal fun CityChoices(all: List<WorldCities.Country>, city: PrayerTimes.City,
     val found by produceState(emptyList<WorldCities.Found>(), typed, all) { value = withContext(Dispatchers.Default) { WorldCities.search(all, typed) } }
     val home = remember(all, city) { all.firstOrNull { it.code == city.country } }
     fun here(c: PrayerTimes.City) = c.name == city.name && c.country == city.country
-    Column(Modifier.fillMaxWidth().fillMaxHeight(0.86f)) {
+    Column(Modifier.fillMaxWidth().sheetHeight(0.86f)) {
         SearchField(typed, { typed = it.take(40) }, "Search any city or country", Modifier.fillMaxWidth().padding(horizontal = Space.lg, vertical = Space.sm))
         LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
             val open = land
@@ -102,7 +102,7 @@ internal fun MethodSheet(city: PrayerTimes.City, onDismiss: () -> Unit, onPick: 
     val context = LocalContext.current
     val chosen = remember { PrayerTimes.chosenMethod(context) }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-        LazyColumn(Modifier.fillMaxWidth().fillMaxHeight(0.86f)) {
+        LazyColumn(Modifier.fillMaxWidth().sheetHeight(0.86f)) {
             item { Head("Calculation") }
             item { Line("Automatic", "For ${city.name}: ${PrayerTimes.methodOf(city.country).label}", chosen == null) { onPick(null) } }
             items(PrayerTimes.methods) { m -> Line(m.label, m.angles, chosen == m) { onPick(m) } }

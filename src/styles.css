@@ -2687,9 +2687,6 @@ button.note-pic { padding: 0; border: 0; background: none; cursor: pointer; }
 .call-again:hover { background: color-mix(in srgb, currentColor 18%, transparent); }
 @media (prefers-reduced-motion: reduce) { .call-card, .call-face::after { animation: none !important; } }
 
-/* the black tick on a dark page: a thin light edge, or it can't be seen */
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) img.emo[alt^="✔"] { filter: drop-shadow(0 0 .6px #fff) drop-shadow(0 0 .6px #fff); } }
-:root[data-theme="dark"] img.emo[alt^="✔"] { filter: drop-shadow(0 0 .6px #fff) drop-shadow(0 0 .6px #fff); }
 
 /* a name in a story can be pressed, above the places that turn the page */
 .story-stage .story-text, .story-stage .story-caption { pointer-events: none; z-index: 2; }

@@ -190,6 +190,8 @@ data class Comment(
     @SerialName("reply_to") val replyTo: Long? = null,
     /** A photo with the comment (database update 128); while it's being posted, the picture on this phone. */
     @SerialName("image_url") val imageUrl: String? = null,
+    /** Who reacted, from the same answer: asked for afterwards they put the comments in another order on the screen. */
+    @SerialName("comment_reactions") val reactions: List<CommentReaction> = emptyList(),
     // only on this phone: shown at once while it's still being saved, or if saving failed
     @kotlinx.serialization.Transient val pending: Boolean = false,
     @kotlinx.serialization.Transient val failed: Boolean = false,

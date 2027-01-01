@@ -12,24 +12,18 @@ import org.junit.Test
 class FeedTalkTest {
     private val post = FeedPost(1, "Hello", createdAt = "2026-12-24T10:00:00Z", authorId = "a")
     private val peek = CommentPeek(1, "b", "riya", "Riya", text = "Hi")
-    private fun on(p: FeedPost, feed: Boolean = true, said: String? = null, hearted: Boolean = false) = talkOf(p, feed, "me", said, hearted)
 
     @Test fun oneLineAndWhich() {
-        assertEquals(Talk.Nothing, on(post))
-        assertEquals(Talk.First, on(post, hearted = true))
-        assertEquals(Talk.Nothing, on(post.copy(commentCount = 3), hearted = true))
-        assertEquals(Talk.Peek, on(post.copy(peek = peek, commentCount = 3), hearted = true))
-        assertEquals(Talk.Yours, on(post.copy(peek = peek, commentCount = 3), said = "Me too"))
-        assertEquals(Talk.Nothing, on(post.copy(authorId = "me"), hearted = true))
-        assertEquals(Talk.Nothing, on(post.copy(authorIsBot = true), hearted = true))
-        assertEquals(Talk.Nothing, on(post, feed = false, said = "Me too", hearted = true))
+        assertEquals(Talk.Nothing, talkOf(post, true, null))
+        assertEquals(Talk.Peek, talkOf(post.copy(peek = peek), true, null))
+        assertEquals(Talk.Yours, talkOf(post.copy(peek = peek), true, "Me too"))
+        assertEquals(Talk.Nothing, talkOf(post, false, "Me too"))
     }
 
     @Test fun whatYouWroteStaysWithYourProfile() {
-        PostMemory.reacted("t1", 77, "love"); PostMemory.said("t1", 77, " Me\n too ")
-        assertEquals("Me too" to true, PostMemory.saidOn("t1", 77) to PostMemory.justHearted("t1", 77))
-        assertEquals(null to false, PostMemory.saidOn("t2", 77) to PostMemory.justHearted("t2", 77))
-        PostMemory.reacted("t1", 77, null); PostMemory.said("t1", 77, null)
-        assertEquals(null to false, PostMemory.saidOn("t1", 77) to PostMemory.justHearted("t1", 77))
+        PostMemory.said("t1", 77, " Me\n too ")
+        assertEquals("Me too" to null, PostMemory.saidOn("t1", 77) to PostMemory.saidOn("t2", 77))
+        PostMemory.said("t1", 77, null)
+        assertEquals(null, PostMemory.saidOn("t1", 77))
     }
 }

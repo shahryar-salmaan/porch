@@ -1002,7 +1002,7 @@ object Repo {
     }
 
     private fun commentColumns(edited: Boolean, replies: Boolean = true) =
-        Columns.raw("id, post_id, author_id, body, image_url, created_at, ${if (edited) "edited_at, " else ""}${if (replies) "reply_to, " else ""}author:profiles!comments_author_id_fkey($MINI)")
+        Columns.raw("id, post_id, author_id, body, image_url, created_at, ${if (edited) "edited_at, " else ""}${if (replies) "reply_to, comment_reactions(comment_id, profile_id, emoji), " else ""}author:profiles!comments_author_id_fkey($MINI)")
 
     suspend fun comments(postId: Long): List<Comment> = loadComments(postId).also { rows -> know(rows.mapNotNull { it.author }) }
 

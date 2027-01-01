@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -97,7 +96,7 @@ fun EmojiPickerSheet(
     }
 
     val content: @Composable () -> Unit = {
-        Column(Modifier.fillMaxHeight(0.88f)) {
+        Column(Modifier.sheetHeight(0.88f)) {
             // Search
             Row(
                 Modifier.padding(horizontal = Space.lg).fillMaxWidth().clip(RoundedCornerShape(50))

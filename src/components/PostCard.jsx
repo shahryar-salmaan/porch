@@ -99,7 +99,6 @@ export default function PostCard({ post, pinned, onPin, onChanged, startOpen = f
     }
     setBusy(false);
     if (res.error) { setLocal(null); return showError(res.error); }
-    noteTalk(me.id, post.id, { hearted: Boolean(next) });
     onChanged();
   }
 
@@ -706,19 +705,15 @@ function Comments({ postId, postAuthor, authorName, onChanged, write = false }) 
   // `saved`: the "Posting…" copy to drop in the same step as the real comment appears (never both)
   const load = useCallback(async (saved) => {
     const q = (cols) => supabase.from('comments').select(cols).eq('post_id', postId).order('created_at', { ascending: true });
-    let { data, error } = await q(`${COMMENT_COLS}, edited_at, reply_to`);
+    let { data, error } = await q(`${COMMENT_COLS}, edited_at, reply_to, comment_reactions(comment_id, profile_id, emoji)`);
     // older databases: no "reply_to" (update 015) or no "edited_at" (update 008)
     if (error && /reply_to/.test(error.message)) ({ data, error } = await q(`${COMMENT_COLS}, edited_at`));
     if (error && /edited_at/.test(error.message)) ({ data } = await q(COMMENT_COLS));
     const rows = (data || []).filter((c) => c.author);
     setItems(rows);
     if (saved) setPending((list) => list.filter((x) => x.id !== saved));
-    if (rows.length) {
-      const { data: rs } = await supabase.from('comment_reactions').select('comment_id, profile_id, emoji').in('comment_id', rows.map((c) => c.id));
-      const map = {};
-      for (const r of rs || []) (map[r.comment_id] ||= []).push(r);
-      setReactions(map);
-    }
+    // in the same answer: asked for afterwards, they put the comments in another order on the screen
+    setReactions(Object.fromEntries(rows.map((c) => [c.id, c.comment_reactions || []])));
   }, [postId]);
 
   useEffect(() => {

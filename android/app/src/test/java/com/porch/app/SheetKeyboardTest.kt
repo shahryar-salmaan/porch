@@ -9,6 +9,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.core.graphics.Insets
 import androidx.core.view.WindowInsetsCompat
+import com.porch.app.ui.components.sheetHeight
 import com.porch.app.ui.home.CommentsSheet
 import com.porch.app.ui.theme.PorchTheme
 import org.junit.Assert.assertTrue
@@ -66,4 +67,46 @@ class SheetKeyboardTest {
             }
         }
     }
+
+    /** While the keyboard comes and goes the title stands still, in every single picture (1 Jan 2027: it jumped under the clock and back). */
+    @Test fun nothingJumps() {
+        fakeApp(); Fake.signIn()
+        rule.setContent { PorchTheme(theme = "dark") { Box(Modifier.fillMaxSize()) { CommentsSheet(Fake.posts[1], {}, {}) } } }
+        rule.waitForIdle(); phone(48, 0)
+        val title = rule.onNodeWithText("Comments").box().top
+        // a sheet that changes its height is put in its new place a few pictures later on real phones: that was the jump
+        fun sheet() = rule.onNode(androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.PaneTitle)).fetchSemanticsNode().let { it.size.height to it.positionInRoot.y }
+        val stands = sheet()
+        rule.mainClock.autoAdvance = false
+        val seen = ArrayList<Float>()
+        for (keyboard in listOf(40, 200, 420, 610, 690, 700, 700, 700, 500, 200, 0, 0)) {
+            phone(48, keyboard)
+            repeat(4) { rule.mainClock.advanceTimeByFrame(); seen += rule.onNodeWithText("Comments").box().top }
+            assertTrue("the sheet changed from $stands to ${sheet()} at $keyboard", sheet() == stands)
+        }
+        assertTrue("the title moved from $title: $seen", seen.all { it == title })
+    }
+
+    /** Lower sheets: a short one goes up with the keyboard, a long one (emojis, a search) stops under the clock; both keep their height. */
+    private fun lower(content: @androidx.compose.runtime.Composable () -> Unit, long: Boolean) {
+        rule.setContent { PorchTheme(theme = "dark") { Box(Modifier.fillMaxSize()) {
+            com.porch.app.ui.components.ModalBottomSheet({}, sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)) { content() }
+        } } }
+        rule.waitForIdle(); phone(48, 0)
+        val tall = windows().last().height; val top = rule.onNodeWithText("Top").box().top
+        for (keyboard in listOf(300, 620, 700)) {
+            phone(48, keyboard)
+            val end = rule.onNodeWithText("End").box().bottom; val now = rule.onNodeWithText("Top").box().top
+            println("LOWER long=$long keyboard=$keyboard top=$now (was $top) end=$end keyboard at ${tall - keyboard}")
+            assertTrue("behind the keyboard: $end", end <= tall - keyboard)
+            assertTrue("nothing empty between them: $end", end > tall - keyboard - 60)
+            if (long) assertTrue("under the clock: $now", now >= clock) else assertTrue("it goes up by the keyboard: $now, $top", kotlin.math.abs(top - now - (keyboard - 48)) < 2)
+        }
+        phone(48, 0)
+        assertTrue("back where it was", rule.onNodeWithText("Top").box().top == top)
+    }
+
+    @Test fun shortSheet() = lower({ androidx.compose.material3.Text("Top"); androidx.compose.material3.Text("End") }, long = false)
+
+    @Test fun longSheet() = lower({ androidx.compose.foundation.layout.Column(Modifier.sheetHeight(0.88f)) { androidx.compose.material3.Text("Top"); androidx.compose.foundation.layout.Spacer(Modifier.weight(1f)); androidx.compose.material3.Text("End") } }, long = true)
 }
