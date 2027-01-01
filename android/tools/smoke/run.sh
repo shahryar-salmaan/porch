@@ -153,7 +153,7 @@ go post p/1 "The light in this one"
 sh_ input swipe 540 1300 540 900 400; look comments "3 reactions, see who"; tap "3 reactions, see who"; look who-reacted "All 3"; sh_ input keyevent 4; look post-again "The light in this one"
 # the Send sheet (it closed the whole app until 1 Jan 2027)
 # by its place: Android tells no name for the buttons under a post
-tap_at 490 505; look send-sheet "Search"; sh_ input keyevent 4; sleep 1; look post-after-send "The light in this one"
+tap_at 630 505; look send-sheet "Search"; sh_ input keyevent 4; sleep 1; look post-after-send "The light in this one"
 tap Photo; look photo "1 of 3"
 sh_ input swipe 900 1000 150 1000 200; look next-photo "2 of 3"
 sh_ input keyevent 4
