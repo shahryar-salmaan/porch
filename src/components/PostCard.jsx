@@ -20,6 +20,9 @@ import { ask, askText, showError, toast, toastAction } from '../lib/feedback.jsx
 import { MentionInput, MentionText } from './Mentions.jsx';
 import { Icon } from './Icons.jsx';
 import { PostTalk } from './FeedCards.jsx';
+import { takeAnswer } from '../lib/commentNotes.js';
+import { QUICK_EMOJIS, addQuick, showQuick } from '../lib/quickEmojis.js';
+import { noteTalk, talkDone } from '../lib/feedTalk.js';
 import { SendPostSheet } from './SendPost.jsx';
 import { GiftSheet } from './GiftSheet.jsx';
 import { CollectionSheet } from './Saved.jsx';
@@ -96,6 +99,7 @@ export default function PostCard({ post, pinned, onPin, onChanged, startOpen = f
     }
     setBusy(false);
     if (res.error) { setLocal(null); return showError(res.error); }
+    noteTalk(me.id, post.id, { hearted: Boolean(next) });
     onChanged();
   }
 
@@ -489,8 +493,8 @@ export default function PostCard({ post, pinned, onPin, onChanged, startOpen = f
               </div>
             )}
           </div>
-          {!open && <PostTalk post={post} likes={likeCount} onLikes={() => setWhoReacted(true)} onComments={() => setOpen(true)} />}
-          {open && <Comments postId={post.id} postAuthor={post.author_id || post.author?.id} authorName={post.author?.display_name} onChanged={onChanged} />}
+          {!open && <PostTalk post={post} likes={likeCount} feed={Boolean(onHide)} {...talkDone(me.id, post.id)} onLikes={() => setWhoReacted(true)} onComments={() => setOpen(true)} />}
+          {open && <Comments postId={post.id} postAuthor={post.author_id || post.author?.id} authorName={post.author?.display_name} onChanged={onChanged} write={!startOpen && !post.commentCount} />}
         </div>
       </div>
       {history && <EditHistory postId={post.id} current={edited ?? post.body} onClose={() => setHistory(false)} />}
@@ -663,7 +667,7 @@ const REACT_NAMES = new Set(['love', 'haha', 'wow', 'sad', 'angry']);
 // The comment order you last chose (until the page is reloaded).
 let commentOrderChoice = 'top';
 
-function Comments({ postId, postAuthor, authorName, onChanged }) {
+function Comments({ postId, postAuthor, authorName, onChanged, write = false }) {
   const { me, version, can } = useApp();
   const t = useT();
   const [items, setItems] = useState(null);
@@ -686,6 +690,8 @@ function Comments({ postId, postAuthor, authorName, onChanged }) {
   // comment id -> [{ profile_id, emoji }]
   const [reactions, setReactions] = useState({});
   const inputRef = useRef(null);
+  const firstOne = useRef(write);
+  useEffect(() => { if (firstOne.current) inputRef.current?.focus(); }, []); // nothing to read yet: ready to write
   // who can comment (086); null until known
   const [who, setWho] = useState('everyone');
   const [allowed, setAllowed] = useState(true);
@@ -733,6 +739,7 @@ function Comments({ postId, postAuthor, authorName, onChanged }) {
     // database without update 015: post it as a normal comment
     if (error && c.reply_to && /reply_to/.test(error.message)) ({ error } = await supabase.from('comments').insert(row));
     if (error) return failed();
+    if (!c.reply_to) noteTalk(me.id, postId, { said: c.body.replace(/\s+/g, ' ').trim().slice(0, 140) });
     onChanged();
     await load(c.id);
   }
@@ -757,6 +764,7 @@ function Comments({ postId, postAuthor, authorName, onChanged }) {
       }
       const { data, error } = await supabase.from('comments').update({ body }).eq('id', id).select('id');
       if (error || !data?.length) { setItems(before); showError(error || new Error('not saved'), error ? null : t('needUpdate008')); }
+      else if (talkDone(me.id, postId).said) noteTalk(me.id, postId, { said: null }); // the old words
       return;
     }
     const root = replyTo ? (replyTo.reply_to || replyTo.id) : null;
@@ -782,6 +790,14 @@ function Comments({ postId, postAuthor, authorName, onChanged }) {
     if (c.reply_to && c.author_id !== me.id && c.author?.username) setText(`@${c.author.username} `);
     inputRef.current?.focus();
   }
+
+  // "Reply" on a notification: answering that comment as soon as it is here
+  useEffect(() => {
+    if (!items) return;
+    const id = takeAnswer(postId);
+    const c = id && items.find((x) => x.id === id);
+    if (c) startReply(c);
+  }, [items]);
 
   async function react(c, emoji) {
     const list = reactions[c.id] || [];
@@ -823,8 +839,17 @@ function Comments({ postId, postAuthor, authorName, onChanged }) {
       ? await supabase.rpc('mod_remove_comment', { p_comment: id, p_reason: reason })
       : await supabase.from('comments').delete().eq('id', id);
     if (error) { setItems(before); return showError(error); }
+    if (c?.author_id === me.id) noteTalk(me.id, postId, { said: null });
     if (!viewAs && c?.author_id === me.id && c.image_url) deletePhotos(me.id, [c.image_url]);
     onChanged();
+  }
+
+  function addEmoji(e) {
+    const box = inputRef.current;
+    const [next, at] = addQuick(text, box?.selectionStart ?? text.length, box?.selectionEnd ?? text.length, e);
+    setText(next);
+    box?.focus();
+    requestAnimationFrame(() => box?.setSelectionRange?.(at, at));
   }
 
   const edited = editing && items?.find((c) => c.id === editing);
@@ -911,6 +936,12 @@ function Comments({ postId, postAuthor, authorName, onChanged }) {
         <div className="comment-photo-new">
           <img src={photo.url} alt={t('photo')} />
           <button type="button" onClick={() => setPhoto(null)} aria-label={t('removePhotoShort')} title={t('removePhotoShort')}><Icon name="close" size={14} /></button>
+        </div>
+      )}
+      {!editing && showQuick(text) && (
+        // (pointer down would take the keyboard away on phones)
+        <div className="quick-emojis" onPointerDown={(e) => e.preventDefault()} onMouseDown={(e) => e.preventDefault()}>
+          {QUICK_EMOJIS.map((e) => <button key={e} type="button" aria-label={e} onClick={() => addEmoji(e)}><Emoji e={e} /></button>)}
         </div>
       )}
       <form className="row" onSubmit={send}>

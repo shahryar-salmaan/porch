@@ -1,3 +1,4 @@
+import { talkOf } from '../lib/feedTalk.js';
 import { useEffect, useState } from 'react';
 import { supabase } from '../supabase.js';
 import { useApp } from '../lib/live.js';
@@ -36,21 +37,27 @@ export function AskInterest({ name, answer, onAnswer }) {
   );
 }
 
-// One quiet line under a post in the feeds (update 183): a comment to read, or somebody you follow who liked it.
-export function PostTalk({ post, likes, onLikes, onComments }) {
+// One quiet line under a post in the feeds (update 183), never two: what you just wrote, a comment to read, an invitation
+// to write the first one, or somebody you follow who liked it. Same rules as talkOf in the Android app (feedTalk.js).
+export function PostTalk({ post, likes, feed, said, hearted, onLikes, onComments }) {
   const t = useT();
   const { me } = useApp();
   const words = useMutedWords(me?.id);
   useMentionNames();
   const { peek, likedBy: by } = post;
-  if (peek) return mutedMatch(peek.text, words) ? null : (
-    <button type="button" className="post-talk" onClick={onComments} title={t('comments')}>
-      <Avatar profile={{ id: peek.author_id, username: peek.username, display_name: peek.name, avatar_url: peek.avatar }} size={22} />
-      <span className="ellipsis"><strong>{peek.name}</strong> {plainNames(peek.text)}</span>
+  const line = (profile, who, text, title) => (
+    <button type="button" className="post-talk" onClick={onComments} title={title}>
+      <Avatar profile={profile} size={22} />
+      <span className="ellipsis">{who && <strong>{who}</strong>} {plainNames(text)}</span>
     </button>
   );
-  if (!by || likes < 1) return null;
-  return <button type="button" className="post-talk" onClick={onLikes} title={t('whoReacted')}><span className="ellipsis">{t(likes === 1 ? 'likedBy1' : likes === 2 ? 'likedBy2' : 'likedByMany', { name: by.display_name, n: t.num(likes - 1) })}</span></button>;
+  switch (talkOf(post, { feed, me: me?.id, said, hearted, likes })) {
+    case 'yours': return line({ ...me, id: null }, t('talkYou'), said, t('comments'));
+    case 'peek': return mutedMatch(peek.text, words) ? null : line({ id: peek.author_id, username: peek.username, display_name: peek.name, avatar_url: peek.avatar }, peek.name, peek.text, t('comments'));
+    case 'first': return line({ ...me, id: null }, null, post.author?.is_page ? t('talkFirst') : t('talkSay', { name: (post.author?.display_name || '').trim().split(' ')[0] }), t('writeComment'));
+    case 'liked': return <button type="button" className="post-talk" onClick={onLikes} title={t('whoReacted')}><span className="ellipsis">{t(likes === 1 ? 'likedBy1' : likes === 2 ? 'likedBy2' : 'likedByMany', { name: by.display_name, n: t.num(likes - 1) })}</span></button>;
+    default: return null;
+  }
 }
 
 // People to follow partway down For You, for who follows few (update 183): once a day, and it stays while the page is open.

@@ -88,23 +88,46 @@ internal object PeopleRest {
     }
 }
 
-/** One quiet line under a post in the feeds (183): a comment to read, or somebody you follow who liked it. Never both. */
-@Composable
-internal fun PostTalk(post: FeedPost, likes: Long, onLikes: () -> Unit, onComments: () -> Unit) {
-    val peek = post.peek; val by = post.likedBy
-    if (peek != null) {
-        val muted by com.porch.app.data.MutedWords.words.collectAsState()
-        if (com.porch.app.data.MutedWords.match(peek.text, muted) != null) return
-        Row(Modifier.fillMaxWidth().clickable(onClickLabel = "Open the comments", onClick = onComments).padding(start = Space.lg, end = Space.lg, top = 2.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Avatar(peek.avatar, peek.name, 22.dp, id = peek.authorId)
-            Text(androidx.compose.ui.text.buildAnnotatedString {
-                pushStyle(androidx.compose.ui.text.SpanStyle(color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold)); append(peek.name); pop()
-                append("  " + com.porch.app.data.MentionNames.plain(peek.text))
-            }, Modifier.padding(start = 8.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-    } else if (by != null && likes > 0) Text(likedWords(by.displayName, likes), Modifier.fillMaxWidth().clickable(onClickLabel = "See who reacted", onClick = onLikes).padding(start = Space.lg, end = Space.lg, top = 2.dp, bottom = 14.dp),
-        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+/** What the one quiet line under a post is about: what you just wrote, a comment to read, an invitation to write the first one, or who liked it. */
+internal enum class Talk { Yours, Peek, First, Liked, Nothing }
+
+/** The invitation comes only where nobody wrote yet and you gave a heart just now: most posts got hearts but no words (Dec 2026). */
+internal fun talkOf(post: FeedPost, feed: Boolean, me: String?, said: String?, hearted: Boolean, likes: Long): Talk = when {
+    feed && said != null -> Talk.Yours
+    post.peek != null -> Talk.Peek
+    feed && hearted && post.commentCount == 0L && post.authorId != me && !post.authorIsBot -> Talk.First
+    post.likedBy != null && likes > 0 -> Talk.Liked
+    else -> Talk.Nothing
 }
+
+/** One quiet line under a post in the feeds (183), never two. [feed]: Home's lists, not a profile. */
+@Composable
+internal fun PostTalk(post: FeedPost, likes: Long, feed: Boolean, onLikes: () -> Unit, onComments: () -> Unit) {
+    val me = AppState.me?.active
+    val said = if (feed && me != null) com.porch.app.data.PostMemory.saidOn(me.id, post.id) else null
+    val hearted = feed && me != null && !ViewAs.on && com.porch.app.data.PostMemory.justHearted(me.id, post.id)
+    when (talkOf(post, feed, me?.id, said, hearted, likes)) {
+        Talk.Yours -> TalkLine(me?.avatarUrl, me?.displayName.orEmpty(), null, "You", said.orEmpty(), "Open the comments", onComments)
+        Talk.Peek -> post.peek?.let { peek ->
+            val muted by com.porch.app.data.MutedWords.words.collectAsState()
+            if (com.porch.app.data.MutedWords.match(peek.text, muted) == null) TalkLine(peek.avatar, peek.name, peek.authorId, peek.name, peek.text, "Open the comments", onComments)
+        }
+        Talk.First -> TalkLine(me?.avatarUrl, me?.displayName.orEmpty(), null, null, if (post.authorIsPage) "Write the first comment…" else "Say something to ${post.authorName.trim().substringBefore(' ')}…", "Write a comment", onComments)
+        Talk.Liked -> Text(likedWords(post.likedBy?.displayName.orEmpty(), likes), Modifier.fillMaxWidth().clickable(onClickLabel = "See who reacted", onClick = onLikes).padding(start = Space.lg, end = Space.lg, top = 2.dp, bottom = 14.dp),
+            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Talk.Nothing -> Unit
+    }
+}
+
+@Composable
+private fun TalkLine(picture: String?, name: String, id: String?, who: String?, words: String, does: String, onClick: () -> Unit) =
+    Row(Modifier.fillMaxWidth().clickable(onClickLabel = does, onClick = onClick).padding(start = Space.lg, end = Space.lg, top = 2.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Avatar(picture, name, 22.dp, id = id)
+        Text(androidx.compose.ui.text.buildAnnotatedString {
+            if (who != null) { pushStyle(androidx.compose.ui.text.SpanStyle(color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold)); append(who); pop(); append("  ") }
+            append(com.porch.app.data.MentionNames.plain(words))
+        }, Modifier.padding(start = 8.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
 internal fun likedWords(name: String, likes: Long) = if (likes < 2) "$name liked this" else "$name and ${likes - 1} other${if (likes == 2L) "" else "s"} liked this"
 
 /** The question under a post. [answer]: null not yet, 1 yes, -1 no. */

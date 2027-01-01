@@ -265,6 +265,23 @@ fun NotificationsScreen(
             }
         }
     }
+    /** A heart on the comment, shown at once and put back if the server says no. */
+    val hearting = remember(session) { HashSet<Long>() }
+    fun heart(n: NotificationRow) {
+        val said = n.said ?: return
+        if (!hearting.add(said.id)) return
+        fun show(mine: String?) {
+            val change = { list: List<NotificationRow> -> list.map { if (it.said?.id == said.id) it.copy(said = it.said.copy(mine = mine)) else it } }
+            if (cache.update(session, change)) rows = rows?.let(change)
+            refreshing = false
+        }
+        val next = if (said.mine == null) "love" else null
+        show(next)
+        scope.launch {
+            attempt { Repo.setCommentReaction(said.id, profileId, next) }.onFailure { show(said.mine); AppState.toast(Errors.message(it)) }
+            hearting.remove(said.id)
+        }
+    }
     if (clearing) com.porch.app.ui.components.ConfirmDialog("Clear all notifications?", "They leave this list for good. Your posts, friends and chats stay as they are.", "Clear all", danger = true,
         onConfirm = {
             clearing = false
@@ -358,6 +375,8 @@ fun NotificationsScreen(
                                         }
                                     },
                                     onLongClick = { picked = group },
+                                    onHeart = if (n.said == null || com.porch.app.data.ViewAs.on) null else ({ heart(n) }),
+                                    onReply = n.said?.let { s -> { AnswerTo.ask(n.postId!!, s.id); onOpenPost(n.postId) } },
                                     onFollowBack = n.actor?.takeIf { n.kind == "follow" && it.id in canFollowBack && group.all { g -> g.actor?.id == it.id } }?.let { who -> { followBack(who) } },
                                     onOpenActor = { n.actor?.let { onOpenProfile(it.username) } },
                                     onOpenPerson = { onOpenProfile(it.username) }, onPeople = { everyone = group },
@@ -472,7 +491,8 @@ internal fun PeopleOfRow(group: List<NotificationRow>, back: Set<String>, onOpen
 @Composable
 fun NotificationItem(n: NotificationRow, modifier: Modifier, onClick: () -> Unit, onOpenActor: () -> Unit, onTag: (Boolean) -> Unit,
     onLongClick: () -> Unit = {}, others: List<NotificationRow> = emptyList(), onFollowBack: (() -> Unit)? = null,
-    onOpenPerson: (com.porch.app.data.MiniProfile) -> Unit = { onOpenActor() }, onPeople: () -> Unit = onClick) {
+    onOpenPerson: (com.porch.app.data.MiniProfile) -> Unit = { onOpenActor() }, onPeople: () -> Unit = onClick,
+    onHeart: (() -> Unit)? = null, onReply: (() -> Unit)? = null) {
     if (n.kind == "broadcast" && n.broadcast != null) return BroadcastItem(n, n.broadcast, modifier)
     n.notice?.coins()?.let { if (n.kind == "notice") return CoinItem(n, it, modifier, onClick, onOpenActor, onLongClick) }
     if (n.kind == "notice" && n.notice != null) return BroadcastItem(n, n.notice, modifier)
@@ -536,7 +556,9 @@ fun NotificationItem(n: NotificationRow, modifier: Modifier, onClick: () -> Unit
                 },
                 style = MaterialTheme.typography.bodyMedium, maxLines = 3, overflow = TextOverflow.Ellipsis,
             )
-            n.post?.body?.takeIf { it.isNotBlank() }?.let {
+            // what they said, or else the post it is about
+            if (n.said != null) SaidIt(n.said, onHeart.takeIf { people.size < 2 }, onReply)
+            else n.post?.body?.takeIf { it.isNotBlank() }?.let {
                 Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp))
             }

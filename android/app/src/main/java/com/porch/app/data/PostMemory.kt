@@ -16,7 +16,7 @@ class LoadedAt(val nanos: Long = System.nanoTime()) {
 object PostMemory {
     private data class Did(val at: Long, val reaction: String? = null, val reacted: Long = 0, val reposted: Boolean = false, val repostedSet: Long = 0,
                            val coins: Long = 0, val gifted: Long = 0, val bookmark: Long? = null, val saved: Long = 0,
-                           val poll: PollView? = null, val voted: Long = 0)
+                           val poll: PollView? = null, val voted: Long = 0, val said: String? = null)
     private val did = mutableStateMapOf<String, Did>()   // by profile and post
     private const val GRACE = 5_000_000_000L   // a copy asked for just before the tap may arrive just after it
 
@@ -29,6 +29,12 @@ object PostMemory {
     fun reposted(me: String, post: Long, on: Boolean) = note(me, post) { copy(reposted = on, repostedSet = it) }
     fun gifted(me: String, post: Long, total: Long) = note(me, post) { copy(coins = total, gifted = it) }
     fun saved(me: String, post: Long, bookmark: Long?) = note(me, post) { copy(bookmark = bookmark, saved = it) }
+
+    /** What you just wrote under a post (null: taken back), for the line under it in the feed. */
+    fun said(me: String, post: Long, words: String?) = note(me, post) { copy(said = words?.replace(Regex("\\s+"), " ")?.trim()?.take(140)?.ifEmpty { null }) }
+    fun saidOn(me: String, post: Long): String? = did["$me/$post"]?.said
+    /** Hearted since Porch was opened, not some other day. */
+    fun justHearted(me: String, post: Long): Boolean = did["$me/$post"]?.reaction != null
 
     fun voted(me: String, post: Long, poll: PollView) = note(me, post) { copy(poll = poll, voted = it) }
 

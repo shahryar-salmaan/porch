@@ -135,6 +135,13 @@ async function facts<T>(name: string, args: Row): Promise<T | null> {
 }
 
 const segments = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+// What somebody wrote, for "Rafi commented on your post" (database update 185). Null before that update, when there are
+// no words, or when one of them is a word this person muted.
+async function commentWords(n: Row): Promise<string | null> {
+  const { data } = await db.rpc("push_comment_words", { p_user: n.user_id, p_actor: n.actor_id, p_post: n.post_id, p_at: n.created_at });
+  return typeof data === "string" && data.trim() ? data.trim() : null;
+}
+
 function short(s: string, n = 140) {
   if (s.length <= n) return s;
   let end = 0;
@@ -294,7 +301,9 @@ async function onNotification(n: Row) {
     text = n.reaction === "💖" ? `💖 ${title} super hearted your story`
       : n.reaction === "❤️" ? `${title} liked your story` : `${title} reacted ${n.reaction} to your story`;
   }
-  if (n.post_id && (kind === "comment" || kind === "mention")) {
+  const said = n.post_id && ["comment", "comment_reply", "mention"].includes(kind) ? await commentWords(n) : null;
+  if (said) text += `: “${short(said, 120)}”`;
+  else if (n.post_id && (kind === "comment" || kind === "mention")) {
     const { data: post } = await db.from("posts").select("body").eq("id", n.post_id).maybeSingle();
     if (post?.body) text += `: “${short(post.body, 80)}”`;
   }

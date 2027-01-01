@@ -252,6 +252,9 @@ class OwnerShots {
     @Test fun talk() {
         val peek = com.porch.app.data.CommentPeek(1, "s1", "riya", "Riya Sen", text = "Save me a cup, I'm ten minutes away and the traffic is terrible")
         val posts = listOf(Fake.posts[0].copy(peek = peek), Fake.posts[1].copy(likedBy = com.porch.app.data.TagRef("s2", "tanvir", "Tanvir Ahmed")), Fake.posts[2])
+        val first = Fake.posts[1].copy(id = 91, commentCount = 0); val wrote = Fake.posts[0].copy(id = 92, peek = peek)
+        com.porch.app.data.PostMemory.reacted("me", 91, "love"); com.porch.app.data.PostMemory.said("me", 92, "I'm coming too, keep a chair")
+        listOf(false, true).forEach { dark -> shot("feed-say", dark) { Column { listOf(first, wrote).forEach { com.porch.app.ui.components.PostCard(it, {}, {}, {}, onHide = {}) } } } }
         listOf(false, true).forEach { dark -> shot("feed-talk", dark) { Column { posts.forEach { com.porch.app.ui.components.PostCard(it, {}, {}, {}) } } } }
         org.junit.Assert.assertEquals(listOf("A liked this", "A and 1 other liked this", "A and 4 others liked this"), listOf(1L, 2L, 5L).map { com.porch.app.ui.home.likedWords("A", it) })
         val many = List(8) { Fake.posts[0].copy(id = 100L + it, fewFollowed = it == 0) }

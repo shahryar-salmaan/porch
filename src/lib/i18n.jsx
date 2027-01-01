@@ -2152,6 +2152,7 @@ const en = {
   wel_search: 'Search for someone you know', wel_nobody: 'Nobody found with that name.', wel_on: 'People on Porch',
   wel_invite: 'Invite a friend', wel_inviteText: 'Send them your link', wel_inviteWords: 'I\'m on Porch. Come find me: {link}', wel_copied: 'Link copied',
   wel_hello: 'Say hello', wel_helloText: 'One line about you is enough.',
+  talkYou: 'You', talkFirst: 'Write the first comment…', talkSay: 'Say something to {name}…',
   likedBy1: '{name} liked this', likedBy2: '{name} and 1 other liked this', likedByMany: '{name} and {n} others liked this',
   wi_title: 'Bring in from another app', wi_how: 'In your old money app, look for Export, Backup or Report and save a CSV file. Then choose that file here.', wi_private: 'It is read on this device. You see what was found first, and nothing is added until you say yes.', wi_choose: 'Choose the file', wi_other: 'Choose another file',
   wi_excel: 'That is an Excel file. Open it in Excel or Google Sheets, save it as CSV, and choose that one.', wi_notTable: 'Porch couldn\'t find entries in that file. It needs a CSV file with a date and an amount in each line.', wi_big: 'That file is too big.',
