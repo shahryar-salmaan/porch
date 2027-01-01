@@ -134,6 +134,8 @@ internal class BrowserSync(private val store: BrowserStore, private val vault: B
     private suspend fun on(id: String, key: ByteArray) {
         vault.change { it.copy(sync = SyncState(id, Locks.text(key), Locks.text(Locks.bytes(9)))) }
         lock = null; stage = SyncStage.On; asked = clock()
+        // sites signed in to before it was turned on go along too, not only once they are opened again
+        store.kept.visits.asSequence().map { it.url }.distinctBy { siteOf(it) }.take(EARLIER_SITES).forEach(::touch)
         busy = true
         // it is on now, also when the first exchange has to wait for the internet
         runCatching { round() }
@@ -253,6 +255,7 @@ internal class BrowserSync(private val store: BrowserStore, private val vault: B
     }
 
     companion object {
+        private const val EARLIER_SITES = 60
         const val SITE = "site:"; const val PHONE = "phone:"
         private val json = Json { ignoreUnknownKeys = true; coerceInputValues = true; encodeDefaults = true }
         private val marksKind = MapSerializer(String.serializer(), String.serializer())

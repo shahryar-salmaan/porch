@@ -50,7 +50,8 @@ import kotlinx.coroutines.flow.collectLatest
 fun ModalBottomSheet(
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
-    sheetState: SheetState = rememberModalBottomSheetState(),
+    // the whole sheet at once: Material's own way stops halfway when it is long, and cut off the last choices (a group member's card, 1 Jan 2027)
+    sheetState: SheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     shape: Shape = BottomSheetDefaults.ExpandedShape,
     containerColor: Color = BottomSheetDefaults.ContainerColor,
     contentColor: Color = contentColorFor(containerColor),
@@ -62,7 +63,8 @@ fun ModalBottomSheet(
 ) {
     NeverLeftUnseen(sheetState, onDismissRequest)
     val keys = remember { KeyboardLift() }
-    androidx.compose.material3.ModalBottomSheet(
+    val usual = androidx.compose.material3.MaterialTheme.motionScheme
+    androidx.compose.material3.MaterialTheme(motionScheme = remember(usual) { Straight(usual) }) { androidx.compose.material3.ModalBottomSheet(
         onDismissRequest, modifier.onKeyboard(keys, containerColor) { runCatching { sheetState.requireOffset() }.getOrDefault(0f) }, sheetState, shape = shape, containerColor = containerColor, contentColor = contentColor,
         scrimColor = scrimColor, dragHandle = dragHandle, contentWindowInsets = contentWindowInsets, properties = properties,
     ) {
@@ -74,8 +76,15 @@ fun ModalBottomSheet(
         LaunchedEffect(sheetState) {
             snapshotFlow { sheetState.targetValue == SheetValue.Hidden && sheetState.isAnimationRunning }.collect { if (it) keyboard?.hide() }
         }
-        Column(Modifier.consumeWindowInsets(ime).roomAbove(keys), content = content)
-    }
+        // what is inside moves as everywhere else
+        androidx.compose.material3.MaterialTheme(motionScheme = usual) { Column(Modifier.consumeWindowInsets(ime).roomAbove(keys), content = content) }
+    } }
+}
+
+/** A sheet goes straight to its place. Material's own way shoots past it and falls back: comments jumped up and down each time (the owner's video, 1 Jan 2027). */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+internal class Straight(private val usual: androidx.compose.material3.MotionScheme) : androidx.compose.material3.MotionScheme by usual {
+    override fun <T> defaultSpatialSpec(): androidx.compose.animation.core.FiniteAnimationSpec<T> = androidx.compose.animation.core.spring(dampingRatio = 1f, stiffness = 520f)
 }
 
 /** How far a sheet stands higher because of the keyboard. */

@@ -32,6 +32,8 @@ class BrowserShots {
     private fun page() = android.graphics.Bitmap.createBitmap(260, 420, android.graphics.Bitmap.Config.ARGB_8888).apply { android.graphics.Canvas(this).run { drawColor(0xFFF4EFE6.toInt()); drawRect(0f, 0f, 260f, 60f, android.graphics.Paint().apply { color = 0xFF1E6F5C.toInt() }) } }
     @Test fun start() { listOf(false, true).forEach { d -> shot("browser-start", d) { frame(BarLook(), start = true) { StartPage(false, kept, {}, {}, {}, {}, GoOn("A long headline about the metro line opening in the north", "https://www.bbc.com/bengali/articles/1", page()), now = 1_100_000, hour = 9) } } } }
     @Test fun elsewhere() = shot("browser-start-elsewhere", true) { frame(BarLook(), start = true) { StartPage(false, kept, {}, {}, {}, {}, GoOn("Some project", "https://github.com/a"), sync = SyncStage.Elsewhere, now = 1_100_000, hour = 9) } }
+    @Test fun keep() { shot("browser-start-keep", true) { frame(BarLook(), start = true) { StartPage(false, kept, {}, {}, {}, {}, GoOn("Some project", "https://github.com/a"), sync = SyncStage.Off, now = 1_100_000, hour = 9) } }
+        shot("browser-keep-sheet", true) { KeepSheet({}, {}) } }
     @Test fun panel() { listOf(false, true).forEach { d -> shot("browser-panel", d) { Column(Modifier.padding(top = 20.dp)) { PanelBody(look, acts) {} } } }
         shot("browser-panel-more", true) { PanelBody(look, acts, more = true) {} }; shot("browser-panel-choose", true) { PanelBody(look, acts, more = true, choose = true) {} }
         shot("browser-panel-start", true) { PanelBody(PanelLook(page = false, apart = false), acts) {} }; shot("browser-panel-let", true) { PanelBody(look.copy(blocking = false, private = true, marked = false), acts) {} } }

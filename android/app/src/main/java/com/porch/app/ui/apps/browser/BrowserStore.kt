@@ -47,6 +47,10 @@ import kotlinx.serialization.json.Json
     val notOften: List<String> = emptyList(),
     /** When "Continue" was taken away: only a page opened after that stands there again. */
     val doneAt: Long = 0,
+    /** "Keep your sign-ins": a site was signed in to, it was offered once over the page, its card was taken away. */
+    val signedIn: Boolean = false,
+    val keepOffered: Boolean = false,
+    val keepAway: Boolean = false,
 )
 
 /** A few useful places so the first page isn't empty; anyone can take them away. */

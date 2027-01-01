@@ -128,7 +128,7 @@ internal fun greeting(hour: Int) = when (hour) { in 5..11 -> "Good morning"; in 
 
 /** A new tab: the page you were at, and the ones you open often. Searching is in the bar at the bottom. */
 @Composable
-internal fun StartPage(private: Boolean, kept: BrowserKept, onOpen: (String) -> Unit, onLibrary: () -> Unit, onRemove: (Mark) -> Unit, onPrivate: (() -> Unit)? = null, goOn: GoOn? = null, onGoOn: () -> Unit = {}, sync: SyncStage = SyncStage.On, onSync: () -> Unit = {}, now: Long = System.currentTimeMillis(), onDone: () -> Unit = {}, onNotOften: (String) -> Unit = {}, hour: Int = java.time.LocalTime.now().hour) {
+internal fun StartPage(private: Boolean, kept: BrowserKept, onOpen: (String) -> Unit, onLibrary: () -> Unit, onRemove: (Mark) -> Unit, onPrivate: (() -> Unit)? = null, goOn: GoOn? = null, onGoOn: () -> Unit = {}, sync: SyncStage = SyncStage.On, onSync: () -> Unit = {}, now: Long = System.currentTimeMillis(), onDone: () -> Unit = {}, onNotOften: (String) -> Unit = {}, hour: Int = java.time.LocalTime.now().hour, onKeepAway: () -> Unit = {}) {
     val soft = MaterialTheme.colorScheme.onSurfaceVariant
     val card = Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(MaterialTheme.colorScheme.surfaceContainerLow)
     var taking by remember { mutableStateOf<Mark?>(null) }
@@ -173,6 +173,8 @@ internal fun StartPage(private: Boolean, kept: BrowserKept, onOpen: (String) -> 
             Chip(PorchIcons.Bookmark, if (!private && onPrivate != null) "Bookmarks" else "Bookmarks and history", onLibrary)
             if (!private && onPrivate != null) Chip(PorchIcons.Hide, "Private tab", onPrivate)
         }
+        // last on the page: it comes a moment later, when the server has answered, and nothing may jump for it
+        if (!private && sync == SyncStage.Off && !kept.keepAway) KeepCard(onSync, onKeepAway)
         if (kept.block) Row(Modifier.fillMaxWidth().padding(top = 2.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
             Icon(PorchIcons.ShieldCheck, null, Modifier.size(17.dp), tint = soft)
             Text(if (kept.stopped == 0L) "Ads and trackers are stopped" else "${java.text.NumberFormat.getIntegerInstance(java.util.Locale.ENGLISH).format(kept.stopped)} ads and trackers stopped", Modifier.padding(start = 8.dp), style = MaterialTheme.typography.bodySmall, color = soft)
@@ -180,6 +182,26 @@ internal fun StartPage(private: Boolean, kept: BrowserKept, onOpen: (String) -> 
     }
     taking?.let { m -> PorchSheet(m.title, siteOf(m.url, true), onDismiss = { taking = null }) { close -> if (m in kept.marks) com.porch.app.ui.settings.ItemRow("Remove bookmark", icon = PorchIcons.Trash, danger = true) { close { onRemove(m) } }
         else com.porch.app.ui.settings.ItemRow("Don't show this site here", icon = PorchIcons.Close) { close { onNotOften(siteOf(m.url, true)) } } } }
+}
+
+/** Offers to keep sign-ins for every phone, until it is on or taken away. */
+@Composable
+private fun KeepCard(onOpen: () -> Unit, onAway: () -> Unit) = Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(MaterialTheme.colorScheme.surfaceContainerLow).clickable(onClick = onOpen).padding(start = Space.lg, top = 10.dp, bottom = 10.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+    Icon(PorchIcons.Lock, null, Modifier.size(24.dp), tint = MaterialTheme.colorScheme.primary)
+    Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
+        Text("Keep your sign-ins", fontWeight = FontWeight.Bold)
+        Text("New phone, or cleared Porch? One password brings them back.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    IconButton(onClick = onAway, Modifier.size(44.dp)) { Icon(PorchIcons.Close, "Don't offer this here", Modifier.size(19.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+}
+
+/** Once, back on the start page after somebody signed in to a site: that is when it is worth something. Never in the middle of signing in. */
+@Composable
+internal fun KeepSheet(onYes: () -> Unit, onDismiss: () -> Unit) = PorchSheet("Keep your sign-ins?", "You signed in to a site. One Browser password brings your sign-ins to your other phones, and back after clearing Porch. Everything is locked on your phone first: nobody at Porch can read it.", onDismiss = onDismiss) { close ->
+    Row(Modifier.padding(start = Space.xl, end = Space.xl, top = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        com.porch.app.ui.components.DialogCancel({ close {} }, Modifier.weight(1f)) { Text("Not now") }
+        com.porch.app.ui.components.DialogConfirm({ close(onYes) }, Modifier.weight(1f)) { Text("Choose a password") }
+    }
 }
 
 @Composable

@@ -574,7 +574,7 @@ fun PostCard(
         }
     }
 
-    Column(modifier.fillMaxWidth().clickable { onOpenPost(post.id) }) {
+    Column(modifier.fillMaxWidth().clickable { openPost(post, onOpenPost) }) {
         Column(Modifier.padding(start = Space.lg, end = Space.lg, top = Space.md, bottom = Space.xs)) {
             if (pinned) WhyHere(PorchIcons.Pin, "Pinned post")
             post.repostedBy?.let { who -> WhyHere(PorchIcons.Repost, if (who.id == me.id) "You reposted" else "${who.displayName} reposted") }
@@ -1120,6 +1120,9 @@ internal fun linkedPost(id: Long): Pair<FeedPost?, Boolean> {
 }
 
 /** A small box showing the post that was quoted. */
+/** Opens its page, which starts with what is on the screen already. */
+private fun openPost(p: FeedPost, open: (Long) -> Unit) { com.porch.app.data.PostMemory.tapped(p); open(p.id) }
+
 @Composable
 fun QuotedPost(id: Long, onOpenPost: (Long) -> Unit) {
     val (p, gone) = linkedPost(id)

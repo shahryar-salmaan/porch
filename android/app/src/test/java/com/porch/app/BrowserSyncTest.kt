@@ -65,6 +65,15 @@ class BrowserSyncTest {
         b.jar.at.clear(); b.sync.touch("https://www.facebook.com/"); b.news(); a.news()
         assertEquals(emptySet<String>(), a.jar.names)
     }
+    @Test fun `signed in before it was turned on`() {
+        val s = Server(); val old = Phone("old", s)
+        old.signIn(); old.store.change { it.copy(visits = listOf(Visit("https://www.facebook.com/home", "F", 5))) }
+        // Porch was closed in between: what was opened today is forgotten, what the sites kept is not
+        val next = BrowserSync(old.store, old.vault, old.jar, s) { ++time }
+        runBlocking { next.fetch(force = true); assertTrue(next.begin("my long words 7")) }
+        val new = Phone("new", s); new.news(); runBlocking { assertTrue(new.sync.join("my long words 7")) }
+        assertTrue("xs" in new.jar.names)
+    }
     @Test fun `a visit without being signed in never signs the other phone out`() {
         a.signIn(); a.news()
         b.jar.put("www.facebook.com", "datr=x; domain=.facebook.com; path=/; httponly"); b.sync.touch("https://www.facebook.com/")

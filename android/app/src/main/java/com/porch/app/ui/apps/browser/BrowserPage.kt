@@ -156,7 +156,7 @@ internal class BrowserWindow(app: Context, private val b: BrowserTabs) {
             when (part("t")) {
                 "box" -> if (tab === b.now && b.vault.kept.logins.any { it.site == at }) offer = at
                 "sent" -> { offer = null
-                    if (!tab.private) { b.sync.signing("https://$site")
+                    if (!tab.private) { b.sync.signing("https://$site"); if (!b.store.kept.signedIn) b.store.change { it.copy(signedIn = true) }
                         if (tab === b.now && ask == null && worthSaving(b.vault.kept.logins, b.vault.kept.never, at, part("n"), part("p"))) ask = Ask.Save(Login(at, part("n").trim(), part("p"), System.currentTimeMillis())) } }
             }
         }

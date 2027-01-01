@@ -645,7 +645,7 @@ fun FeedScreen(onOpenProfile: (String) -> Unit, onOpenPost: (Long) -> Unit, onCo
                             HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
                             // Threads-style: your picture and a quiet prompt, no grey box.
                             Row(
-                                Modifier.fillMaxWidth().clickable(onClick = onCompose).padding(horizontal = Space.lg, vertical = Space.md),
+                                Modifier.fillMaxWidth().clickable(onClick = onCompose).padding(start = Space.lg, end = Space.xs).padding(vertical = Space.sm),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 // your picture and name open your profile; the rest opens the composer
@@ -658,7 +658,7 @@ fun FeedScreen(onOpenProfile: (String) -> Unit, onOpenPost: (Long) -> Unit, onCo
                                         modifier = Modifier.clickable(onClick = openMe))
                                     Text("What's new?", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
                                 }
-                                Icon(PorchIcons.Photo, "Add a photo", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                com.porch.app.ui.components.PhotoButton()
                             }
                             HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
                         }
@@ -776,7 +776,7 @@ fun Wordmark() {
 
 /** Write a post (optionally inside a group, or quoting another post). */
 @Composable
-fun ComposeScreen(communityId: String?, onDone: () -> Unit, quoteOf: Long? = null) {
+fun ComposeScreen(communityId: String?, onDone: () -> Unit, quoteOf: Long? = null, photosFirst: Boolean = false) {
     val me = AppState.me ?: return
     val context = LocalContext.current
     // An unfinished post is kept as a draft (on this phone only) until it's posted.
@@ -824,6 +824,7 @@ fun ComposeScreen(communityId: String?, onDone: () -> Unit, quoteOf: Long? = nul
     var video by remember { mutableStateOf<com.porch.app.data.FilmMaking?>(null) }
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { video?.forget() } }   // left without posting (a posted one is no longer here)
     val pickMedia = com.porch.app.ui.components.rememberMediaPick(MAX_PHOTOS, chat = false, havePhotos = photos.isNotEmpty(), haveVideo = video != null, onPhotos = ::addPhotos) { film -> video?.forget(); video = com.porch.app.data.FilmMaking(pasteContext, film) }
+    com.porch.app.ui.components.PhotosFirst(photosFirst, pickMedia)
     // shared from another app: it stands here already
     LaunchedEffect(Unit) {
         if (draftKey != null) com.porch.app.ui.components.ShareInto.takeForPost()?.let { s ->
@@ -934,9 +935,9 @@ fun ComposeScreen(communityId: String?, onDone: () -> Unit, quoteOf: Long? = nul
                 }
             }
             Spacer(Modifier.height(Space.md))
-            // The keyboard opens straight away, ready to write.
+            // The keyboard opens straight away, ready to write (not over the photos somebody came for).
             val writeFocus = remember { androidx.compose.ui.focus.FocusRequester() }
-            LaunchedEffect(Unit) { runCatching { writeFocus.requestFocus() } }
+            LaunchedEffect(Unit) { if (!photosFirst) runCatching { writeFocus.requestFocus() } }
             MentionTextField(
                 text, { text = it },
                 if (quoteOf != null) "Say something about this…" else if (pollOn) "Ask a question…" else "What's new? Type @ to mention someone.",
@@ -1239,7 +1240,7 @@ private fun PostDiscussion(postId: Long, sheet: Boolean, onBack: () -> Unit, onO
     val list = rememberLazyListState()
     // Opened with the comment button: the keyboard is ready to write.
     val wantFocus = remember { !sheet && CommentFocus.postId == postId }.also { if (!sheet) CommentFocus.postId = null }
-    var post by remember { mutableStateOf(known) }   // in the sheet the post is already here: the comment box shows at once
+    var post by remember { mutableStateOf(known ?: com.porch.app.data.PostMemory.takeTapped(postId)) }   // already here in the sheet and after tapping it: no grey bars
     var gone by remember { mutableStateOf(false) }
     val kept = remember(postId) { CommentsKept.of(me.id, postId) }
     var pinnedComment by remember(postId) { mutableStateOf(kept?.pinned) }
@@ -1414,7 +1415,7 @@ private fun PostDiscussion(postId: Long, sheet: Boolean, onBack: () -> Unit, onO
         save(c)
     }
 
-    DiscussionFrame(sheet, comments?.let { it.size + mine.size }, onBack) { pad ->
+    DiscussionFrame(sheet, comments?.let { it.size + mine.size } ?: post?.commentCount?.toInt(), onBack) { pad ->
         Column(Modifier.padding(pad).consumeWindowInsets(pad).fillMaxSize().imePadding()) {
             when {
                 error != null && post == null -> ErrorState(error!!) { scope.launch { load() } }
@@ -1422,8 +1423,6 @@ private fun PostDiscussion(postId: Long, sheet: Boolean, onBack: () -> Unit, onO
                 post == null -> Column(Modifier.weight(1f)) { com.porch.app.ui.components.PostSkeleton() }
                 else -> {
                     LaunchedEffect(Unit) { if (wantFocus) runCatching { focus.requestFocus() } }
-                    // in the sheet, with nothing to read yet, the keyboard comes up to write the first one
-                    LaunchedEffect(comments != null) { if (sheet && comments?.isEmpty() == true) runCatching { focus.requestFocus() } }
                     // Pull down to load the post, its comments and reactions again.
                     PullToRefreshBox(
                         isRefreshing = refreshing,
@@ -1434,7 +1433,7 @@ private fun PostDiscussion(postId: Long, sheet: Boolean, onBack: () -> Unit, onO
                         if (!sheet) item { PostCard(post!!, onOpenProfile, onOpenPost = { if (it != postId) onOpenPost(it) }, onChanged = { if (it == null) onBack() else post = it }, expanded = true) }
                         if (!sheet) item {
                             Text(
-                                if (comments.isNullOrEmpty()) "Comments" else "Comments · ${comments!!.size}",
+                                (comments?.size ?: post!!.commentCount.toInt()).let { if (it == 0) "Comments" else "Comments · $it" },
                                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                                 modifier = Modifier.padding(start = Space.lg, end = Space.lg, top = Space.md, bottom = Space.xs),
                             )
