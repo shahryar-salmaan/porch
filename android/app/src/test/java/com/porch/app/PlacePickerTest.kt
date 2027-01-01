@@ -9,7 +9,7 @@ import androidx.compose.ui.unit.dp
 import com.porch.app.ui.apps.placeLabel
 import com.porch.app.ui.apps.readPlaces
 import com.porch.app.ui.apps.searchPlaces
-import com.porch.app.ui.home.ComposerPlace
+import com.porch.app.ui.home.PostPieces
 import com.porch.app.ui.home.FirstPlaces
 import com.porch.app.ui.home.PlacePickerBody
 import org.junit.Assert.assertEquals
@@ -41,7 +41,7 @@ class PlacePickerTest {
 
     @Test fun pictures() = listOf(false, true).forEach { dark ->
         shot("place-first", dark) { Column { PlacePickerBody("", {}, listOf("Tea stall, Lane 7"), all.filter { it.kind == 'c' && it.name in FirstPlaces }, emptyList(), null, false, {}, "Only the name is added to your post.", {}) } }
-        shot("place-found", dark) { Column { PlacePickerBody("dhan", {}, emptyList(), emptyList(), searchPlaces(all, "dhan").take(5), null, false, {}, "", {}); ComposerPlace("Dhanmondi, Dhaka", {}, {}) } }
+        shot("place-found", dark) { Column { PlacePickerBody("dhan", {}, emptyList(), emptyList(), searchPlaces(all, "dhan").take(5), null, false, {}, "", {}); PostPieces("", "Dhanmondi, Dhaka", emptyList(), {}, {}, {}, {}, {}, {}) } }
     }
 
     @Test fun profilePlaces() = listOf(false, true).forEach { dark ->

@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -74,7 +73,8 @@ internal fun PollMaker(
 
     Column(Modifier.fillMaxWidth().then(if (plain) Modifier else Modifier.clip(RoundedCornerShape(20.dp)).background(MaterialTheme.colorScheme.surfaceContainer)).animateContentSize().padding(bottom = if (plain) 0.dp else Space.lg)) {
         if (!plain) Row(Modifier.padding(start = Space.lg, end = 4.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Poll", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+            Text("Poll", style = MaterialTheme.typography.titleMedium)
+            Text(pollNeeds(question, choices).orEmpty(), Modifier.weight(1f).padding(start = 10.dp), style = MaterialTheme.typography.bodySmall, color = quiet, maxLines = 1)
             IconButton(onClick = onRemove) { Icon(PorchIcons.Close, "Remove poll", Modifier.size(20.dp), tint = quiet) }
         }
         Column(Modifier.padding(horizontal = if (plain) 0.dp else Space.lg), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
@@ -104,21 +104,37 @@ internal fun PollMaker(
                 Spacer(Modifier.width(10.dp))
                 Text("Add a choice", style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium))
             }
-            if (!plain) Text("Voting ends after", style = MaterialTheme.typography.labelLarge, color = quiet)
-            if (!plain) Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                listOf(1 to "1 day", 3 to "3 days", 7 to "1 week").forEach { (d, name) ->
-                    val on = d == days
-                    Box(Modifier.weight(1f).heightIn(min = 40.dp).clip(RoundedCornerShape(10.dp)).background(if (on) MaterialTheme.colorScheme.onSurface else androidx.compose.ui.graphics.Color.Transparent)
-                        .selectable(on, role = Role.RadioButton) { onDays(d) }, contentAlignment = Alignment.Center) {
-                        Text(name, maxLines = 1, style = MaterialTheme.typography.labelLarge, color = if (on) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.onSurface)
-                    }
+            if (plain) {
+                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(multi, role = Role.Switch, onValueChange = onMulti), verticalAlignment = Alignment.CenterVertically) {
+                    Text("People can pick more than one", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                    Switch(multi, onCheckedChange = null)
                 }
-            }
-            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(multi, role = Role.Switch, onValueChange = onMulti), verticalAlignment = Alignment.CenterVertically) {
-                Text("People can pick more than one", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-                Switch(multi, onCheckedChange = null)
-            }
-            pollNeeds(question, choices)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = quiet) }
+                pollNeeds(question, choices)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = quiet) }
+            } else PollRules(days, onDays, multi, onMulti)
         }
     }
+}
+
+/** How long and how many, in one row: the whole poll stays in sight above the keyboard. */
+@Composable
+private fun PollRules(days: Int, onDays: (Int) -> Unit, multi: Boolean, onMulti: (Boolean) -> Unit) {
+    val lengths = listOf(1 to "1 day", 3 to "3 days", 7 to "1 week")
+    var open by remember { mutableStateOf(false) }
+    Row(horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
+        Box {
+            RulePill({ Text("Ends in ${lengths.first { it.first == days }.second}", style = MaterialTheme.typography.labelLarge); Icon(PorchIcons.Down, null, Modifier.padding(start = 4.dp).size(16.dp)) }, false,
+                Modifier.clickable(onClickLabel = "Choose when voting ends") { open = true })
+            androidx.compose.material3.DropdownMenu(open, { open = false }, shape = RoundedCornerShape(18.dp)) {
+                lengths.forEach { (d, name) -> androidx.compose.material3.DropdownMenuItem(text = { Text(name) }, onClick = { open = false; onDays(d) }, trailingIcon = { if (d == days) Icon(PorchIcons.Check, "Chosen", Modifier.size(18.dp)) }) }
+            }
+        }
+        RulePill({ if (multi) Icon(PorchIcons.Check, null, Modifier.padding(end = 6.dp).size(16.dp)); Text("Pick several", style = MaterialTheme.typography.labelLarge) }, multi, Modifier.toggleable(multi, role = Role.Checkbox, onValueChange = onMulti))
+    }
+}
+
+@Composable
+private fun RulePill(content: @Composable () -> Unit, on: Boolean, press: Modifier) = androidx.compose.runtime.CompositionLocalProvider(
+    androidx.compose.material3.LocalContentColor provides if (on) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.onSurface) {
+    Row(Modifier.height(40.dp).clip(RoundedCornerShape(50)).background(if (on) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.surfaceContainerHighest).then(press).padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically) { content() }
 }
