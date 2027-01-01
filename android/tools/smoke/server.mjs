@@ -110,7 +110,10 @@ function answer(name, { host, one, eq, signIn, account, body }) {
     case 'start_call': return CALL;
     case 'answer_call': return true;
     case 'my_ringing_call': return { id: RINGING, chat_id: CHAT, ago: 1, person: { id: nadia.id, display_name: nadia.display_name, avatar_url: nadia.avatar_url } };
-    case 'my_coins': return { balance: 120, history: [] };
+    case 'my_coins': return { balance: 120, history: [], today: 5 };
+    case 'my_quests': return { on: true, week_ends: ago(-3 * 1440), quests: [{ id: 1, goal: 'daily', every: 'day', title: "Today's coins", target: 1, coins: 5, done: 1, collected: false },
+      { id: 2, goal: 'play', every: 'week', title: 'Finish a game with 3 different people', target: 3, coins: 20, done: 1, collected: false }] };
+    case 'claim_quest': return 125;
     case 'my_streaks': return [{ chat_id: CHAT, days: 12, best: 14, today_done: true }];
     default: return one ? null : [];
   }

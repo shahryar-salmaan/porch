@@ -150,7 +150,7 @@ internal fun FindPerson(onClick: () -> Unit) {
 }
 
 private val TOOL_ICONS = mapOf("People" to PorchIcons.People, "Reports" to PorchIcons.Flag, "Verification" to PorchIcons.Verified, "Posts" to PorchIcons.Edit, "Announce" to PorchIcons.Bell,
-    "Staff" to PorchIcons.Shield, "Videos" to PorchIcons.Video, "Bots" to PorchIcons.Bot, "Problems" to PorchIcons.Alert, "Appeals" to PorchIcons.Undo, "Rules" to PorchIcons.Settings, "Audit log" to PorchIcons.History)
+    "Staff" to PorchIcons.Shield, "Videos" to PorchIcons.Video, "Coins" to PorchIcons.Coins, "Bots" to PorchIcons.Bot, "Problems" to PorchIcons.Alert, "Appeals" to PorchIcons.Undo, "Rules" to PorchIcons.Settings, "Audit log" to PorchIcons.History)
 
 /** Every staff tool in view at once, four in a row; a red number says how many things wait there. */
 @Composable

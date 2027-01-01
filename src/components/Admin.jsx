@@ -18,6 +18,7 @@ import { InsightsPanel, ProblemsAdmin, StaffWork } from './Insights.jsx';
 import { canUndo } from '../lib/insights.js';
 import { VideosAdmin } from './VideosAdmin.jsx';
 import { BotsAdmin } from './BotsAdmin.jsx';
+import { CoinsAdmin } from './CoinsAdmin.jsx';
 import { BadgeManager, BadgeTools, ReachTool, RestrictTools } from './StaffTools.jsx';
 import { FromPorchPreview, NoticeTool } from './FromPorch.jsx';
 
@@ -40,6 +41,7 @@ const TABS = [
   ['staff', 'roles.view', 'crown'],
   ['problems', 'problems.handle', 'markUnread'],
   ['videos', 'videos', 'play'],
+  ['coins', 'videos', 'coins'],
   ['rules', 'stats.view', 'settings'],
   ['audit', 'audit.view', 'eye'],
 ];
@@ -125,6 +127,7 @@ export default function Admin({ tab: wanted }) {
         {tab === 'appeals' && <><Head title={t('adm_tab_appeals')} /><AppealsAdmin /></>}
         {tab === 'problems' && <><Head title={t('adm_tab_problems')} /><ProblemsAdmin /></>}
         {tab === 'videos' && <><Head title={t('adm_tab_videos')} /><VideosAdmin /></>}
+        {tab === 'coins' && <><Head title={t('adm_tab_coins')} /><CoinsAdmin /></>}
         {tab === 'rules' && <Rules />}
         {tab === 'audit' && <Audit />}
       </main>

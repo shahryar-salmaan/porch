@@ -194,7 +194,7 @@ go tasks apps/tasks "Tasks"
 go prayer apps/prayer "Next: "
 tap "Dhaka  ·  change"; look prayer-city "All countries"; tap Afghanistan; look prayer-country "Kabul"; tap Kabul; look prayer-kabul "Kabul  ·  change"
 go streaks apps/streaks "Streaks"
-go coins apps/coins "Coins"
+go coins apps/coins "Collect 5"; tap "Collect 5"; look coins-collected "More tomorrow"; asked "200 POST .*/rpc/claim_quest$"
 go trip apps/trip "Trip"
 # a page is really made here (Android's web part), also when the test phone has no internet; then its panel and tools
 go browser apps/browser "Search or address"

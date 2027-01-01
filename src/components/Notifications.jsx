@@ -223,7 +223,8 @@ export default function Notifications() {
               <div className="grow note-text">
                 <strong>{n.broadcast.title}</strong> <span className="pill">{t('fromPorch')}</span>
                 <span className="block broadcast-body">{n.broadcast.body}</span>
-                {n.broadcast.link && <a className="small" href={n.broadcast.link} target="_blank" rel="noreferrer noopener">{t('openLink')}</a>}
+                {n.broadcast.link === 'https://porch.bd/#/coins' ? <a className="small" href="#/coins">{t('questClaim')}</a>
+                  : n.broadcast.link && <a className="small" href={n.broadcast.link} target="_blank" rel="noreferrer noopener">{t('openLink')}</a>}
                 <span className="muted small block">{t.ago(n.created_at)}</span>
               </div>
               {fresh.has(n.id) && <span className="unread-dot" />}

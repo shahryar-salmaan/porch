@@ -567,6 +567,24 @@ object Repo {
         db.rpc("send_coins", buildJsonObject { put("p_to", to); put("p_amount", amount); put("p_note", note); put("p_request", request); if (chat != null) put("p_chat", chat) })
     }
 
+    // Collecting coins (190)
+    suspend fun myQuests(): Quests = db.rpc("my_quests").decodeAs()
+    /** Gives back how many coins you have now. */
+    suspend fun claimQuest(id: Long): Long = db.rpc("claim_quest", buildJsonObject { put("p_quest", id) }).decodeAs()
+    suspend fun ownerQuests(): OwnerQuests = db.rpc("owner_quests").decodeAs()
+    suspend fun saveQuest(q: OwnerQuest) {
+        db.rpc("owner_save_quest", buildJsonObject { put("p_id", q.id); put("p_goal", q.goal); put("p_every", q.every); put("p_target", q.target); put("p_coins", q.coins)
+            put("p_title", q.title); put("p_live", q.live); put("p_ends", q.endsAt) })
+    }
+
+    /** Everybody by their coins, fifty at a time (owner only). */
+    suspend fun coinPeople(from: Int, least: Boolean): List<CoinSupply.Top> = db.rpc("owner_coin_people", buildJsonObject { put("p_from", from); put("p_least", least) }).decodeAs()
+    suspend fun coinSupply(): CoinSupply = db.rpc("owner_coin_supply").decodeAs()
+    /** A gift to everybody; gives back how many people were told. */
+    suspend fun giftToAll(title: String, body: String, coins: Int, hours: Int): Int =
+        db.rpc("owner_gift", buildJsonObject { put("p_title", title); put("p_body", body); put("p_coins", coins); put("p_hours", hours) }).decodeAs()
+    suspend fun endGift(id: Long) { db.rpc("owner_end_gift", buildJsonObject { put("p_id", id) }) }
+
     // The coin shop (109)
     suspend fun myShop(): Shop = ShopArt.fill(OfflineStore.app) { have ->
         db.rpc("my_shop_light", buildJsonObject { putJsonArray("p_have") { have.forEach { add(it) } } }).decodeAs<Shop>()
