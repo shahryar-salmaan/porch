@@ -1,5 +1,5 @@
 import { Welcome } from './components/Welcome.jsx';
-import { loadProfileBundle } from './lib/profileBundle.js';
+import { forgetMe, loadProfileBundle, rememberedMe, rememberMe, whoAmI } from './lib/profileBundle.js';
 import { Component, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { accounts, supabase, isConfigured } from './supabase.js';
 import { atName } from './lib/publicPage.js';
@@ -122,7 +122,7 @@ function Root() {
         window.location.hash = '#/';
         return window.location.reload();
       }
-      if (event === 'SIGNED_OUT') { forgetChats(); forgetChatFiles(); forgetDrafts(); accounts?.drop(last); }
+      if (event === 'SIGNED_OUT') { forgetMe(); forgetChats(); forgetChatFiles(); forgetDrafts(); accounts?.drop(last); }
       last = s?.user.id || null;
       setSession(s);
       if (event === 'PASSWORD_RECOVERY') setRecovery(true);
@@ -173,8 +173,10 @@ function useHashRoute() {
 }
 
 function SignedIn({ accountId }) {
-  const [profiles, setProfiles] = useState(null); // all of this account's profiles
-  const [activeId, setActiveId] = useState(null);
+  const [before] = useState(() => (viewAs ? null : rememberedMe(accountId))); // as this browser saw you last
+  const shownAs = useRef(before?.active);
+  const [profiles, setProfiles] = useState(before?.list || null); // all of this account's profiles
+  const [activeId, setActiveId] = useState(before?.active || null);
   // Staff role and permissions. Only used to show or hide buttons: the
   // database checks every action itself.
   const [staff, setStaff] = useState({ role: null, permissions: [] });
@@ -226,17 +228,15 @@ function SignedIn({ accountId }) {
     }
     setLoadError(null);
     refreshBan();
-    let list = (owned || [])
-      .filter((o) => o.profile)
-      .map((o) => ({ ...o.profile, is_main: o.is_main }))
-      .sort((a, b) => (b.is_main - a.is_main) || a.created_at.localeCompare(b.created_at));
-    // Pages you run come after your profiles, so you can switch into them too.
-    for (const pa of pages || []) if (pa.page) list.push({ ...pa.page, is_main: false, page_role: pa.role });
-    if (viewAs) list = list.filter((p) => p.id === viewAs.profile); // only the profile the view was opened for
-    if (list.length === 0) return setMissing(true);
-    setProfiles(list);
-    const active = list.find((p) => p.id === settings?.active_profile) || list.find((p) => p.is_main) || list[0];
-    setActiveId(active.id);
+    const now = whoAmI({ owned: viewAs ? owned?.filter((o) => o.profile?.id === viewAs.profile) : owned, settings, pages: viewAs ? pages?.filter((o) => o.page?.id === viewAs.profile) : pages });
+    if (!now) { forgetMe(); return setMissing(true); }
+    if (!viewAs) rememberMe(accountId, now);
+    // Switched on another device since: start fresh as that profile, so nothing of the other one stays on screen.
+    if (shownAs.current && shownAs.current !== now.active) { shownAs.current = null; return window.location.reload(); }
+    shownAs.current = null;
+    // Nothing changed: keep the same objects, or everything that looks at your profile asks the server again.
+    setProfiles((old) => (JSON.stringify(old) === JSON.stringify(now.list) ? old : now.list));
+    setActiveId(now.active);
     // When the server didn't answer about the role, keep the one known, or the staff tools vanish for a while.
     if (viewAs || !staffError) setStaff(viewAs ? { role: null, permissions: [] } : { role: admin?.role || null, permissions: admin?.permissions || [] });
   }, [accountId, refreshBan]);
@@ -247,6 +247,7 @@ function SignedIn({ accountId }) {
     if (!(await callFirst())) return undefined;
     const { error } = await supabase.rpc('set_active_profile', { p: profileId });
     if (error) return showError(error);
+    forgetMe();
     window.location.hash = '#/';
     window.location.reload();
   }, []);
