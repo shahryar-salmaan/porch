@@ -78,3 +78,10 @@ export function claimTime(g) {
 }
 
 export const lines = ['hi', 'good_luck', 'good_move', 'oops', 'haha', 'wow', 'your_turn', 'good_game', 'again'];
+
+// An old proposal can remain on a row after play starts. Only the first move
+// (or the first Ludo roll, even a pass) has to wait for an answer on Android.
+export function coinsOpen(g) {
+  return g?.status === 'playing' && g.coins_state === 'asked' && g.coins > 0 &&
+    !g.moves && !g.rolled && g.last_roll == null;
+}

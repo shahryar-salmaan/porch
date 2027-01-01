@@ -3,10 +3,34 @@ import { useApp } from '../../lib/live.js';
 import { translate, useT } from '../../lib/i18n.jsx';
 import { showError, toast } from '../../lib/feedback.jsx';
 import { supabase } from '../../supabase.js';
+import { startSearch } from '../../lib/apps/quickSearch.js';
 import './games.css';
 
 const home = '#/apps/games/';
-const longest = 20 * 60_000;
+async function read(request) {
+  const { data, error } = await request;
+  if (error) throw error;
+  return data;
+}
+
+// A different tab or phone can have used this profile's queue. Never resign
+// a Coin match, a game already entered, or an unrelated match returned by Stop.
+async function leaveOffer(kind, profile, id, opened) {
+  const ludo = kind === 'ludo';
+  const row = await read(supabase.from(ludo ? 'ludo_games' : 'game_matches')
+    .select(ludo ? 'players,rolled' : 'x_id,o_id,moves,kind')
+    .eq('id', id).eq('quick', true).eq('status', 'playing').eq('coins', 0).maybeSingle());
+  if (!row || opened.has(id) || location.hash === home + id) return;
+  if (ludo) {
+    const seat = row.players.indexOf(profile);
+    if (seat < 0 || (row.rolled & (1 << seat))) return;
+    await read(supabase.rpc('ludo_leave', { p_game:id }));
+  } else {
+    if (row.kind !== kind || (row.x_id !== profile && row.o_id !== profile)) return;
+    if (row.moves > (row.x_id === profile ? 0 : 1)) return;
+    await read(supabase.rpc('game_resign', { p_match:id }));
+  }
+}
 
 // Mounted above the current page so Back does not end a search.
 export default function QuickSearch() {
@@ -18,87 +42,34 @@ export default function QuickSearch() {
   const drag = useRef(null);
 
   useEffect(() => {
-    let done = false, fresh = true, match, timer, ticket, misses = 0;
-    const stopQueue = async () => {
-      const { data, error } = await supabase.rpc('game_find_stop');
-      if (error && !done) showError(error);
-      return data;
+    const search = startSearch({
+      began,
+      find: (fresh, signal) => read(supabase.rpc('game_find', { p_kind:kind, p_new:fresh }).abortSignal(signal)),
+      stop: () => read(supabase.rpc('game_find_stop')),
+      leave: (id, opened) => leaveOffer(kind, gameSearch.profile, id, opened),
+      offer: setFound,
+      hidden: () => document.hidden,
+      error: showError,
+      close(reason, id) {
+        if (reason === 'timeout') toast(translate('gm_timeout'));
+        if (reason === 'play' && id) location.hash = home + id;
+        setGameSearch(null);
+      },
+    });
+    const opened = () => {
+      if (location.hash.startsWith(home)) search.opened(location.hash.slice(home.length));
     };
-    function finish(play = false) {
-      if (done) return;
-      done = true;
-      clearTimeout(timer);
-      clearTimeout(deadline);
-      ticket?.abort();
-      setGameSearch(null);
-      if (play && match) location.hash = home + match;
-      stopQueue();
-    }
-    function offer(id) {
-      if (done || match) return;
-      if (location.hash === home + id) { finish(); return; }
-      clearTimeout(timer);
-      match = id;
-      setFound(id);
-      timer = setTimeout(async () => {
-        if (done || location.hash === home + id) return;
-        match = null;
-        setFound(null);
-        fresh = true;
-        // Only ordinary quick games created by game_find are eligible here.
-        const { error } = kind === 'ludo' ? await supabase.rpc('ludo_leave', { p_game:id })
-          : await supabase.rpc('game_resign', { p_match:id });
-        if (error) { showError(error); finish(); return; }
-        find();
-      }, 40_000);
-    }
-    async function find() {
-      if (done || document.hidden || match || ticket) return;
-      if (Date.now() - began >= longest) { finish(); return; }
-      const request = ticket = new AbortController();
-      const { data, error } = await supabase.rpc('game_find', { p_kind:kind, p_new:fresh }).abortSignal(request.signal);
-      if (request.signal.aborted || done) return;
-      ticket = null;
-      if (error) {
-        if (++misses >= 3) { showError(error); finish(); return; }
-      } else {
-        fresh = false;
-        misses = 0;
-        if (data) { offer(data); return; }
-      }
-      // The queue expires after 12 seconds. Board reads have their own slower backoff.
-      timer = setTimeout(find, Date.now() - began < 60_000 ? 5000 : 10000);
-    }
-    async function visibility() {
-      if (done || match) return;
-      clearTimeout(timer);
-      ticket?.abort();
-      ticket = null;
-      if (document.hidden) {
-        const id = await stopQueue();
-        if (id) offer(id);
-      } else find();
-    }
-    function opened() {
-      if (match && location.hash === home + match) finish();
-    }
-    const deadline = setTimeout(() => {
-      toast(translate('gm_timeout'));
-      finish();
-    }, Math.max(0, began + longest - Date.now()));
-    controls.current = finish;
-    timer = setTimeout(find, 0);
+    opened();
+    controls.current = play => search.finish(play ? 'play' : 'stop');
+    const { visibility } = search;
     document.addEventListener('visibilitychange', visibility);
     window.addEventListener('hashchange', opened);
     return () => {
-      done = true;
-      ticket?.abort();
-      clearTimeout(timer);
-      clearTimeout(deadline);
+      search.dispose();
       document.removeEventListener('visibilitychange', visibility);
       window.removeEventListener('hashchange', opened);
     };
-  }, [kind, began, setGameSearch]);
+  }, [kind, began, gameSearch.profile, setGameSearch]);
 
   function move(e) {
     if (!drag.current) return;

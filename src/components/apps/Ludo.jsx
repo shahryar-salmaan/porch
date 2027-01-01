@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useT } from '../../lib/i18n.jsx';
-import { Avatar, PersonName } from '../Bits.jsx';
+import { Avatar } from '../Bits.jsx';
 import { placeOf, seatAt, HOME, homeColumn, movable, pick, safe, seatsFor, soloTurn, spot, track, yards } from '../../lib/apps/ludo.js';
 
 const colors = ['#e5484d','#2fa866','#f5b800','#3e63dd'];
@@ -79,7 +79,8 @@ export function Ludo({ g, me, solo, busy, send, setGame }) {
     <div className="gm-seats">{players.map((p,i) =>
       <div className="gm-seat" key={p} style={{ borderColor:colors[seats[i]] }} aria-current={playing && i === turn}>
         {g.profiles?.[p] && <Avatar profile={g.profiles[p]} size={24} />}
-        <span className="ellipsis">{p === me ? t('gm_self') : g.profiles?.[p] ? <PersonName profile={g.profiles[p]} /> : names[p] || t('gm_friend')} · {t(words[seats[i]])}</span>
+        <span className="ellipsis">{p === me ? t('gm_self') : names[p] || t('gm_friend')}</span>
+        <span className="gm-seat-color">{t(words[seats[i]])}</span>
         {g.out_players.includes(p) && t('gm_out')}
       </div>)}</div>
     <Table g={g} mine={seats[players.indexOf(me)]} choices={choices} act={act} />

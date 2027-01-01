@@ -3,9 +3,9 @@ import { supabase } from '../../supabase.js';
 import { useApp } from '../../lib/live.js';
 import { useT } from '../../lib/i18n.jsx';
 import { ask, showError } from '../../lib/feedback.jsx';
-import { Avatar, PersonName, NameBadges } from '../Bits.jsx';
+import { Avatar, NameBadges } from '../Bits.jsx';
 import { mustGiveUp, rolledSince } from '../../lib/apps/ludo.js';
-import { chessRequest, claimTime, lines, computerMove, empty, landing, other, play, result, winLine } from '../../lib/apps/games.js';
+import { chessRequest, claimTime, coinsOpen, lines, computerMove, empty, landing, other, play, result, winLine } from '../../lib/apps/games.js';
 import { AppHead, Sheet } from './Shared.jsx';
 import * as chess from '../../lib/apps/chess.js';
 import { Chess } from './Chess.jsx';
@@ -40,10 +40,10 @@ async function openMatch(id, me) {
 async function listGames(me) {
   const latest = (query,n) => read(query.order('updated_at', { ascending:false }).limit(n));
   // Leave boards, pieces and the full chess history out of the lobby.
-  const common = 'id,quick,coins,coins_state,turn,status,winner,hidden_by,updated_at';
+  const common = 'id,moves,coins,coins_state,turn,status,winner,hidden_by,updated_at';
   const [games, ludo] = await Promise.all([
     latest(matches(me, common + ',kind,x_id,o_id'),60),
-    latest(ludos(me, common + ',players,out_players'),40),
+    latest(ludos(me, common + ',players,out_players,rolled,last_roll'),40),
   ]);
   return [...games, ...await withNames(ludo)].filter(g => !g.hidden_by.includes(me))
     .sort((a,b) => rank(a,me) - rank(b,me) || b.updated_at.localeCompare(a.updated_at));
@@ -71,7 +71,7 @@ function Rival({ g, me }) {
   return <div className="row grow gm-rival">
     <Avatar profile={profile} size={36} />
     <strong className="ellipsis">{g.players?.length > 2 ? opponent(g, me, t) :
-      <><PersonName profile={profile} /><NameBadges profile={profile} /></>}</strong>
+      <>{profile.display_name}<NameBadges profile={profile} /></>}</strong>
   </div>;
 }
 
@@ -162,7 +162,7 @@ function Invite({ kind, close }) {
     {friends === false ? t('gm_unavailable') : !friends ? t('loading') : !friends.length ? t('gm_noFriends') : friends.filter(p =>
       (p.display_name + ' @' + p.username).toLowerCase().includes(search.toLowerCase())).map(p =>
       <button className="btn" aria-pressed={multi ? chosen.includes(p.id) : undefined}
-        disabled={busy || (chosen.length === 3 && !chosen.includes(p.id))} key={p.id} onClick={() => toggle(p.id)}><Avatar profile={p} size={32} /><PersonName profile={p} /><NameBadges profile={p} /> @{p.username}</button>)}
+        disabled={busy || (chosen.length === 3 && !chosen.includes(p.id))} key={p.id} onClick={() => toggle(p.id)}><Avatar profile={p} size={32} />{p.display_name}<NameBadges profile={p} /> @{p.username}</button>)}
   </Sheet>;
 }
 
@@ -183,10 +183,11 @@ function useOpponent(g, enabled, setGame) {
         const table = g.players ? 'ludo_games' : 'game_matches';
         const fetchRow = columns => read(supabase.from(table).select(columns).eq('id', g.id)
           .abortSignal(request.signal).single());
-        const change = await fetchRow('updated_at,said,coins_state,coins');
+        const change = await fetchRow(g.quick ? 'updated_at,said,coins_state,coins' : 'updated_at,coins_state,coins');
         if (request.signal.aborted) return;
-        if (change.updated_at !== g.updated_at || change.said?.at !== g.said?.at ||
-            change.coins_state !== g.coins_state || change.coins !== g.coins) {
+        const changed = (g.quick && change.said?.at !== g.said?.at) ||
+          change.coins_state !== g.coins_state || change.coins !== g.coins;
+        if (change.updated_at !== g.updated_at || changed) {
           const row = change.updated_at === g.updated_at ? change : await fetchRow('*');
           if (request.signal.aborted) return;
           if (g.players && change.updated_at !== g.updated_at && rolledSince(g, row) != null) {
@@ -251,8 +252,9 @@ function Match({ id, me }) {
   }, [id, solo, me]);
   const [level, setLevel] = useState(2);
   const waiting = g && rank(g,me) === 1;
-  const locked = busy || !!g?.tumbling || g?.coins_state === 'asked';
-  useOpponent(g, !solo && g && rank(g,me) !== 2 && !busy && !g.tumbling, setGame);
+  const updating = busy || !!g?.tumbling;
+  const locked = updating || coinsOpen(g);
+  useOpponent(g, !solo && g && rank(g,me) !== 2 && !updating, setGame);
   useEffect(() => {
     if (!g?.tumbling) return;
     const timer = setTimeout(() => setGame({ ...g, ...g.tumbling, tumbling:null }), 550);
@@ -324,7 +326,7 @@ function Match({ id, me }) {
       </div>}
       {!solo && g.quick && <QuickLines g={g} me={me} />}
       {!solo && waiting && !locked && <Claim g={g} me={me} onChange={setGame} />}
-      {!solo && rank(g,me) !== 2 && <button className="btn danger" disabled={locked} onClick={resign}>{leave}</button>}
+      {!solo && rank(g,me) !== 2 && <button className="btn danger" disabled={updating} onClick={resign}>{leave}</button>}
     </section>}
   </>;
 }
@@ -365,7 +367,7 @@ function Board({ g, move, me }) {
 // coin_match_info() contains account limits and balance only. Settlement is on the match itself.
 function Coins({ g, me }) {
   const t = useT();
-  if (!g.coins || !g.coins_state) return null;
+  if (!g.coins || !g.coins_state || (g.coins_state === 'asked' && !coinsOpen(g))) return null;
   const n = t.num(g.coins);
   const name = g.winner === me ? t('gm_self') : opponent(g,me,t);
   return <div className="gm-coins small">
