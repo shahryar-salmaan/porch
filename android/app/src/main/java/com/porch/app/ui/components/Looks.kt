@@ -305,6 +305,7 @@ private fun wave(t: Float) = (1 + cos(t * 2 * PI).toFloat()) / 2
  */
 @Composable
 fun CoverEffect(item: ShopItem, modifier: Modifier = Modifier, fall: Dp? = null) {
+    if (item.style == "steed") { Steed(item, modifier, fall); return }
     val at = turning(60_000, true)   // a minute; each drop has its own time within it
     val art = remember(item) { if (item.art == null) emptyList() else frameArt(item).groupBy { it.group }.toSortedMap().values.toList() }
     val room = if (fall == null) modifier else modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true).height(fall)
@@ -374,6 +375,73 @@ internal fun DrawScope.drawEffect(item: ShopItem, seconds: Float, fade: Boolean 
                 drawCircle(color, 8.dp.toPx() * s, mid, alpha = a * 0.25f); drawCircle(color, 3.5.dp.toPx() * s, mid, alpha = a)
             }
             "stars" -> drawPath(star(Offset(x, y), 6.5.dp.toPx() * s), color, alpha = (0.1f + 0.85f * wave(part(i, 3f / s))) * seen(y))
+        }
+    }
+}
+
+// Percent through a six-second cycle, opacity, translation in art units and rotation.
+// Groups in migration 198 match Steed.css. Only interpolate during the active part.
+private val steedTracks = listOf(
+    floatArrayOf(0f, 0f, 28f, 0f, 0f,  12f, 1f, 0f, 0f, 0f,  56f, 0f, -9f, -8f, -8f),
+    floatArrayOf(0f, 0f, 48f, 12f, -28f,  17f, 1f, 3f, 4f, -10f,  29f, 1f, 0f, 0f, 0f,  40f, 1f, 1f, 2f, -13f,  48f, 0f, -15f, 0f, 23f),
+    floatArrayOf(0f, 0f, 38f, 11f, -15f,  12f, 1f, 7f, 6f, -10f,  27f, 1f, 0f, 0f, 0f,  39f, 1f, -1f, -3f, 6f,  48f, 0f, -17f, -16f, 22f),
+    floatArrayOf(0f, 0f, 49f, 13f, -37f,  15f, 1f, 4f, 2f, -21f,  25f, 1f, 0f, 0f, 0f,  36f, 1f, -1f, -4f, 18f,  45f, 0f, -18f, -6f, 34f),
+    floatArrayOf(0f, 0f, 31f, 9f, -14f,  14f, 1f, 3f, 5f, -8f,  28f, 1f, 0f, 0f, 0f,  39f, 1f, 0f, -4f, 5f,  50f, 0f, -43f, -8f, -32f),
+    floatArrayOf(0f, 0f, 30f, 0f, -85f,  10f, 1f, 12f, 4f, -46f,  27f, 1f, 0f, 0f, 0f,  41f, 1f, -4f, -6f, 42f,  53f, 0f, -35f, -33f, 137f),
+    floatArrayOf(33f, 0f, 48f, 16f, -69f,  44f, 1f, 14f, 5f, -28f,  52f, 1f, -9f, -3f, 8f,  63f, 0f, -68f, -31f, 62f),
+    floatArrayOf(38f, 0f, 39f, 19f, 64f,  49f, 1f, 0f, 0f, 0f,  61f, 0f, -42f, -54f, -73f),
+    floatArrayOf(4f, 0f, 29f, 6f, -12f,  24f, 1f, 0f, 0f, 0f,  51f, 0f, -24f, -19f, 24f),
+    floatArrayOf(10f, 0f, 29f, 6f, -12f,  28f, 1f, 0f, 0f, 0f,  55f, 0f, -24f, -19f, 41f),
+    floatArrayOf(16f, 0f, 29f, 6f, -12f,  32f, 1f, 0f, 0f, 0f,  59f, 0f, -24f, -19f, 58f)
+)
+
+/** On a profile the horse runs past for 6 seconds and then stays away for 12, so the name and bio can be read; in the
+ *  shop's small pictures it comes again at once. Standing still (slow phones too) it is always there, so behind the
+ *  words it is faint, like the other effects. As in Steed.css. */
+@Composable
+private fun Steed(item: ShopItem, modifier: Modifier, fall: Dp?) {
+    val tall = fall != null
+    val rests = still() || com.porch.app.data.SlowPhone.yes
+    val turn = if (tall) 3 else 1
+    val at = turning(6_000 * turn, !rests)
+    val art = remember(item) { frameArt(item).groupBy { it.group }.toSortedMap().values.toList() }
+    val room = if (fall == null) modifier else modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true).height(fall)
+    val fade = remember(rests) {
+        if (rests) Brush.verticalGradient(0.3f to Color.Black, 0.42f to Color.Black.copy(alpha = 0.25f), 1f to Color.Transparent)
+        else Brush.verticalGradient(0.86f to Color.Black, 1f to Color.Transparent)
+    }
+    Box(room.clipToBounds().graphicsLayer { compositingStrategy = if (tall) CompositingStrategy.Offscreen else CompositingStrategy.Auto }.drawBehind {
+        val time = if (rests) 27f else at.value * turn * 100f
+        if (time >= 100f) return@drawBehind
+        drawSteed(art, time, tall)
+        if (tall) drawRect(fade, blendMode = BlendMode.DstIn)
+    })
+}
+
+private fun DrawScope.drawSteed(art: List<List<FrameLayer>>, time: Float, tall: Boolean) {
+    val side = size.minDimension
+    val left = size.width - side
+    val pin = Offset(75f, 55f)
+    translate(left, 0f) {
+        scale(side / 100f, Offset.Zero) {
+            art.forEachIndexed { group, layers ->
+                val keys = steedTracks.getOrNull(group) ?: return@forEachIndexed
+                if (time < keys[0] || time >= keys[keys.size - 5]) return@forEachIndexed
+                var i = 0
+                while (time >= keys[i + 5]) i += 5
+                val fraction = (time - keys[i]) / (keys[i + 5] - keys[i])
+                fun value(j: Int) = keys[i + j] + fraction * (keys[i + j + 5] - keys[i + j])
+                val opacity = value(1) * (if (tall) 0.86f else 1f)
+                translate(value(2), value(3)) {
+                    rotate(value(4), pin) {
+                        for (layer in layers) {
+                            val alpha = opacity * layer.alpha
+                            layer.fill?.let { drawPath(layer.path, it, alpha) }
+                            layer.line?.let { drawPath(layer.path, it, alpha, layer.stroke) }
+                        }
+                    }
+                }
+            }
         }
     }
 }

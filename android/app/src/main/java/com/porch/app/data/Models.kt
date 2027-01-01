@@ -455,7 +455,9 @@ fun youName(name: String) = "$name (You)"
 
 /** What the secret link of a group chat shows (update 195). [approval]: an admin decides who comes in. */
 @Serializable
-data class LinkedChat(val code: String = "", val name: String? = null, @SerialName("avatar_url") val avatarUrl: String? = null, val approval: Boolean = false, val members: Int = 0)
+data class LinkedChat(val code: String = "", val name: String? = null, @SerialName("avatar_url") val avatarUrl: String? = null, val approval: Boolean = false, val members: Int = 0,
+    /** Only for somebody who is in it already (update 199). */
+    val chat: String? = null)
 @Serializable
 data class JoinedChat(val chat: String? = null, val state: String = "")
 

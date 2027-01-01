@@ -36,8 +36,9 @@ export default function JoinChat({ code }) {
       {group ? <Avatar profile={{ display_name: group.name, avatar_url: group.avatar_url }} size={88} /> : <Icon name="link" size={40} />}
       <h2>{group ? group.name : t('pub_noGroup')}</h2>
       {group && <p className="muted">{t('join_chat')} · {t('membersCount', { n: group.members })}</p>}
-      <p className="muted small">{t(!group ? 'join_gone' : asked ? 'join_asked' : group.approval ? 'join_asks' : 'join_hint')}</p>
-      {group && !asked ? <button type="button" className="btn primary wide" disabled={busy} onClick={join}>{t(group.approval ? 'askToJoin' : 'join_go')}</button>
+      <p className="muted small">{t(!group ? 'join_gone' : asked ? 'join_asked' : group.chat ? 'join_in' : group.approval ? 'join_asks' : 'join_hint')}</p>
+      {group?.chat ? <a className="btn primary wide" href={`#/c/${group.chat}`}>{t('join_open')}</a>
+        : group && !asked ? <button type="button" className="btn primary wide" disabled={busy} onClick={join}>{t(group.approval ? 'askToJoin' : 'join_go')}</button>
         : <a className="btn wide" href="#/chats">{t('join_back')}</a>}
     </div>
   );

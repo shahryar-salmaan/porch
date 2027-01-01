@@ -388,8 +388,17 @@ fun ProfileButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifi
     ) {
         if (icon != null) { Icon(icon, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)) }
         if (waiting) androidx.compose.material3.CircularProgressIndicator(Modifier.size(16.dp), color = androidx.compose.material3.LocalContentColor.current, strokeWidth = 2.dp)
-        else Text(text, style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold), maxLines = 1)
+        else ButtonWords(text)
     }
+}
+
+/** One line that always fits: long words get a little smaller instead of losing their end ("Switch to this"). */
+@Composable
+private fun ButtonWords(text: String) {
+    val style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
+    Text(text, style = style, maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+        autoSize = if (text.length < 14) null   // short ones always fit: nothing to measure
+        else androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = style.fontSize * 0.7f, maxFontSize = style.fontSize, stepSize = 0.5.sp))
 }
 
 @Composable

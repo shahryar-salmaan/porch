@@ -19,6 +19,7 @@ select test.ok(length(:'code') = 20 and public.make_group_link(:'g') = :'code' a
 select test.expect_error('select * from porch_private.group_links', 'permission denied');
 -- without an account: name, picture, number
 set role anon;
+select set_config('request.jwt.claim.sub', '', false);
 select test.ok((select array_agg(k order by k) from jsonb_object_keys(public.public_chat_link(:'code')) k) = array['approval', 'avatar_url', 'code', 'members', 'name'], 'little is told');
 select test.ok(public.public_chat_link(repeat('a', 20)) is null, 'no such link');
 select test.expect_error(format($$select public.join_group_link(%L)$$, :'code'), 'permission denied');
@@ -27,8 +28,10 @@ set role authenticated;
 select set_config('request.jwt.claim.sub', :'u_bob', false);
 select test.expect_error(format($$select public.group_link(%L)$$, :'g'), 'not_allowed');
 select test.expect_error(format($$select public.make_group_link(%L)$$, :'g'), 'not_allowed');
+select test.ok(not public.public_chat_link(:'code') ? 'chat', 'not in it: no number');
 select test.ok(public.join_group_link(:'code') ->> 'state' = 'in' and pg_temp.inside(:'g', :'bob') and pg_temp.said(:'g') like '% joined with the link', 'straight in');
 select test.ok(public.join_group_link(:'code') ->> 'chat' = :'g', 'twice does nothing');
+select test.ok(public.public_chat_link(:'code') ->> 'chat' = :'g', 'who is in it is told so (199)');
 select test.expect_error(format($$select public.stop_group_link(%L)$$, :'g'), 'not_group_admin');
 -- removed: an admin decides next time
 select set_config('request.jwt.claim.sub', :'u_alice', false);

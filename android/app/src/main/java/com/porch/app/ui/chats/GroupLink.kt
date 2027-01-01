@@ -87,6 +87,7 @@ internal fun JoinChatSheet(code: String, onDismiss: () -> Unit, onOpen: (String)
         val g = group
         if (g != null) JoinChatBody(g, asked, busy) {
             if (asked) { close {}; return@JoinChatBody }
+            g.chat?.let { chat -> close { onOpen(chat) }; return@JoinChatBody }
             busy = true
             scope.launch {
                 attempt { Repo.joinGroupLink(code) }.onSuccess { chat -> if (chat != null) close { onOpen(chat) } else asked = true }.onFailure { AppState.toast(Errors.message(it)) }
@@ -104,8 +105,8 @@ internal fun JoinChatBody(g: LinkedChat, asked: Boolean, busy: Boolean, onGo: ()
     Avatar(g.avatarUrl, g.name?.ifEmpty { null } ?: "?", 84.dp)
     Text(g.name.orEmpty(), Modifier.padding(top = 12.dp), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
     Text(peopleCount(g.members), Modifier.padding(top = 2.dp), style = MaterialTheme.typography.bodyMedium, color = quiet)
-    Text(if (asked) "Asked. An admin decides, and then the group is in your chats." else if (g.approval) "An admin says yes before someone comes in." else "You can read and write in it once you join.",
+    Text(if (asked) "Asked. An admin decides, and then the group is in your chats." else if (g.chat != null) "You're already in this group." else if (g.approval) "An admin says yes before someone comes in." else "You can read and write in it once you join.",
         Modifier.padding(top = 16.dp, bottom = 14.dp), style = MaterialTheme.typography.bodyMedium, color = quiet, textAlign = TextAlign.Center)
-    ProfileButton(if (asked) "Done" else if (g.approval) "Ask to join" else "Join the group", onGo, Modifier.fillMaxWidth(), primary = !asked, enabled = !busy)
+    ProfileButton(if (asked) "Done" else if (g.chat != null) "Open the chat" else if (g.approval) "Ask to join" else "Join the group", onGo, Modifier.fillMaxWidth(), primary = !asked, enabled = !busy)
     Spacer(Modifier.height(12.dp))
 }

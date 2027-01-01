@@ -1,0 +1,100 @@
+/* On a profile the horse runs past for 6 seconds and then stays away for 12, so the name and bio can be read. In the
+   shop's small pictures it comes again at once. As in Looks.kt. */
+.cover-effect.steed.tall { -webkit-mask-image: linear-gradient(#000 86%, transparent); mask-image: linear-gradient(#000 86%, transparent); opacity: .86; }
+.steed.tall > span { animation: steedRest 18s step-end infinite; }
+@keyframes steedRest { 0% { visibility: visible; } 33.3333% { visibility: hidden; } }
+.steed > span { position: absolute; top: 0; right: 0; width: min(100cqw, 100cqh); aspect-ratio: 1; }
+.steed svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; transform-origin: 75% 55%; }
+.steed .ink0 { opacity: 1; animation: inkRun0 6s linear infinite; }
+@keyframes inkRun0 {
+  0% { opacity: 0; transform: translate(28%, 0%) rotate(0deg); }
+  12% { opacity: 1; transform: translate(0%, 0%) rotate(0deg); }
+  56% { opacity: 0; transform: translate(-9%, -8%) rotate(-8deg); }
+  100% { opacity: 0; }
+}
+.steed .ink1 { opacity: 1; animation: inkRun1 6s linear infinite; }
+@keyframes inkRun1 {
+  0% { opacity: 0; transform: translate(48%, 12%) rotate(-28deg); }
+  17% { opacity: 1; transform: translate(3%, 4%) rotate(-10deg); }
+  29% { opacity: 1; transform: translate(0%, 0%) rotate(0deg); }
+  40% { opacity: 1; transform: translate(1%, 2%) rotate(-13deg); }
+  48% { opacity: 0; transform: translate(-15%, 0%) rotate(23deg); }
+  100% { opacity: 0; }
+}
+.steed .ink2 { opacity: 1; animation: inkRun2 6s linear infinite; }
+@keyframes inkRun2 {
+  0% { opacity: 0; transform: translate(38%, 11%) rotate(-15deg); }
+  12% { opacity: 1; transform: translate(7%, 6%) rotate(-10deg); }
+  27% { opacity: 1; transform: translate(0%, 0%) rotate(0deg); }
+  39% { opacity: 1; transform: translate(-1%, -3%) rotate(6deg); }
+  48% { opacity: 0; transform: translate(-17%, -16%) rotate(22deg); }
+  100% { opacity: 0; }
+}
+.steed .ink3 { opacity: 1; animation: inkRun3 6s linear infinite; }
+@keyframes inkRun3 {
+  0% { opacity: 0; transform: translate(49%, 13%) rotate(-37deg); }
+  15% { opacity: 1; transform: translate(4%, 2%) rotate(-21deg); }
+  25% { opacity: 1; transform: translate(0%, 0%) rotate(0deg); }
+  36% { opacity: 1; transform: translate(-1%, -4%) rotate(18deg); }
+  45% { opacity: 0; transform: translate(-18%, -6%) rotate(34deg); }
+  100% { opacity: 0; }
+}
+.steed .ink4 { opacity: 1; animation: inkRun4 6s linear infinite; }
+@keyframes inkRun4 {
+  0% { opacity: 0; transform: translate(31%, 9%) rotate(-14deg); }
+  14% { opacity: 1; transform: translate(3%, 5%) rotate(-8deg); }
+  28% { opacity: 1; transform: translate(0%, 0%) rotate(0deg); }
+  39% { opacity: 1; transform: translate(0%, -4%) rotate(5deg); }
+  50% { opacity: 0; transform: translate(-43%, -8%) rotate(-32deg); }
+  100% { opacity: 0; }
+}
+.steed .ink5 { opacity: 1; animation: inkRun5 6s linear infinite; }
+@keyframes inkRun5 {
+  0% { opacity: 0; transform: translate(30%, 0%) rotate(-85deg); }
+  10% { opacity: 1; transform: translate(12%, 4%) rotate(-46deg); }
+  27% { opacity: 1; transform: translate(0%, 0%) rotate(0deg); }
+  41% { opacity: 1; transform: translate(-4%, -6%) rotate(42deg); }
+  53% { opacity: 0; transform: translate(-35%, -33%) rotate(137deg); }
+  100% { opacity: 0; }
+}
+.steed .ink6 { opacity: 0; animation: inkRun6 6s linear infinite; }
+@keyframes inkRun6 {
+  0%, 33% { opacity: 0; transform: translate(48%, 16%) rotate(-69deg); }
+  44% { opacity: 1; transform: translate(14%, 5%) rotate(-28deg); }
+  52% { opacity: 1; transform: translate(-9%, -3%) rotate(8deg); }
+  63% { opacity: 0; transform: translate(-68%, -31%) rotate(62deg); }
+  100% { opacity: 0; }
+}
+.steed .ink7 { opacity: 0; animation: inkRun7 6s linear infinite; }
+@keyframes inkRun7 {
+  0%, 38% { opacity: 0; transform: translate(39%, 19%) rotate(64deg); }
+  49% { opacity: 1; transform: translate(0%, 0%) rotate(0deg); }
+  61% { opacity: 0; transform: translate(-42%, -54%) rotate(-73deg); }
+  100% { opacity: 0; }
+}
+.steed .ink8 { opacity: 1; animation: inkRun8 6s linear infinite; }
+@keyframes inkRun8 {
+  0%, 4% { opacity: 0; transform: translate(29%, 6%) rotate(-12deg); }
+  24% { opacity: 1; transform: translate(0%, 0%) rotate(0deg); }
+  51% { opacity: 0; transform: translate(-24%, -19%) rotate(24deg); }
+  100% { opacity: 0; }
+}
+.steed .ink9 { opacity: 1; animation: inkRun9 6s linear infinite; }
+@keyframes inkRun9 {
+  0%, 10% { opacity: 0; transform: translate(29%, 6%) rotate(-12deg); }
+  28% { opacity: 1; transform: translate(0%, 0%) rotate(0deg); }
+  55% { opacity: 0; transform: translate(-24%, -19%) rotate(41deg); }
+  100% { opacity: 0; }
+}
+.steed .ink10 { opacity: 1; animation: inkRun10 6s linear infinite; }
+@keyframes inkRun10 {
+  0%, 16% { opacity: 0; transform: translate(29%, 6%) rotate(-12deg); }
+  32% { opacity: 1; transform: translate(0%, 0%) rotate(0deg); }
+  59% { opacity: 0; transform: translate(-24%, -19%) rotate(58deg); }
+  100% { opacity: 0; }
+}
+/* Standing still it is always there, so behind the words it is faint, like the other effects. */
+@media (prefers-reduced-motion: reduce) {
+  .steed svg[class], .steed.tall > span { animation: none; }
+  .cover-effect.steed.tall { -webkit-mask-image: linear-gradient(#000 30%, rgb(0 0 0 / .25) 42%, transparent); mask-image: linear-gradient(#000 30%, rgb(0 0 0 / .25) 42%, transparent); }
+}
