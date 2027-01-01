@@ -2276,6 +2276,10 @@ input.ma-check { width: 20px; height: 20px; flex: none; margin: 0; }
 .frame-art .m-sway { animation: shop-sway 3.5s linear infinite; }
 .frame-art .m-bob { animation: shop-bob 3.1s linear infinite; }
 .frame-art .m-flap { animation: shop-flap 1.17s ease-in-out infinite; }
+.frame-art .m-throb { animation: shop-throb 1.4s linear infinite; }
+.frame-art .m-shake { animation: shop-shake 2.8s linear infinite; }
+@keyframes shop-throb { 0%, 22%, 46%, 100% { transform: scale(1); } 10% { transform: scale(1.16); } 32% { transform: scale(1.1); } }
+@keyframes shop-shake { 0%, 35%, 100% { transform: rotate(0); } 5% { transform: rotate(-11deg); } 11% { transform: rotate(10deg); } 17% { transform: rotate(-8deg); } 23% { transform: rotate(6deg); } 29% { transform: rotate(-3deg); } }
 @keyframes shop-sway { 0%, 50%, 100% { transform: none; animation-timing-function: ease-out; } 25% { transform: rotate(5deg); animation-timing-function: ease-in; } 75% { transform: rotate(-5deg); animation-timing-function: ease-in; } }
 @keyframes shop-bob { 0%, 50%, 100% { transform: none; animation-timing-function: ease-out; } 25% { transform: translateY(-1.6px); animation-timing-function: ease-in; } 75% { transform: translateY(1.6px); animation-timing-function: ease-in; } }
 @keyframes shop-flap { 0%, 100% { transform: none; } 50% { transform: rotate(var(--lean)) scaleX(0.5) rotate(calc(-1 * var(--lean))); } }

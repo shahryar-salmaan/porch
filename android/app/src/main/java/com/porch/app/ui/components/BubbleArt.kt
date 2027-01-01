@@ -77,10 +77,6 @@ class BubbleArt(item: ShopItem,
 }
 
 /** The bubble this person writes in, null for the usual one. */
-/** True for the newest message while its sender types more: the dots stand right under it, but it is still the last one
- *  in its row, so what is drawn below its bubble stays (it vanished as they began to type, the owner's video, 2 Jan 2027). */
-val LocalDotsBelow = androidx.compose.runtime.compositionLocalOf { false }
-
 @Composable
 fun bubbleOf(profileId: String?, first: Boolean = true, last: Boolean = true): BubbleArt? = BubbleArt.of(wornBy(profileId)["bubble"], first, last)
 

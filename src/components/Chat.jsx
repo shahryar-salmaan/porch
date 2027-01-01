@@ -61,6 +61,7 @@ import { porchPlace, sharedProfileName } from '../lib/porchLinks.js';
 import { SharedProfileCard } from './SharedProfile.jsx';
 import { GroupCard } from './GroupCard.jsx';
 import { sharedGroup } from '../lib/groupCard.js';
+import { wearsBubble } from '../lib/bubbleEnds.js';
 import { SendPostSheet, SharedPostCard, sharedPostId } from './SendPost.jsx';
 import { MessageInfo } from './MessageInfo.jsx';
 import { hasInfo } from '../lib/messageInfo.js';
@@ -1315,7 +1316,8 @@ function OneChat({ chatId }) {
                 pinned={pinIds.has(m.id)}
                 first={firstOfRun}
                 last={lastOfRun}
-                dotsBelow={dotsJoin && !next}
+                drawnFirst={firstOfRun || !wearsBubble(prev, LOOKS)}
+                drawnLast={lastOfRun || !wearsBubble(next, LOOKS)}
                 m={m}
                 fromMe={fromMe}
                 sender={sender}
@@ -1455,6 +1457,10 @@ function Body({ text, members, shortLinks = false }) {
 }
 
 // Same person, both ordinary messages, less than 5 minutes apart.
+const LOOKS = {
+  card: (words) => Boolean(sharedPostId(words) || sharedProfileName(words) || sharedGroup(words)),
+  alone: (words, voice) => Boolean(bigEmoji(words) || (!voice && isOnlyLink(words))),
+};
 function sameRun(a, b) {
   return Boolean(a && b && a.kind !== 'system' && b.kind !== 'system' && a.sender_id === b.sender_id &&
     new Date(b.created_at) - new Date(a.created_at) < 5 * 60000);
@@ -1482,7 +1488,7 @@ function QuoteThumb({ ref_, viewer }) {
   return <span className="quote-thumb">{url && <img src={url} alt="" loading="lazy" />}</span>;
 }
 
-function Message({ m: msg, removes = false, info = false, pick = null, onPick, onJump = null, flash = false, canPin, pinned, fromMe, sender, inGroup = false, showSender, showAvatar, first, last, dotsBelow = false, replied, repliedSender, members, onAction, reacts, meId, onReact: saveReact, onRetry, onDiscard, canCall = false }) {
+function Message({ m: msg, removes = false, info = false, pick = null, onPick, onJump = null, flash = false, canPin, pinned, fromMe, sender, inGroup = false, showSender, showAvatar, first, last, drawnFirst = first, drawnLast = last, replied, repliedSender, members, onAction, reacts, meId, onReact: saveReact, onRetry, onDiscard, canCall = false }) {
   // the one you just picked pops up; the ones that load with the chat are simply there
   const [picked, setPicked] = useState(null);
   const onReact = (kind) => { setPicked(kind); saveReact(kind); };
@@ -1568,9 +1574,8 @@ function Message({ m: msg, removes = false, info = false, pick = null, onPick, o
   const onPerson = inGroup ? (e) => { if (e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); onAction('person', m); } : undefined;
 
   // their bubble from the shop, or yours; pictures, cards and big emoji have a look of their own
-  const worn = bubbleOf(useWorn(m.sender_id, 'bubble'), first, last || dotsBelow);   // (what is drawn below the last one stays while they type on)
-  const plain = deleted || m.poll || m.coins || m.call || m.image_url || sharedPostId(m.body) || sharedProfileName(m.body) || sharedGroup(m.body) || (!replied && (bigEmoji(m.body) || (!m.audio_url && isOnlyLink(m.body))));
-  const bubble = plain ? null : worn;
+  const worn = bubbleOf(useWorn(m.sender_id, 'bubble'), drawnFirst, drawnLast);
+  const bubble = wearsBubble(m, LOOKS, Boolean(replied)) ? worn : null;
 
   const time = new Date(m.created_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
   return (
