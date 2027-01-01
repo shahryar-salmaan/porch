@@ -10,10 +10,11 @@ import { startsHere } from '../../lib/apps/start.js';
 import { Icon } from '../Icons.jsx';
 import { AppHead, Chips, MonthBar, Sheet, Waiting } from './Shared.jsx';
 import { hideAmounts, seen, useHidden } from '../../lib/apps/walletEyes.js';
+import { WALLET_PICKS } from '../../lib/apps/walletIcons.js';
+import { SmallSign, WalletSign } from './WalletSign.jsx';
 import { Amount, BudgetLine, ComingUp, PlanSheet, PlansPage, ReportsPage } from './WalletPlans.jsx';
 
 const KIND_ICON = { cash: 'cash', mobile: 'phone', bank: 'bank', card: 'card', savings: 'savings', other: 'wallet' };
-const PICKS = ['🏷️', '☕', '🍔', '🚌', '⛽', '🏍️', '✈️', '🏥', '💄', '👕', '🎮', '📱', '🐄', '🌾', '🕌', '🧾', '🐟', '🍼', '🎓', '💰'];
 const newAccount = (name = '', kind = 'cash') => ({ id: newId(), name, kind, currency: 'BDT', opening: 0, color: '', archived: false });
 
 /** Your money: accounts, what came in and went out, and where it went this month. */
@@ -170,7 +171,7 @@ export default function Wallet() {
                 const over = budget != null && amount > budget;
                 return (
                   <button key={name} type="button" className={`wallet-cat ${picked === name ? 'on' : ''}`} aria-pressed={picked === name} onClick={() => setCategory(picked === name ? null : name)}>
-                    <div className="row between"><span>{categoryEmoji(name, cat.rows)} {name}</span>
+                    <div className="row between"><span className="row"><WalletSign emoji={categoryEmoji(name, cat.rows)} color={categoryColor(name)} size={28} /> {name}</span>
                       <span className={`small ${over ? 'late' : 'muted'}`}>{budget == null ? `${sign}${seen(amount)} · ${Math.round((amount * 100) / spent)}%`
                         : t(over ? 'ma_overBudget' : 'ma_leftBudget', { a: sign + seen(amount), b: sign + seen(budget), c: sign + seen(round2(Math.abs(budget - amount))) })}</span></div>
                     <div className={`wallet-bar ${budget != null && !over ? 'ok' : ''}`}><i style={{ width: `${Math.min(100, (amount * 100) / (budget ?? spent))}%`, ...(budget == null && { background: categoryColor(name) }) }} /></div>
@@ -240,7 +241,7 @@ function EntryRow({ e, byId, cats, inside, onOpen }) {
   const sub = [!move && note ? category : move && note, !inside && byId[e.account_id]?.name, at && isoDay(at) === e.happened_on && at.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })].filter(Boolean).join(' · ');
   return (
     <button type="button" className="ma-row wallet-row" onClick={onOpen}>
-      <span className="wallet-emoji" style={move ? undefined : { background: `${categoryColor(category)}33` }}>{move ? <Icon name="swap" size={20} /> : categoryEmoji(category, cats)}</span>
+      {move ? <span className="wallet-emoji"><Icon name="swap" size={20} /></span> : <WalletSign emoji={categoryEmoji(category, cats)} color={categoryColor(category)} />}
       <span className="ma-open"><strong>{title}</strong>{sub && <span className="muted small">{sub}</span>}</span>
       <strong className={e.kind === 'income' ? 'wallet-in' : ''}>{e.kind === 'income' || into ? '+' : e.kind === 'expense' || inside ? '−' : ''}{symbol(byId[into ? e.to_account_id : e.account_id]?.currency || 'BDT')}{seen(into ? e.to_amount ?? e.amount : e.amount)}</strong>
     </button>
@@ -336,7 +337,7 @@ function EntrySheet({ start, isNew, accounts, byId, cats, entries, onClose, onSa
     <Sheet title={t(isNew ? 'ma_newEntry' : 'ma_entry')} onClose={onClose}>
       <form onSubmit={done} className="ma-form">
         {!start.plan_id && <Chips label={t('ma_entry')} value={e.kind} onPick={(kind) => set({ kind, category: '', to_account_id: kind === 'transfer' ? targets[0]?.id || null : null })} options={['expense', 'income', 'transfer'].map((k) => [k, t(`ma_${k}`)])} />}
-        {usual.length > 0 && <div className="chip-row ma-chips">{usual.map((u) => <button key={u.id} type="button" className="chip" onClick={() => { set({ category: u.category, note: u.note, account_id: u.account_id }); setAmount(String(Number(u.amount))); }}>{categoryEmoji(u.category, cats)} {u.note || u.category} · {money(u.amount)}</button>)}</div>}
+        {usual.length > 0 && <div className="chip-row ma-chips">{usual.map((u) => <button key={u.id} type="button" className="chip" onClick={() => { set({ category: u.category, note: u.note, account_id: u.account_id }); setAmount(String(Number(u.amount))); }}><SmallSign emoji={categoryEmoji(u.category, cats)} /> {u.note || u.category} · {money(u.amount)}</button>)}</div>}
         <Amount value={amount} sign={symbol(cur)} onChange={setAmount} focus={isNew} />
         <span className="ma-field">{t(e.kind === 'transfer' ? 'ma_fromAccount' : 'ma_account')}</span>
         <Chips label={t('ma_account')} value={e.account_id} onPick={(id) => set({ account_id: id, to_account_id: e.kind === 'transfer' ? (list.find((a) => a.id !== id && a.currency === byId[id].currency) || list.find((a) => a.id !== id))?.id || null : null })} options={list.map((a) => [a.id, a.name, KIND_ICON[a.kind]])} />
@@ -351,8 +352,8 @@ function EntrySheet({ start, isNew, accounts, byId, cats, entries, onClose, onSa
           <>
             <span className="ma-field">{t('ma_category')}</span>
             <div className="chip-row wrap-chips">
-              {shownCats.map((c) => <button key={c.name} type="button" className={`chip ${e.category.toLowerCase() === c.name.toLowerCase() ? 'on' : ''}`} onClick={() => set({ category: c.name })}>{c.emoji} {c.name}</button>)}
-              {e.category && !shownCats.some((c) => c.name.toLowerCase() === e.category.toLowerCase()) && <button type="button" className="chip on">{categoryEmoji(e.category, cats)} {e.category}</button>}
+              {shownCats.map((c) => <button key={c.name} type="button" className={`chip ${e.category.toLowerCase() === c.name.toLowerCase() ? 'on' : ''}`} onClick={() => set({ category: c.name })}><SmallSign emoji={c.emoji} /> {c.name}</button>)}
+              {e.category && !shownCats.some((c) => c.name.toLowerCase() === e.category.toLowerCase()) && <button type="button" className="chip on"><SmallSign emoji={categoryEmoji(e.category, cats)} /> {e.category}</button>}
               {shownCats.length < choices.length ? <button type="button" className="chip" onClick={() => setAllCats(true)}><Icon name="more" size={15} /> {t('reach_2')}</button> : <button type="button" className="chip" onClick={() => setAdding(true)}><Icon name="plus" size={15} /> {t('ma_newWord')}</button>}
             </div>
           </>
@@ -420,7 +421,7 @@ function CategoriesSheet({ cats, onClose }) {
       <div>
         {categoriesOf(kind, cats, true).map((c) => (
           <button key={c.name} type="button" className="ma-row" disabled={Boolean(viewAs)} onClick={() => setEditing(c)}>
-            <span className="wallet-emoji">{c.emoji}</span>
+            <WalletSign emoji={c.emoji} color={categoryColor(c.name)} faded={c.hidden} />
             <span className="ma-open"><span className={c.hidden ? 'muted' : ''}>{c.name}</span><span className="muted small">{[c.budget != null && t('ma_budgetMonth', { b: `৳${money(c.budget)}` }), c.hidden && t('ma_hidden'), !c.builtIn && t('ma_yours')].filter(Boolean).join(' · ')}</span></span>
             <Icon name="edit" size={17} />
           </button>
@@ -451,7 +452,7 @@ function CategoryForm({ cat = null, kind, cats, onClose, onSaved = () => {} }) {
       <div className="ma-form">
         {!cat?.builtIn && <input maxLength={40} autoFocus={!cat} placeholder={t('ma_name')} aria-label={t('ma_name')} value={name} onChange={(e) => setName(e.target.value)} />}
         {taken && <p className="error small">{t('ma_haveOne')}</p>}
-        <div className="wallet-picks">{[...new Set([emoji, ...PICKS])].map((e) => <button key={e} type="button" className={e === emoji ? 'on' : ''} aria-pressed={e === emoji} onClick={() => setEmoji(e)}>{e}</button>)}</div>
+        <div className="wallet-picks">{(WALLET_PICKS.includes(emoji) ? WALLET_PICKS : [emoji, ...WALLET_PICKS]).map((e) => <button key={e} type="button" className={e === emoji ? 'on' : ''} aria-label={e} aria-pressed={e === emoji} onClick={() => setEmoji(e)}><SmallSign emoji={e} size={21} /></button>)}</div>
         {kind === 'expense' && <label>{t('ma_budget')}<input inputMode="decimal" value={budget} onChange={(e) => setBudget(typed(e.target.value))} /></label>}
         <div className="row between">
           {!cat || cat.name === 'Other' ? <span /> : cat.builtIn ? <button type="button" className="btn" onClick={() => put({ hidden: !cat.hidden })}>{t(cat.hidden ? 'ma_showAgain' : 'ma_hide')}</button>

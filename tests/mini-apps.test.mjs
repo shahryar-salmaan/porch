@@ -164,6 +164,13 @@ test('apps together: a note becomes a task, the Wallet stands in the Calendar', 
   assert.deepEqual(Object.entries(days).map(([d, l]) => `${d} ${l.map((x) => x.id)}`), ['2026-12-31 rent,tanvir', '2027-01-31 rent', '2027-02-28 rent']);
 });
 
+test('wallet: every built-in category has an icon, and all that can be chosen do', async () => {
+  const { WALLET_ICONS, WALLET_PICKS } = await import('../src/lib/apps/walletIcons.js'), W = await import('../src/lib/apps/wallet.js');
+  const has = (e) => WALLET_ICONS[e.replaceAll('\uFE0F', '')]?.length > 0;
+  assert.deepEqual([...W.categoriesOf('expense', []), ...W.categoriesOf('income', [])].filter((c) => !has(c.emoji)).map((c) => c.name), []);
+  assert.deepEqual([...WALLET_PICKS, '💳', '🎯', '🤝', '🫴', '✅'].filter((e) => !has(e)), []);
+});
+
 test('wallet: accounts, cards and the calendar (the Android app has the same examples)', async () => {
   const W = await import('../src/lib/apps/wallet.js');
   const e = (kind, amount, happened_on, category = 'Food', to_account_id = null) => ({ account_id: 'a', kind, amount, happened_on, category, to_account_id });

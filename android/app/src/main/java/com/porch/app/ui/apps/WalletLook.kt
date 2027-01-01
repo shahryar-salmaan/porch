@@ -206,12 +206,14 @@ internal fun padKey(text: String, key: String): String {
 @Composable
 internal fun NumberPad(text: String, onText: (String) -> Unit) {
     val feel = LocalHapticFeedback.current
+    val tall = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp   // lower keys on a short phone, so the categories have room
+    val key = if (tall < 700) 38.dp else if (tall < 860) 43.dp else 48.dp
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         listOf(listOf("7", "8", "9", "÷"), listOf("4", "5", "6", "×"), listOf("1", "2", "3", "-"), listOf("000", "0", ".", "+")).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 row.forEach { k ->
                     val sum = k in listOf("÷", "×", "-", "+")
-                    Box(Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(14.dp)).background(if (sum) MaterialTheme.colorScheme.surfaceContainerHighest else MaterialTheme.colorScheme.surfaceContainerHigh)
+                    Box(Modifier.weight(1f).height(key).clip(RoundedCornerShape(14.dp)).background(if (sum) MaterialTheme.colorScheme.surfaceContainerHighest else MaterialTheme.colorScheme.surfaceContainerHigh)
                         .clickable(role = Role.Button) { feel.performHapticFeedback(HapticFeedbackType.KeyboardTap); onText(padKey(text, k)) }, contentAlignment = Alignment.Center) {
                         Text(if (k == "-") "−" else k, fontSize = 21.sp, fontWeight = FontWeight.SemiBold)
                     }
@@ -258,9 +260,9 @@ internal fun CategoryGrid(list: List<Cat>, chosen: String, cats: List<WalletCate
                     val label = c?.name ?: if (all || list.size <= 10) "New" else "More"
                     Column(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button) { if (c != null) onPick(c.name) else if (label == "New") onNew() else all = true }.padding(vertical = 4.dp),
                         horizontalAlignment = Alignment.CenterHorizontally) {
-                        Box(Modifier.size(46.dp).clip(CircleShape).background(c?.let { categoryColor(it.name).copy(alpha = if (on) 0.45f else 0.2f) } ?: MaterialTheme.colorScheme.surfaceContainerHigh)
-                            .then(if (on) Modifier.border(2.dp, MaterialTheme.colorScheme.onSurface, CircleShape) else Modifier), contentAlignment = Alignment.Center) {
-                            if (c != null) Text(c.emoji, fontSize = 22.sp) else Icon(if (label == "New") PorchIcons.Plus else PorchIcons.MoreRow, null, Modifier.size(22.dp))
+                        // the chosen one gets a ring with a little room around the colour
+                        Box(Modifier.size(50.dp).then(if (on) Modifier.border(2.dp, MaterialTheme.colorScheme.onSurface, CircleShape) else Modifier).padding(4.dp).then(if (c == null) Modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape) else Modifier), contentAlignment = Alignment.Center) {
+                            if (c != null) WalletSign(c.emoji, categoryColor(c.name), 42.dp) else Icon(if (label == "New") PorchIcons.Plus else PorchIcons.MoreRow, null, Modifier.size(22.dp))
                         }
                         Text(label, Modifier.padding(top = 3.dp, start = 2.dp, end = 2.dp), style = MaterialTheme.typography.labelSmall, lineHeight = 13.sp, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis,
                             fontWeight = if (on) FontWeight.Bold else null, color = if (on) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
@@ -300,7 +302,7 @@ internal fun MoneyCalendar(ym: YearMonth, days: Map<Int, Pair<Double, Double>>, 
 // ---------- where it went, as a ring ----------
 
 @Composable
-internal fun SpentRing(byCategory: List<Pair<String, Double>>, cats: List<WalletCategory>, sign: String) {
+internal fun SpentRing(byCategory: List<Pair<String, Double>>, sign: String) {
     val parts = remember(byCategory) { sharesOf(byCategory) }
     val all = parts.sumOf { it.second }
     if (all <= 0) return
@@ -326,7 +328,7 @@ internal fun SpentRing(byCategory: List<Pair<String, Double>>, cats: List<Wallet
             parts.forEach { (n, v) ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(10.dp).background(tint(n), CircleShape))
-                    Text(if (n.isEmpty()) "The rest" else "${categoryEmoji(n, cats)} $n", Modifier.weight(1f).padding(horizontal = 8.dp), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(if (n.isEmpty()) "The rest" else n, Modifier.weight(1f).padding(horizontal = 8.dp), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text("${Math.round(v * 100 / all)}%", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                 }
             }

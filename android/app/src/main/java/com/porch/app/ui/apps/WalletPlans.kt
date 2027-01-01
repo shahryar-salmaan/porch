@@ -140,10 +140,10 @@ private fun Head(title: String, side: String = "", onAdd: (() -> Unit)? = null, 
 }
 
 @Composable
-private fun PlanRow(emoji: String, title: String, sub: String, amount: String, late: Boolean = false, button: String? = null, onButton: () -> Unit = {}, onClick: () -> Unit) {
+private fun PlanRow(emoji: String, color: Color, title: String, sub: String, amount: String, late: Boolean = false, button: String? = null, onButton: () -> Unit = {}, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).heightIn(min = 60.dp).padding(horizontal = 14.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(emoji, fontSize = 22.sp, modifier = Modifier.width(36.dp))
-        Column(Modifier.weight(1f).padding(end = 8.dp)) {
+        WalletSign(emoji, color, 38.dp)
+        Column(Modifier.weight(1f).padding(start = 12.dp, end = 8.dp)) {
             Text(title, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(sub, style = MaterialTheme.typography.bodySmall, color = if (late) SpendRed else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
         }
@@ -165,14 +165,14 @@ internal fun ComingUp(plans: List<WalletPlan>, entries: List<WalletEntry>, cats:
 @Composable
 private fun DebtRow(p: WalletPlan, entries: List<WalletEntry>, today: LocalDate, onPay: (WalletPlan) -> Unit, onOpen: (WalletPlan) -> Unit) {
     val left = debtLeft(p, entries); val due = p.due()
-    PlanRow(p.emoji.ifBlank { if (p.kind == "lent") "🤝" else "🫴" }, p.name, listOfNotNull(if (p.kind == "lent") "Owes you" else "You owe", "of ${symbol(p.currency)}${seen(p.amount)}".takeIf { left < p.amount }, due?.let { dueText(it, today) }).joinToString(" · "),
+    PlanRow(p.emoji.ifBlank { if (p.kind == "lent") "🤝" else "🫴" }, if (p.kind == "lent") WalletGreen else SpendRed, p.name, listOfNotNull(if (p.kind == "lent") "Owes you" else "You owe", "of ${symbol(p.currency)}${seen(p.amount)}".takeIf { left < p.amount }, due?.let { dueText(it, today) }).joinToString(" · "),
         symbol(p.currency) + seen(left), late = due != null && due < today, button = if (p.kind == "lent") "Got back" else "Pay back", onButton = { onPay(p) }) { onOpen(p) }
 }
 
 @Composable
 private fun BillRow(p: WalletPlan, cats: List<WalletCategory>, today: LocalDate, onPay: (WalletPlan) -> Unit, onOpen: (WalletPlan) -> Unit) {
     val due = p.due()
-    PlanRow(p.emoji.ifBlank { categoryEmoji(p.category, cats) }, p.name, listOfNotNull(due?.let { dueText(it, today).replaceFirstChar { c -> c.uppercase() } }, repeatText(p.repeats).takeIf { p.repeats != "none" }, "adds itself".takeIf { p.auto }).joinToString(" · "),
+    PlanRow(p.emoji.ifBlank { categoryEmoji(p.category, cats) }, if (cardOf(p) != null) colorOf(walletColors[3]) else categoryColor(p.category.ifBlank { "Bills" }), p.name, listOfNotNull(due?.let { dueText(it, today).replaceFirstChar { c -> c.uppercase() } }, repeatText(p.repeats).takeIf { p.repeats != "none" }, "adds itself".takeIf { p.auto }).joinToString(" · "),
         (if (p.flow == "income") "+" else "") + symbol(p.currency) + seen(p.amount), late = due != null && due < today, button = if (due != null && due <= today.plusDays(7)) (if (p.flow == "income") "Got it" else if (cardOf(p) != null) "Pay" else "Paid") else null, onButton = { onPay(p) }) { onOpen(p) }
 }
 
@@ -210,7 +210,7 @@ internal fun PlansPage(plans: List<WalletPlan>, entries: List<WalletEntry>, now:
         val old = plans.filter { it.done }.sortedByDescending { it.updatedAt ?: "9" }
         var all by remember { mutableStateOf(false) }
         if (old.isNotEmpty()) TextButton({ all = !all }, Modifier.padding(start = Space.xs, top = Space.sm)) { Text(if (all) "Hide finished ones" else "Finished (${old.size})") }
-        if (all) Box2 { old.take(50).forEach { p -> PlanRow(p.emoji.ifBlank { "✅" }, p.name, when (p.kind) { "lent" -> "Lent"; "borrowed" -> "Borrowed"; "goal" -> "Saved for"; else -> "Bill" }, symbol(p.currency) + seen(p.amount)) { onOpen(p) } } }
+        if (all) Box2 { old.take(50).forEach { p -> PlanRow(p.emoji.ifBlank { "✅" }, colorOf("#7A8594"), p.name, when (p.kind) { "lent" -> "Lent"; "borrowed" -> "Borrowed"; "goal" -> "Saved for"; else -> "Bill" }, symbol(p.currency) + seen(p.amount)) { onOpen(p) } } }
     }
 }
 
@@ -224,8 +224,8 @@ private fun GoalRow(p: WalletPlan, now: Map<String, Double>, today: LocalDate, o
     var adding by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().clickable(role = Role.Button) { onOpen(p) }.padding(horizontal = 14.dp, vertical = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(p.emoji.ifBlank { "🎯" }, fontSize = 22.sp, modifier = Modifier.width(36.dp))
-            Column(Modifier.weight(1f)) {
+            WalletSign(p.emoji.ifBlank { "🎯" }, colorOf("#2F8FD8"), 38.dp)
+            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                 Text(p.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text("$sign${seen(saved)} of ${seen(p.amount)} · ${minOf(100, Math.floor(saved * 100 / p.amount).toInt())}%", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -299,7 +299,7 @@ internal fun PlanSheet(start: WalletPlan, accounts: List<WalletAccount>, cats: L
             if (p.kind == "bill") {
                 Label("Category")
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    walletCategories(p.flow, cats).forEach { c -> FilterChip(p.category.equals(c.name, true), { p = p.copy(category = c.name) }, { Text("${c.emoji} ${c.name}") }) }
+                    walletCategories(p.flow, cats).forEach { c -> FilterChip(p.category.equals(c.name, true), { p = p.copy(category = c.name) }, { Text(c.name) }, leadingIcon = { SmallSign(c.emoji) }) }
                 }
             }
             if (same.isNotEmpty() && (p.kind == "bill" || p.kind == "goal")) {
@@ -368,13 +368,14 @@ internal fun ReportsPage(month: YearMonth, flows: List<WalletEntry>, all: List<W
             Tile("Biggest", r.biggest?.let { sign + seen(it.amount) } ?: "Nothing yet", r.biggest?.let { it.note.ifBlank { it.category } } ?: "", Modifier.weight(1f))
         }
         val where = remember(flows, month) { flows.filter { it.kind == "expense" && it.happenedOn.startsWith(month.toString()) }.groupBy { it.category.ifBlank { "Other" } }.map { (k, v) -> k to cents(v.sumOf { it.amount }) }.sortedByDescending { it.second } }
-        if (where.isNotEmpty()) { Head("Where it went"); Box2 { SpentRing(where, cats, sign) } }
+        if (where.isNotEmpty()) { Head("Where it went"); Box2 { SpentRing(where, sign) } }
         if (r.changes.isNotEmpty()) {
             Head("Against the month before", if (month == YearMonth.from(today)) "This month isn't over yet" else "")
             Box2 { r.changes.forEach { (c, a, b) ->
                 val by = cents(a - b)
                 Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("${categoryEmoji(c, cats)}  $c", Modifier.weight(1f))
+                    WalletSign(categoryEmoji(c, cats), categoryColor(c), 30.dp)
+                    Text(c, Modifier.weight(1f).padding(start = 10.dp))
                     Icon(if (by > 0) PorchIcons.Up else PorchIcons.Down, if (by > 0) "more" else "less", Modifier.size(18.dp), tint = if (by > 0) SpendRed else WalletGreen)
                     Text(sign + seen(kotlin.math.abs(by)) + if (by > 0) " more" else " less", Modifier.padding(start = 4.dp), style = MaterialTheme.typography.bodyMedium)
                 }

@@ -45,6 +45,10 @@ class WalletCardsTest {
         val rings = com.porch.app.notify.Reminders.upcoming(emptyList(), emptyList(), emptyList(), today.atStartOfDay(zone).toInstant(), zone, plans = com.porch.app.ui.apps.cardsDue(listOf(visa), now, emptyList(), today))
         assertEquals(listOf("Visa" to "Due tomorrow", "Visa" to "Due today"), rings.map { it.title to it.text })
     }
+    @Test fun `every built-in category has an icon`() {
+        val all = com.porch.app.ui.apps.expenseCategories.map { it.second } + com.porch.app.ui.apps.incomeCategories.map { it.second } + com.porch.app.ui.apps.walletIconPicks + listOf("💳", "🎯", "🤝", "🫴", "✅", "🏷️")
+        assertEquals(emptyList<String>(), all.filter { com.porch.app.ui.apps.walletIcon(it) == null })
+    }
     @Test fun `days, most used and shares`() {
         val list = listOf(e("expense", 30.0, "2026-12-02"), e("expense", 5.5, "2026-12-02", "Rent"), e("income", 90.0, "2026-12-02", "Salary"), e("transfer", 7.0, "2026-12-03", "", "b"), e("expense", 1.0, "2026-11-30", "Rent"), e("expense", 2.0, "2026-08-01", "Fun"))
         assertEquals(mapOf(2 to (90.0 to 35.5)), com.porch.app.ui.apps.dayTotals(list, java.time.YearMonth.of(2026, 12)))

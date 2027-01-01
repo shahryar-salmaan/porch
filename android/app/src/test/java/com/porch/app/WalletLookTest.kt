@@ -5,6 +5,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
@@ -82,12 +83,26 @@ class WalletLookTest {
         rule.onNodeWithContentDescription("Show amounts").performClick()
     }
 
+    /** Categories with Porch's icons, and one of your own with an icon or an emoji. */
+    @Test fun icons() {
+        MiniApps.categories.showForTests("me", listOf(com.porch.app.data.WalletCategory("k", "me", "expense", "Cat food", "🐾"), com.porch.app.data.WalletCategory("l", "me", "expense", "Pizza night", "🍕")))
+        start()
+        rule.onNodeWithContentDescription("Categories and budgets").performClick(); rule.waitForIdle(); save("wallet-categories")
+    }
+    /** The icons to choose from (the whole window is opened by the test phone: typing in a pop-up never settles here). */
+    @Test fun chooseIcon() {
+        var got = "🏷️"
+        rule.setContent { PorchTheme(theme = "dark") { val now = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(got) }; androidx.compose.material3.Surface { com.porch.app.ui.apps.IconChoice(now.value) { now.value = it; got = it } } } }
+        rule.onAllNodesWithContentDescription("🍔")[0].performClick(); rule.waitForIdle(); save("wallet-icons")
+        assertEquals("🍔", got)
+    }
+
     /** On a small phone, and with a move's extra rows, Save can still be pressed. */
     @Test @Config(sdk = [35], qualifiers = "w360dp-h640dp-xhdpi") fun saveInSightOnSmallPhones() {
         start()
         rule.onNodeWithContentDescription("Add money in or out").performClick(); rule.waitForIdle()
         listOf("7", "000").forEach { rule.onAllNodesWithText(it).onLast().performClick() }
-        save("wallet-small"); rule.onNodeWithText("Save").assertIsDisplayed()
+        save("wallet-small"); rule.onNodeWithText("Save").assertIsDisplayed(); rule.onNodeWithText("What for?").assertIsDisplayed()
         rule.onNodeWithText("Moved").performClick(); rule.waitForIdle(); save("wallet-small-move")
         val screen = 640f; val at = rule.onNodeWithText("Save").fetchSemanticsNode().boundsInWindow
         org.junit.Assert.assertTrue("Save ends at ${at.bottom / 2}", at.bottom / 2 <= screen && at.height / 2 >= 16)

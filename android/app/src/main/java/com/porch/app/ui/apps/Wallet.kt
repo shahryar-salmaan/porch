@@ -64,6 +64,9 @@ import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -467,7 +470,8 @@ private fun WhereItWent(byCategory: List<Pair<String, Double>>, cats: List<com.p
             val back by androidx.compose.animation.animateColorAsState(if (chosen == cat) MaterialTheme.colorScheme.surfaceContainerHigh else Color.Transparent, label = "chosen")
             Column(Modifier.padding(horizontal = Space.sm).clip(RoundedCornerShape(12.dp)).background(back).clickable(onClickLabel = "Show only $cat") { onPick(cat) }.padding(horizontal = Space.sm, vertical = 7.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("${every.firstOrNull { it.name.equals(cat, true) }?.emoji ?: categoryEmoji(cat, cats)}  $cat", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                    WalletSign(every.firstOrNull { it.name.equals(cat, true) }?.emoji ?: categoryEmoji(cat, cats), categoryColor(cat), 28.dp)
+                    Text(cat, Modifier.weight(1f).padding(start = 10.dp), style = MaterialTheme.typography.bodyMedium)
                     Text(
                         if (budget != null) sign + seen(amount) + " of " + seen(budget) + (if (over) "  ·  over by " + seen(cents(amount - budget)) else "  ·  " + seen(cents(budget - amount)) + " left")
                         else sign + seen(amount) + "  ·  ${Math.round(amount * 100 / spent)}%",
@@ -483,7 +487,7 @@ private fun WhereItWent(byCategory: List<Pair<String, Double>>, cats: List<com.p
         if (byCategory.size > 6) TextButton(onClick = { all = !all }, Modifier.padding(start = Space.xs)) { Text(if (all) "Show less" else "Show all ${byCategory.size}") }
         // budgets with nothing spent yet this month
         val unused = every.filter { !it.hidden && it.budget != null && byCategory.none { (c, _) -> c.equals(it.name, true) } }
-        if (unused.isNotEmpty()) Text("Nothing spent yet on " + unused.joinToString { it.emoji + " " + it.name } + ".", Modifier.padding(horizontal = Space.lg),
+        if (unused.isNotEmpty()) Text("Nothing spent yet on " + unused.joinToString { it.name } + ".", Modifier.padding(horizontal = Space.lg),
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
@@ -517,9 +521,8 @@ private fun EntryRow(e: WalletEntry, names: Map<String, String>, cats: List<com.
     val title = if (into) "From ${names[e.accountId] ?: "account"}" else if (move) "To ${names[e.toAccountId] ?: "account"}" else e.note.ifBlank { category }
     val sub = listOfNotNull(category.takeIf { !move && e.note.isNotBlank() }, e.note.takeIf { move && it.isNotBlank() }, names[e.accountId].takeIf { inside == null }, entryTime(e)).joinToString(" · ")
     Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = Space.lg, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(44.dp).clip(CircleShape).background(if (move) MaterialTheme.colorScheme.surfaceContainerHigh else categoryColor(category).copy(alpha = 0.2f)), contentAlignment = Alignment.Center) {
-            if (move) Icon(PorchIcons.Swap, null) else Text(categoryEmoji(category, cats), fontSize = 21.sp)
-        }
+        if (move) Box(Modifier.size(44.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh), contentAlignment = Alignment.Center) { Icon(PorchIcons.Swap, null) }
+        else WalletSign(categoryEmoji(category, cats), categoryColor(category), 44.dp)
         Spacer(Modifier.width(Space.md))
         Column(Modifier.weight(1f).padding(end = 8.dp)) {
             Text(title, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -562,11 +565,11 @@ internal fun EntrySheet(start: WalletEntry, accounts: List<WalletAccount>, cats:
                 }
             }
             BigAmount(amount, symbol(currency), { focus.clearFocus() }) { amount = it }
-            // only this part scrolls: the pad and Save are always in sight, on small phones too
+            // only this part scrolls: the day, what for, the pad and Save are always in sight, on small phones too
             Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
                 if (usual.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     usual.forEach { u -> AssistChip({ e = e.copy(category = u.category, note = u.note, accountId = u.accountId); amount = money(u.amount).replace(",", "") },
-                        { Text("${categoryEmoji(u.category, cats)} ${u.note.ifBlank { u.category }.take(24)} · ${money(u.amount)}") }) }
+                        { Text("${u.note.ifBlank { u.category }.take(24)} · ${money(u.amount)}") }, leadingIcon = { SmallSign(categoryEmoji(u.category, cats)) }) }
                 }
                 if (e.kind == "transfer") Text("From", style = MaterialTheme.typography.labelLarge)
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -589,11 +592,11 @@ internal fun EntrySheet(start: WalletEntry, accounts: List<WalletAccount>, cats:
                     }
                     CategoryGrid(list, e.category, cats, { newCategory = true }) { e = e.copy(category = it) }
                 }
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(true, { picking = true }, { Text(dayLabel(LocalDate.parse(e.happenedOn))) }, leadingIcon = { Icon(PorchIcons.Calendar, null, Modifier.size(16.dp)) })
-                    OutlinedTextField(e.note, { e = e.copy(note = it.take(300)) }, Modifier.weight(1f), singleLine = true, placeholder = { Text(if (e.kind == "transfer") "Note" else "What for?") })
-                }
                 if (e.kind == "transfer" && !exists) AmountField(fee, symbol(currency), { fee = it }, label = "Fee, if it cost something")
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(true, { picking = true }, { Text(dayLabel(LocalDate.parse(e.happenedOn))) }, leadingIcon = { Icon(PorchIcons.Calendar, null, Modifier.size(16.dp)) })
+                OutlinedTextField(e.note, { e = e.copy(note = it.take(300)) }, Modifier.weight(1f), singleLine = true, placeholder = { Text(if (e.kind == "transfer") "Note" else "What for?") })
             }
             if (!typing) NumberPad(amount) { amount = it }
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -700,9 +703,7 @@ private fun firstGrapheme(text: String): String {
     return if (end == java.text.BreakIterator.DONE) t else t.substring(0, end)
 }
 
-private val pickEmoji = listOf("🏷️", "☕", "🍔", "🚌", "⛽", "🏍️", "✈️", "🏥", "💄", "👕", "🎮", "📱", "🐄", "🌾", "🕌", "🧾", "🐟", "🍼", "🎓", "💰")
-
-/** Add a category, or change one: emoji, name (yours only), monthly budget, hide (built-in) or delete (yours). */
+/** Add a category, or change one: icon (or an emoji), name (yours only), monthly budget, hide (built-in) or delete (yours). */
 @Composable
 private fun CategoryDialog(cat: Cat?, kind: String, profileId: String, cats: List<com.porch.app.data.WalletCategory>, onDismiss: () -> Unit, onSaved: (String) -> Unit = {}) {
     var name by remember { mutableStateOf(cat?.name ?: "") }
@@ -725,13 +726,11 @@ private fun CategoryDialog(cat: Cat?, kind: String, profileId: String, cats: Lis
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(Space.sm)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(emoji, { emoji = firstGrapheme(it.takeLast(16)) }, Modifier.width(72.dp), singleLine = true, label = { Text("Icon") })
+                    WalletSign(emoji.ifBlank { "🏷️" }, categoryColor(name.ifBlank { "Other" }), 48.dp)
                     if (cat?.builtIn != true) OutlinedTextField(name, { name = it.take(40) }, Modifier.weight(1f), singleLine = true, label = { Text("Name") },
                         isError = taken, supportingText = { if (taken) Text("You already have this one") })
                 }
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    pickEmoji.forEach { e -> Text(e, fontSize = 24.sp, modifier = Modifier.clip(CircleShape).clickable { emoji = e }.padding(4.dp)) }
-                }
+                IconChoice(emoji) { emoji = it }
                 if (kind == "expense") OutlinedTextField(budget, { v -> budget = v.filter { it.isDigit() || it == '.' }.take(13) }, Modifier.fillMaxWidth(),
                     singleLine = true, label = { Text("Monthly budget (optional)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     supportingText = { Text("See how much is left each month.") })
@@ -744,6 +743,27 @@ private fun CategoryDialog(cat: Cat?, kind: String, profileId: String, cats: Lis
         confirmButton = { DialogConfirm(onClick = { save() }, enabled = ok) { Text("Save") } },
         dismissButton = { DialogCancel(onClick = onDismiss) { Text("Cancel") } },
     )
+}
+
+/** Porch's icons to choose from, two rows you slide through, and a place for an emoji of your own. */
+@Composable
+internal fun IconChoice(chosen: String, onPick: (String) -> Unit) {
+    val now = chosen.replace("\uFE0F", ""); val own = walletIcon(chosen) == null
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(Modifier.horizontalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            walletIconPicks.chunked((walletIconPicks.size + 2) / 3).forEach { row ->
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    row.forEach { e ->
+                        val on = e.replace("\uFE0F", "") == now
+                        Box(Modifier.size(42.dp).clip(CircleShape).background(if (on) MaterialTheme.colorScheme.primary else Color.Transparent).semantics { contentDescription = e; selected = on }.clickable(onClickLabel = "Choose this icon") { onPick(e) }, contentAlignment = Alignment.Center) {
+                            SmallSign(e, if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface, 22.dp)
+                        }
+                    }
+                }
+            }
+        }
+        OutlinedTextField(if (own) chosen else "", { onPick(firstGrapheme(it.takeLast(16)).ifBlank { "🏷️" }) }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Or an emoji of your own") })
+    }
 }
 
 /** Categories and budgets: money out and money in, built-in and yours. */
@@ -768,7 +788,7 @@ private fun CategoriesSheet(profileId: String, cats: List<com.porch.app.data.Wal
                 items(walletCategories(kind, cats, withHidden = true), key = { it.name }) { c ->
                     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { editing = c }.padding(vertical = 10.dp, horizontal = 4.dp),
                         verticalAlignment = Alignment.CenterVertically) {
-                        Text(c.emoji, fontSize = 22.sp, modifier = Modifier.width(36.dp))
+                        WalletSign(c.emoji, categoryColor(c.name).copy(alpha = if (c.hidden) 0.4f else 1f), 36.dp); Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
                             Text(c.name, color = if (c.hidden) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface)
                             val sub = listOfNotNull(c.budget?.let { "Budget ৳" + money(it) + " a month" }, "Hidden".takeIf { c.hidden }, "Yours".takeIf { !c.builtIn })

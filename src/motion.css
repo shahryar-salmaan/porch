@@ -6,6 +6,9 @@
 .motion-buy[data-holding]::before { animation: hold-fill .7s linear both; }
 @keyframes hold-fill { from { transform: scaleX(0); } }
 @media (prefers-reduced-motion: no-preference) {
+  .motion-buy span { animation: buy-words .18s ease-out; }
+  .just-bought { animation: got-it .5s cubic-bezier(.2,1.8,.4,1); }
+  .just-bought .sparks i { animation: spark .9s ease-out both; }
   input[type='checkbox'].switch:active::after { scale: 1.24 .84; }
   input[type='checkbox'].switch::after { transition: transform .21s ease, scale .21s cubic-bezier(.2,1.7,.4,1); }
   .motion-buy span { transition: transform .18s ease-out; }
@@ -45,3 +48,6 @@
   .motion-buy[data-holding]::before { animation-timing-function: step-end; }
 }
 @keyframes love-still { to { opacity: 0; } }
+@keyframes buy-words { from { opacity: 0; } }
+@keyframes got-it { from { transform: scale(.94); } }
+@keyframes spark { from { transform: none; opacity: 1; } to { transform: translate(var(--x), var(--y)) scale(.4); opacity: 0; } }

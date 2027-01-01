@@ -1,11 +1,8 @@
 package com.porch.app.ui.apps
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -22,6 +19,8 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -317,6 +316,8 @@ fun ShopSheet(item: ShopItem, shop: Shop, onDismiss: () -> Unit, onShop: (Shop) 
     var busy by remember { mutableStateOf(false) }
     var picking by remember { mutableStateOf(false) }
     var to by remember { mutableStateOf<PickedPerson?>(null) }
+    var bought by remember { mutableStateOf<String?>(null) }   // what the sheet says once it is paid
+    val buzz = LocalHapticFeedback.current
     // Trying the same again keeps its number, so it can't be paid twice.
     val request = remember(item.id, to?.id) { java.util.UUID.randomUUID().toString() }
     PorchSheet(item.name, onDismiss = onDismiss) { close ->
@@ -330,8 +331,23 @@ fun ShopSheet(item: ShopItem, shop: Shop, onDismiss: () -> Unit, onShop: (Shop) 
                 busy = false
             }
         }
+        // buying stays in the sheet: what you got takes the place of the buttons
+        fun buy() {
+            if (busy || bought != null) return
+            busy = true
+            scope.launch {
+                attempt { Repo.buyShopItem(item.id, item.price, to?.id, request) }
+                    .onSuccess {
+                        bought = to?.let { "${it.name} got your gift" } ?: "${item.name} is yours"
+                        buzz.performHapticFeedback(HapticFeedbackType.Confirm)
+                    }
+                    .onFailure { AppState.toast(Errors.message(it)) }
+                attempt { loadShop() }.onSuccess(onShop)
+                busy = false
+            }
+        }
         ShopSheetBody(item, shop, to?.let { Wearer(it.name, it.username, it.avatar) } ?: Wearer(me.active.displayName, me.active.username, me.active.avatarUrl, me.active.coverUrl), to?.name, busy, me.staffRole == "owner",
-            onBuy = { run(to?.let { "${it.name} got your gift" } ?: "${item.name} is yours") { Repo.buyShopItem(item.id, item.price, to?.id, request) } },
+            bought = bought, onDone = { close {} }, onBuy = ::buy,
             onWear = { on -> run(null) { Repo.wearShopItem(item.kind, item.id.takeIf { on }) } },
             onGive = { if (to == null) picking = true else to = null },
             onOwner = { price, sale -> run("Saved") { Repo.ownerShopItem(item.id, price, sale) } })
@@ -345,102 +361,47 @@ fun ShopSheet(item: ShopItem, shop: Shop, onDismiss: () -> Unit, onShop: (Shop) 
 @Composable
 internal fun ShopSheetBody(
     item: ShopItem, shop: Shop, who: Wearer, giftTo: String?, busy: Boolean, owner: Boolean,
-    onBuy: () -> Unit, onWear: (Boolean) -> Unit, onGive: () -> Unit, onOwner: (Long, Boolean) -> Unit,
+    onBuy: () -> Unit, onWear: (Boolean) -> Unit, onGive: () -> Unit, onOwner: (Long, Boolean) -> Unit, bought: String? = null, onDone: () -> Unit = {},
 ) {
     val enough = shop.balance >= item.price
     val grey = MaterialTheme.colorScheme.onSurfaceVariant
     Column(Modifier.fillMaxWidth().padding(horizontal = Space.xl), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Space.sm)) {
-        if (item.kind == "theme") Box(Modifier.padding(vertical = Space.md)) { ThemeTalk(item, who) }
-        else if (item.kind == "bubble") com.porch.app.ui.components.BubbleTalk(item, Modifier.padding(vertical = Space.md))
-        // a theme colours the whole top of a profile and an effect falls over it: a small piece looked nothing like it
-        else ShopPreview(who, (if (giftTo == null) shop.look() else emptyMap()) + (item.kind to item), whole = item.kind == "profile" || item.kind == "effect")
+        JustBought(bought != null) {
+            if (item.kind == "theme") Box(Modifier.padding(vertical = Space.md)) { ThemeTalk(item, who) }
+            else if (item.kind == "bubble") com.porch.app.ui.components.BubbleTalk(item, Modifier.padding(vertical = Space.md))
+            // a theme colours the whole top of a profile and an effect falls over it: a small piece looked nothing like it
+            else ShopPreview(who, (if (giftTo == null) shop.look() else emptyMap()) + (item.kind to item), whole = item.kind == "profile" || item.kind == "effect")
+        }
+        if (bought != null) return@Column BoughtWords(bought, when {
+            giftTo != null -> "They choose if they use it."
+            item.kind == "theme" -> "To use it, open a chat, then Customize."
+            else -> "You're wearing it now. Change it any time from your profile."
+        }, shop.balance, onDone)
         Text(when { giftTo != null -> "$giftTo gets it at once and chooses if they use it."; item.kind == "theme" -> "Yours to keep, for any of your chats: open the chat, then Customize."; else -> (if (item.price == 0L) "Free for everyone, and yours to keep." else "Pay once and keep it.") },
             style = MaterialTheme.typography.bodyMedium, color = grey, textAlign = TextAlign.Center, modifier = Modifier.padding(bottom = Space.sm))
         if (giftTo != null) {
             DialogConfirm(onBuy, Modifier.fillMaxWidth(), enabled = !busy && enough && item.onSale) { Text(if (item.price == 0L) "Give it, free" else "Give for ${coins(item.price)} coins") }
             DialogCancel(onGive, Modifier.fillMaxWidth(), enabled = !busy) { Text("Back") }
         } else {
-            if (!item.owned && item.onSale) key(item.id, item.price) {
-                ShopPurchase(item.price, busy, enough, onBuy)
-            }
+            if (!item.owned && item.onSale) key(item.id, item.price) { ShopPurchase(item.price, busy, enough, onBuy, onGive) }
             if (item.owned && item.kind != "theme") DialogConfirm({ onWear(!shop.wears(item)) }, Modifier.fillMaxWidth(), enabled = !busy) { Text(if (shop.wears(item)) "Take it off" else "Use it") }
-            if (item.onSale) DialogCancel(onGive, Modifier.fillMaxWidth(), enabled = !busy && enough) { Text("Give to a friend") }
+            if (item.onSale && item.owned) DialogCancel(onGive, Modifier.fillMaxWidth(), enabled = !busy && enough) { Text("Give to a friend") }
         }
         if (item.onSale && item.price > 0 && (giftTo != null || !item.owned || !enough)) Text(if (enough) "${coins(shop.balance - item.price)} left after this" else "You need ${coins(item.price - shop.balance)} more coins",
             style = MaterialTheme.typography.bodySmall, color = grey)
-        if (owner && giftTo == null) {
+        var tools by remember(item.id) { mutableStateOf(false) }
+        if (owner && giftTo == null && !tools) androidx.compose.material3.TextButton({ tools = true }) { Text("Change price or hide · only you see this", color = grey) }
+        if (owner && giftTo == null && tools) {
             var price by remember(item.id, item.price) { mutableStateOf(item.price.toString()) }
             val n = price.toLongOrNull() ?: -1
             OutlinedTextField(price, { v -> price = v.filter { it in '0'..'9' }.take(7) }, Modifier.fillMaxWidth().padding(top = Space.md), singleLine = true, shape = RoundedCornerShape(14.dp),
-                label = { Text("Price (only you see this)") }, leadingIcon = { CoinMark(24.dp) }, isError = n !in 1..1_000_000, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                label = { Text("Price") }, leadingIcon = { CoinMark(24.dp) }, isError = n !in 1..1_000_000, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
             Row(horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
                 DialogCancel({ onOwner(n, item.onSale) }, Modifier.weight(1f), enabled = !busy && n in 0..1_000_000 && n != item.price) { Text("Save price") }
                 DialogCancel({ onOwner(item.price, !item.onSale) }, Modifier.weight(1f), enabled = !busy) { Text(if (item.onSale) "Hide from shop" else "Show in shop") }
             }
         }
     }
-}
-
-// The button retains its normal keyboard and accessibility click. The observer never consumes input
-// or sends a purchase. Only a completed click can commit, including after a scroll cancels a hold.
-@Composable
-private fun ShopPurchase(price: Long, busy: Boolean, enough: Boolean, buy: () -> Unit) {
-    var review by remember { mutableStateOf(false) }
-    var holding by remember { mutableStateOf(false) }
-    var ready by remember { mutableStateOf(false) }
-    var pull by remember { mutableFloatStateOf(0f) }
-    val offset = androidx.compose.animation.core.animateFloatAsState(pull, label = "button pull")
-    val fill = androidx.compose.animation.core.animateFloatAsState(if (holding) 1f else 0f,
-        androidx.compose.animation.core.tween(if (holding) 700 else 90, easing = androidx.compose.animation.core.LinearEasing), label = "hold")
-    val label = if (price == 0L) "Get it free" else "Buy for ${coins(price)} coins"
-    val watch = Modifier.pointerInput(price, busy, enough, review) {
-        if (busy || !enough || review || price == 0L) return@pointerInput
-        try {
-            awaitEachGesture {
-                val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                ready = false
-                holding = true
-                pull = (down.position.x - size.width / 2f) * .035f
-                while (true) {
-                    val event = awaitPointerEvent(PointerEventPass.Initial)
-                    val p = event.changes.firstOrNull { it.id == down.id }
-                    if (p == null || event.changes.size > 1 || p.position.x !in 0f..size.width.toFloat() ||
-                        p.position.y !in 0f..size.height.toFloat()) break
-                    if (!p.pressed) {
-                        ready = p.uptimeMillis - down.uptimeMillis >= 700L
-                        awaitPointerEvent(PointerEventPass.Final)
-                        break
-                    }
-                    if (awaitPointerEvent(PointerEventPass.Final).changes.any { it.isConsumed }) break
-                }
-                holding = false
-                pull = 0f
-                ready = false
-            }
-        } finally {
-            holding = false
-            pull = 0f
-            ready = false
-        }
-    }
-    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(50))) {
-        DialogConfirm({
-            if (price == 0L || review || ready) {
-                review = false
-                buy()
-            } else review = true
-        }, Modifier.fillMaxWidth().then(watch), enabled = !busy && enough) {
-            if (busy) androidx.compose.material3.CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-            else Text(if (review) "Confirm · $label" else label, modifier = Modifier.graphicsLayer { translationX = offset.value })
-        }
-        if (holding) Box(Modifier.matchParentSize().graphicsLayer {
-            transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, .5f)
-            scaleX = fill.value
-        }.background(Color.White.copy(alpha = .2f)))
-    }
-    if (review && !busy) DialogCancel({ review = false }, Modifier.fillMaxWidth()) { Text("Cancel") }
-    else if (price > 0L && enough && !busy) Text("Hold and release to buy, or tap twice to confirm.",
-        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 /**
