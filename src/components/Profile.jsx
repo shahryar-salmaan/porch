@@ -1,3 +1,4 @@
+import { forgetMe } from '../lib/profileBundle.js';
 import { callFirst } from '../lib/callFirst.js';
 import { LINK_KINDS } from '../lib/verification.js';
 import { useLook } from '../lib/looks.js';
@@ -307,6 +308,7 @@ export default function Profile({ username }) {
                 if (!(await callFirst())) return;
                 const { error } = await supabase.rpc('set_active_profile', { p: profile.id });
                 if (error) return showError(error);
+                forgetMe();
                 window.location.reload();
               }}>
                 {profile.is_page ? t('switchToPage') : t('switchToProfile')}

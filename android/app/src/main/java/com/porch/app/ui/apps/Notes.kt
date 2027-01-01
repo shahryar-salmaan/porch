@@ -686,7 +686,9 @@ fun NoteEditor(id: String?, kind: String = "note", label: String? = null, still:
     fun jump(to: MiniNote) { saved = saved.copy(title = to.title, body = to.body, checklist = to.checklist); keys = freshKeys(saved); lastStep[0] = 0 }
     fun undo() { past.lastOrNull()?.let { future = future + saved; past = past.dropLast(1); jump(it) } }
     fun redo() { future.lastOrNull()?.let { past = past + saved; future = future.dropLast(1); jump(it) } }
-    val note = saved
+    // Taken together with the note: a line that is just going away must still find its own number, not look in the
+    // shorter list (removing the last line closed Porch, 1 Jan 2027).
+    val note = saved; val ids = keys
     var colors by remember { mutableStateOf(false) }
     var addingLabel by remember { mutableStateOf(false) }
     var remindStep by remember { mutableStateOf(0) }           // 1: pick a day, 2: pick a time
@@ -843,20 +845,20 @@ fun NoteEditor(id: String?, kind: String = "note", label: String? = null, still:
                     modifier = Modifier.fillMaxWidth().padding(bottom = 24.dp).focusRequester(bodyFocus),
                     decorationBox = { inner -> if (note.body.isEmpty()) Text("Note", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant); inner() })
             } else {
-                fun set(to: List<CheckItem>, k: List<Int> = keys) = edit(note.copy(checklist = to), k)
+                fun set(to: List<CheckItem>, k: List<Int> = ids) = edit(note.copy(checklist = to), k)
                 fun addAfter(i: Int) {
                     if (list.size >= 200) return
                     val k = nextKey[0]++
-                    set(list.toMutableList().apply { add(i + 1, CheckItem()) }, keys.toMutableList().apply { add(i + 1, k) }); focusKey = k
+                    set(list.toMutableList().apply { add(i + 1, CheckItem()) }, ids.toMutableList().apply { add(i + 1, k) }); focusKey = k
                 }
                 fun remove(i: Int) {
-                    set(list.filterIndexed { j, _ -> j != i }, keys.filterIndexed { j, _ -> j != i }); focusKey = keys.getOrNull(if (i > 0) i - 1 else 1)
+                    set(list.filterIndexed { j, _ -> j != i }, ids.filterIndexed { j, _ -> j != i }); focusKey = ids.getOrNull(if (i > 0) i - 1 else 1)
                 }
                 // unticked first, then ticked, like Keep
                 val open = list.indices.filter { !list[it].d }
                 val done = list.indices.filter { list[it].d }
                 @Composable fun Line(i: Int, modifier: Modifier) = CheckLine(
-                    list[i], modifier, focus = focusKey == keys[i], onFocused = { focusKey = null },
+                    list[i], modifier, focus = focusKey == ids[i], onFocused = { focusKey = null },
                     onTick = { haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.Confirm); set(list.toMutableList().also { it[i] = list[i].copy(d = !list[i].d) }) },
                     onText = { v -> edit(note.copy(checklist = list.toMutableList().also { it[i] = list[i].copy(t = v.take(300)) })) },
                     onNext = { addAfter(i) }, onRemove = { remove(i) },
@@ -864,12 +866,12 @@ fun NoteEditor(id: String?, kind: String = "note", label: String? = null, still:
                         val at = open.indexOf(i); val to = open.getOrNull(at + by)
                         if (to != null) {
                             haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.SegmentTick)
-                            set(list.toMutableList().apply { add(to, removeAt(i)) }, keys.toMutableList().apply { add(to, removeAt(i)) })
+                            set(list.toMutableList().apply { add(to, removeAt(i)) }, ids.toMutableList().apply { add(to, removeAt(i)) })
                         }
                         to != null
                     },
                 )
-                items(open, key = { "i${keys[it]}" }) { i -> Line(i, Modifier.animateItem()) }
+                items(open, key = { "i${ids[it]}" }) { i -> Line(i, Modifier.animateItem()) }
                 if (list.size < 200) item(key = "add") {
                     TextButton(onClick = { addAfter(open.lastOrNull() ?: -1) }, Modifier.animateItem()) {
                         Icon(PorchIcons.Plus, null); Spacer(Modifier.width(6.dp)); Text("List item")
@@ -883,7 +885,7 @@ fun NoteEditor(id: String?, kind: String = "note", label: String? = null, still:
                             Text(if (done.size == 1) "1 ticked item" else "${done.size} ticked items", Modifier.padding(start = 12.dp), style = MaterialTheme.typography.labelLarge)
                         }
                     }
-                    if (!foldDone) items(done, key = { "i${keys[it]}" }) { i -> Line(i, Modifier.animateItem()) }
+                    if (!foldDone) items(done, key = { "i${ids[it]}" }) { i -> Line(i, Modifier.animateItem()) }
                 }
                 item(key = "end") { Spacer(Modifier.height(160.dp)) }
             }

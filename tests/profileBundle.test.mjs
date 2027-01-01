@@ -42,3 +42,26 @@ test('legacy servers and read-only views use the previous reads', async () => {
     assert.deepEqual(tables, ['profile_owners','account_settings','page_admins']);
   }
 });
+
+test('your profiles are remembered per account, and forgotten on sign-out', async () => {
+  const { forgetMe, rememberMe, rememberedMe, whoAmI } = await import('../src/lib/profileBundle.js');
+  const store = Object.create({
+    getItem(k) { return Object.hasOwn(this, k) ? this[k] : null; }, setItem(k, v) { this[k] = v; }, removeItem(k) { delete this[k]; },
+  });
+  const p = (id, created_at) => ({ id, created_at });
+  const answer = { owned: [{ is_main: false, profile: p('b', '2026-01-02') }, { is_main: true, profile: p('a', '2026-01-03') }, { profile: null }],
+    settings: { active_profile: 'b' }, pages: [{ role: 'admin', page: p('pg', '2026-01-01') }] };
+  const now = whoAmI(answer);
+  assert.deepEqual(now.list.map((x) => x.id), ['a', 'b', 'pg']);
+  assert.equal(now.active, 'b');
+  assert.equal(whoAmI({ ...answer, settings: null }).active, 'a');
+  assert.equal(whoAmI({ owned: [], pages: [] }), null);
+  rememberMe('one', now, store); store.setItem('porch-other', 'stays');
+  assert.deepEqual(rememberedMe('one', store), now);
+  assert.equal(rememberedMe('two', store), null);          // never another account's
+  store.setItem('porch:me:two', '{"list":[],"active":"x"}');
+  assert.equal(rememberedMe('two', store), null);
+  forgetMe(store);
+  assert.equal(rememberedMe('one', store), null);
+  assert.equal(store.getItem('porch-other'), 'stays');
+});
