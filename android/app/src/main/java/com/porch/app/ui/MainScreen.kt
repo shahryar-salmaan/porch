@@ -174,7 +174,7 @@ fun PorchRoot() {
                 // the owner's read-only view: the same app, started fresh as the other person
                 val view by com.porch.app.data.ViewAs.now.collectAsState()
                 androidx.compose.runtime.key(view?.session, s.me.accountId) {   // another account starts fresh too: "Starting" can pass too quickly to be drawn, and its open menu stayed (Dec 2026)
-                    view?.let { v -> com.porch.app.ui.profile.ViewFrame(v.profile) { MainScreen() } } ?: MainScreen()
+                    view?.let { v -> com.porch.app.ui.profile.ViewFrame(v.profile) { MainScreen() } } ?: com.porch.app.ui.home.WelcomeFirst { MainScreen() }
                 }
                 // "Add another account": over the app, which waits underneath
                 val adding by com.porch.app.data.Accounts.adding.collectAsState()
@@ -222,7 +222,7 @@ fun MainScreen() {
     val context = LocalContext.current
     val snackbar = remember { SnackbarHostState() }
     fun write(to: ComposeRoute) { if (com.porch.app.data.ViewAs.on) AppState.toast("This is a read-only view: you can't post here.") else nav.navigate(to) }
-    com.porch.app.notify.BackgroundRunPrompt()
+    if (!com.porch.app.ui.home.Welcome.isNew(AppState.me, days = 1)) com.porch.app.notify.BackgroundRunPrompt()   // the first day asks for nothing more
     val entry by nav.currentBackStackEntryAsState()
     val dest = entry?.destination
     val onTab = dest == null || dest.hasRoute(HomeRoute::class)
@@ -284,7 +284,7 @@ fun MainScreen() {
         val s = PorchApp.settings.current()
         // Notifications and chat heads: offered together, only while one is off (a few times at most).
         kotlinx.coroutines.delay(1500)
-        if (!com.porch.app.data.ViewAs.on && com.porch.app.ui.components.Setup.shouldShow(context)) {
+        if (!com.porch.app.data.ViewAs.on && !com.porch.app.ui.home.Welcome.isNew(AppState.me, days = 1) && com.porch.app.ui.components.Setup.shouldShow(context)) {
             com.porch.app.ui.components.Setup.markShown(context)
             askNotifications = true
         }

@@ -155,6 +155,7 @@ internal fun suggestionReason(s: Suggestion): String? = when (s.reason) {
     "mutual" -> if (s.mutualCount > 1) "Friends with ${s.reasonName} and ${s.mutualCount - 1} more" else "Friends with ${s.reasonName}"
     "followed_by" -> "Followed by ${s.reasonName}"
     "new" -> "New on Porch"
+    "posts" -> "Posts often"
     else -> null
 }
 

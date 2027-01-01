@@ -110,6 +110,11 @@ data class FeedPost(
     @SerialName("ranked_at") val rankedAt: String? = null,
     /** It makes sense to ask "Interested?" about it (112). */
     val ask: Boolean = false,
+    /** In the feeds (183): one comment to read under the post, or else somebody you follow who liked it. */
+    val peek: CommentPeek? = null,
+    @SerialName("liked_by") val likedBy: TagRef? = null,
+    /** You follow few people (183): For You offers some a little way down. */
+    @SerialName("few_followed") val fewFollowed: Boolean = false,
     /** On a profile: shown because this person reposted it (when, and who). */
     @kotlinx.serialization.Transient val repostedBy: TagRef? = null,
     @kotlinx.serialization.Transient val repostedAt: String? = null,
@@ -124,6 +129,10 @@ data class TagRef(
     val username: String = "",
     @SerialName("display_name") val displayName: String = "",
 )
+
+/** One comment under a post in the feeds (183), cut to one line. */
+@Serializable
+data class CommentPeek(val id: Long, @SerialName("author_id") val authorId: String, val username: String = "", val name: String = "", val avatar: String? = null, val text: String = "")
 
 /** One person's reaction to a post. */
 @Serializable

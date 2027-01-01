@@ -354,7 +354,7 @@ internal fun PlanSheet(start: WalletPlan, accounts: List<WalletAccount>, cats: L
 
 /** How the month went, what changed, and how everything together grew. [all] is of one currency, debts left out in [flows]. */
 @Composable
-internal fun ReportsPage(month: YearMonth, flows: List<WalletEntry>, all: List<WalletEntry>, accounts: List<WalletAccount>, cats: List<WalletCategory>, sign: String, onExport: () -> Unit) {
+internal fun ReportsPage(month: YearMonth, flows: List<WalletEntry>, all: List<WalletEntry>, accounts: List<WalletAccount>, cats: List<WalletCategory>, sign: String, onImport: () -> Unit = {}, onExport: () -> Unit) {
     val today = LocalDate.now()
     val r = remember(flows, month, today) { reportOf(flows, month, today) }
     val worth = remember(accounts, all, month) { worthByMonth(accounts, all, month) }
@@ -391,6 +391,7 @@ internal fun ReportsPage(month: YearMonth, flows: List<WalletEntry>, all: List<W
             }
         }
         if (!ViewAs.on) TextButton(onExport, Modifier.padding(start = Space.sm, top = Space.sm)) { Icon(PorchIcons.Download, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Save everything as a table (Excel)") }
+        if (!ViewAs.on) TextButton(onImport, Modifier.padding(start = Space.sm)) { Icon(PorchIcons.FileIn, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Bring in from another app") }
     }
 }
 

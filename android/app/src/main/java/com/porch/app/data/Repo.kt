@@ -1439,6 +1439,11 @@ object Repo {
     suspend fun peopleSuggestions(): List<Suggestion> =
         rpcList("people_suggestions", buildJsonObject { put("p_limit", 30) })
 
+    /** For somebody new (184): who they know, then people who really post. Before that update: the usual suggestions. */
+    suspend fun peopleToStart(): List<Suggestion> = try {
+        rpcList("people_to_start", buildJsonObject { put("p_limit", 15) })
+    } catch (e: io.github.jan.supabase.postgrest.exception.PostgrestRestException) { if (e.code == "PGRST202") peopleSuggestions() else throw e }
+
     suspend fun hideSuggestion(me: String, other: String) {
         try {
             db.from("suggestion_hides").insert(buildJsonObject { put("profile_id", me); put("hidden", other) })

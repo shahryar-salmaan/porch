@@ -18,7 +18,9 @@ import PostCard, { QuotedPost } from './PostCard.jsx';
 import { AUDIENCES, loadPost, loadPosts, loadReposts, loadSavedPosts, loadTagPosts } from '../lib/posts.js';
 import StoriesRow from './Stories.jsx';
 import Birthdays from './Birthdays.jsx';
-import { AskInterest, CaughtUp } from './FeedCards.jsx';
+import { SayHello } from './Welcome.jsx';
+import { isNewPerson } from '../lib/welcome.js';
+import { AskInterest, CaughtUp, SomePeople, peopleAbove } from './FeedCards.jsx';
 import { PlacePicker } from './PlacePicker.jsx';
 import { didAsk, mayAsk, pickAsk } from '../lib/feedAsk.js';
 import { viewAs } from '../lib/viewAs.js';
@@ -67,6 +69,7 @@ export default function Feed() {
         ))}
       </div>
       <AddPhotoCard />
+      <SayHello />
       <GenderQuestion />
       <StoriesRow />
       <Birthdays />
@@ -80,14 +83,14 @@ export default function Feed() {
 
 // New here without a picture: a friendly nudge to add one (friends find you faster).
 function AddPhotoCard() {
-  const { me, refreshMe } = useApp();
+  const { me, profiles, refreshMe } = useApp();
   const t = useT();
   const key = `porch.addphoto.later.${me?.id}`;
   const [hidden, setHidden] = useState(() => localStorage.getItem(key) === '1');
   const [busy, setBusy] = useState(false);
   const [cropping, setCropping] = useState(null);
   const input = useRef(null);
-  if (!me || me.avatar_url || me.is_page || me.is_bot || hidden) return null;
+  if (!me || me.avatar_url || me.is_page || me.is_bot || hidden || isNewPerson(me, profiles)) return null;
   const pick = async (file) => {
     if (!file) return;
     setBusy(true);
@@ -679,6 +682,7 @@ export function PostList({ authorId = null, friendsOnly = false, followingOnly =
     || (olderPin?.post.id === pin.id && olderPin.post.author_id === authorId ? olderPin : null));
   const displayed = top ? [top, ...items.filter(i => i.key !== top.key)] : items;
   const asks = ranked && homeFeed && !viewAs ? asksFor(me.id, displayed.map((i) => i.post)) : null;
+  const people = ranked && homeFeed ? peopleAbove(displayed.map((i) => i.post), me.id) : null;
   const firstAgain = ranked ? displayed.find((i) => i.post.again)?.key : null;
   if (displayed.length === 0) {
     return (
@@ -695,8 +699,9 @@ export function PostList({ authorId = null, friendsOnly = false, followingOnly =
       {displayed.map((i) => (
         <Fragment key={i.key}>
         {i.key === firstAgain && (
-          <CaughtUp />
+          <CaughtUp people={!people} />
         )}
+        {i.post.id === people && <SomePeople />}
         {ranked && i.post.back && <p className="back-again muted small"><Icon name="comment" size={14} /> {t('newSinceSeen')}</p>}
         <MutedFold post={i.post} off={Boolean(postId)}>
         <PostCard

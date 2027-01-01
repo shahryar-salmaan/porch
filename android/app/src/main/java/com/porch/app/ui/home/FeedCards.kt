@@ -19,6 +19,7 @@ import com.porch.app.ui.components.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
@@ -68,6 +69,43 @@ internal object AskRest {
     fun over(me: String) = System.currentTimeMillis() - prefs.getLong(me, 0) >= 3 * 3_600_000L
     fun start(me: String) = prefs.edit().putLong(me, System.currentTimeMillis()).apply()
 }
+
+/** People to follow partway down For You, for who follows few (183): once a day, and it stays while Porch is open. */
+internal object PeopleRest {
+    const val AFTER = 5
+    private var showing: String? = null
+    fun may(me: String): Boolean {
+        if (showing == me) return true
+        val prefs = com.porch.app.PorchApp.instance.getSharedPreferences("feed_ask", 0)
+        if (System.currentTimeMillis() - prefs.getLong("people-$me", 0) < 20 * 3_600_000L) return false
+        prefs.edit().putLong("people-$me", System.currentTimeMillis()).apply(); showing = me
+        return true
+    }
+    /** The post they stand above, or null: only when enough new posts come first. */
+    fun above(posts: List<FeedPost>, me: String?, mayShow: (String) -> Boolean = ::may): Long? {
+        val at = posts.getOrNull(AFTER) ?: return null
+        return if (me == null || ViewAs.on || !posts[0].fewFollowed || posts.take(AFTER + 1).any { it.again } || !mayShow(me)) null else at.id
+    }
+}
+
+/** One quiet line under a post in the feeds (183): a comment to read, or somebody you follow who liked it. Never both. */
+@Composable
+internal fun PostTalk(post: FeedPost, likes: Long, onLikes: () -> Unit, onComments: () -> Unit) {
+    val peek = post.peek; val by = post.likedBy
+    if (peek != null) {
+        val muted by com.porch.app.data.MutedWords.words.collectAsState()
+        if (com.porch.app.data.MutedWords.match(peek.text, muted) != null) return
+        Row(Modifier.fillMaxWidth().clickable(onClickLabel = "Open the comments", onClick = onComments).padding(start = Space.lg, end = Space.lg, top = 2.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Avatar(peek.avatar, peek.name, 22.dp, id = peek.authorId)
+            Text(androidx.compose.ui.text.buildAnnotatedString {
+                pushStyle(androidx.compose.ui.text.SpanStyle(color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold)); append(peek.name); pop()
+                append("  " + com.porch.app.data.MentionNames.plain(peek.text))
+            }, Modifier.padding(start = 8.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    } else if (by != null && likes > 0) Text(likedWords(by.displayName, likes), Modifier.fillMaxWidth().clickable(onClickLabel = "See who reacted", onClick = onLikes).padding(start = Space.lg, end = Space.lg, top = 2.dp, bottom = 14.dp),
+        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+}
+internal fun likedWords(name: String, likes: Long) = if (likes < 2) "$name liked this" else "$name and ${likes - 1} other${if (likes == 2L) "" else "s"} liked this"
 
 /** The question under a post. [answer]: null not yet, 1 yes, -1 no. */
 @Composable

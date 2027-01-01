@@ -1,3 +1,4 @@
+import { isNewPerson } from '../lib/welcome.js';
 import { useEffect, useRef, useState } from 'react';
 import { supabase } from '../supabase.js';
 import { useApp } from '../lib/live.js';
@@ -69,10 +70,10 @@ export function ReportProblem() {
 
 /** Home asks once, in a small card. This is also where the website tells its facts, once a week. */
 export function GenderQuestion() {
-  const { me } = useApp();
+  const { me, profiles } = useApp();
   const t = useT();
   const [show, setShow] = useState(false);
-  const page = me?.is_page || me?.is_bot;
+  const page = me?.is_page || me?.is_bot || isNewPerson(me, profiles); // not in the first days: it stood at sign-up
   useEffect(() => {
     tellFacts().catch(() => {});
     if (!page && me?.id) shouldAskGender(me.id).then(setShow, () => {});

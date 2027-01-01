@@ -94,6 +94,14 @@ fun AuthScreen(adding: String? = null, onCancel: () -> Unit = {}) {
         usernameState = runCatching { Repo.usernameStatus(username) }.getOrDefault("")
     }
 
+    // Offered from the name until somebody types one of their own.
+    var ownUsername by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(name, mode, ownUsername) {
+        if (mode != Mode.SignUp || ownUsername) return@LaunchedEffect
+        delay(500)
+        username = com.porch.app.ui.components.usernamesFrom(name).firstOrNull { u -> runCatching { Repo.usernameStatus(u) }.getOrNull() == "ok" } ?: ""
+    }
+
     fun switchTo(m: Mode) { clearCode(); mode = m; error = null; notice = null; triedSubmit = false }
 
     val emailOk = Regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$").matches(email.trim())
@@ -206,7 +214,7 @@ fun AuthScreen(adding: String? = null, onCancel: () -> Unit = {}) {
                             modifier = Modifier.fillMaxWidth(),
                         )
                         OutlinedTextField(
-                            value = username, onValueChange = { username = cleanUsername(it) }, label = { Text("Username") },
+                            value = username, onValueChange = { username = cleanUsername(it); ownUsername = username.isNotEmpty() }, label = { Text("Username") },
                             prefix = { Text("@") }, singleLine = true,
                             keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Next),
                             isError = usernameState == "taken" || usernameState == "bad_username" || Errors.usernameLength(usernameState) != null,
@@ -268,13 +276,6 @@ fun AuthScreen(adding: String? = null, onCancel: () -> Unit = {}) {
                         busy = busy,
                         onClick = { submit() },
                     )
-                    if (m == Mode.SignUp) {
-                        Text(
-                            "Please confirm your email to finish.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
                 }
             }
         }
@@ -288,6 +289,10 @@ fun AuthScreen(adding: String? = null, onCancel: () -> Unit = {}) {
             Modifier.widthIn(max = 480.dp).fillMaxWidth(), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
         )
         Spacer(Modifier.height(Space.sm))
+        // New here: a button as clear as signing in, not a line of text at the bottom.
+        if (mode == Mode.SignIn) androidx.compose.material3.OutlinedButton(onClick = { switchTo(Mode.SignUp) }, modifier = Modifier.padding(top = Space.md).widthIn(max = 480.dp).fillMaxWidth().height(52.dp)) {
+            Text("Create an account", color = MaterialTheme.colorScheme.onBackground, style = MaterialTheme.typography.titleSmall)
+        } else {
         val (question, action) = if (mode == Mode.SignUp) "Already on Porch?" to "Sign in" else "New to Porch?" to "Create an account"
         TextButton(onClick = { switchTo(if (mode == Mode.SignUp) Mode.SignIn else Mode.SignUp) }) {
             Text(
@@ -297,6 +302,7 @@ fun AuthScreen(adding: String? = null, onCancel: () -> Unit = {}) {
                 },
                 style = MaterialTheme.typography.bodyLarge,
             )
+        }
         }
     }
     }

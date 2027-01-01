@@ -48,7 +48,7 @@ internal fun GenderQuestion() {
     val scope = rememberCoroutineScope()
     LaunchedEffect(me.id) {
         attempt { PersonFacts.tell() }
-        if (me.active.isPage || me.active.isBot) return@LaunchedEffect
+        if (me.active.isPage || me.active.isBot || com.porch.app.ui.home.Welcome.isNew(me)) return@LaunchedEffect   // not in the first days: it stood at sign-up
         attempt {
             val id = Repo.accountId()
             if (id != null && !PersonFacts.askedBefore(id) && PersonFacts.gender() == "") account = id
