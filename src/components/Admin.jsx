@@ -409,7 +409,7 @@ function Users({ openPerson }) {
         {rows?.map((u) => (
           <PersonLine key={u.id} p={u} onOpen={openPerson}>
             <span className="admin-tags">
-              {u.role && <span className="pill">{t(`job_${u.role}`)}</span>}
+              {u.role && !u.is_bot && !u.is_page && <span className="pill">{t(`job_${u.role}`)}</span>}
               {u.is_page && <span className="pill">{t('adm_page')}</span>}
               {u.is_bot && <span className="pill">{t('adm_bot')}</span>}
               {!u.is_main && !u.is_page && !u.is_bot && <span className="pill">{t('adm_altProfile')}</span>}
@@ -519,7 +519,7 @@ function PersonPanel({ id, onClose }) {
             </div>
           </div>
           <div className="admin-tags">
-            {d.role && <span className="pill">{t(`job_${d.role}`)}</span>}
+            {d.role && !d.is_bot && !d.is_page && <span className="pill">{t(`job_${d.role}`)}</span>}
             {d.verified && <span className="pill">{t(`verified_${d.verified}`)}</span>}
             {d.is_page && <span className="pill">{t('adm_page')}</span>}
             {d.is_bot && <span className="pill">{t('adm_bot')}</span>}

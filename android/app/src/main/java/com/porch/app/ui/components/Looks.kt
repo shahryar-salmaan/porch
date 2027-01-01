@@ -305,16 +305,10 @@ private fun wave(t: Float) = (1 + cos(t * 2 * PI).toFloat()) / 2
  */
 @Composable
 fun CoverEffect(item: ShopItem, modifier: Modifier = Modifier, fall: Dp? = null) {
+    if (item.style == "steed") { Steed(item, modifier, fall); return }
     val at = turning(60_000, true)   // a minute; each drop has its own time within it
     val art = remember(item) { if (item.art == null) emptyList() else frameArt(item).groupBy { it.group }.toSortedMap().values.toList() }
     val room = if (fall == null) modifier else modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true).height(fall)
-    if (item.style == "steed") {
-        val paused = still()
-        Box(room.clipToBounds().drawBehind {
-            drawSteed(art, if (paused) 27f else (at.value * 10f % 1f) * 100f, fall != null)
-        })
-        return
-    }
     Box(room.clipToBounds().drawBehind { drawEffect(item, at.value * 60f, fall != null, art) })
 }
 
@@ -400,6 +394,29 @@ private val steedTracks = listOf(
     floatArrayOf(10f, 0f, 29f, 6f, -12f,  28f, 1f, 0f, 0f, 0f,  55f, 0f, -24f, -19f, 41f),
     floatArrayOf(16f, 0f, 29f, 6f, -12f,  32f, 1f, 0f, 0f, 0f,  59f, 0f, -24f, -19f, 58f)
 )
+
+/** On a profile the horse runs past for 6 seconds and then stays away for 12, so the name and bio can be read; in the
+ *  shop's small pictures it comes again at once. Standing still (slow phones too) it is always there, so behind the
+ *  words it is faint, like the other effects. As in Steed.css. */
+@Composable
+private fun Steed(item: ShopItem, modifier: Modifier, fall: Dp?) {
+    val tall = fall != null
+    val rests = still() || com.porch.app.data.SlowPhone.yes
+    val turn = if (tall) 3 else 1
+    val at = turning(6_000 * turn, !rests)
+    val art = remember(item) { frameArt(item).groupBy { it.group }.toSortedMap().values.toList() }
+    val room = if (fall == null) modifier else modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true).height(fall)
+    val fade = remember(rests) {
+        if (rests) Brush.verticalGradient(0.3f to Color.Black, 0.42f to Color.Black.copy(alpha = 0.25f), 1f to Color.Transparent)
+        else Brush.verticalGradient(0.86f to Color.Black, 1f to Color.Transparent)
+    }
+    Box(room.clipToBounds().graphicsLayer { compositingStrategy = if (tall) CompositingStrategy.Offscreen else CompositingStrategy.Auto }.drawBehind {
+        val time = if (rests) 27f else at.value * turn * 100f
+        if (time >= 100f) return@drawBehind
+        drawSteed(art, time, tall)
+        if (tall) drawRect(fade, blendMode = BlendMode.DstIn)
+    })
+}
 
 private fun DrawScope.drawSteed(art: List<List<FrameLayer>>, time: Float, tall: Boolean) {
     val side = size.minDimension

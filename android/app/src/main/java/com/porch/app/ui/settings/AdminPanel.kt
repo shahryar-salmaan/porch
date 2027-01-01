@@ -387,7 +387,7 @@ private fun PersonRow(u: AdminUser, onOpen: (String) -> Unit) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(u.displayName.ifBlank { u.username }, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 val tags = listOfNotNull(
-                    u.role?.replaceFirstChar { it.uppercase() },
+                    u.role?.takeIf { !u.isBot && !u.isPage }?.let(::roleLabel),   // it belongs to the account: a bot or page can do nothing with it
                     "Page".takeIf { u.isPage }, "Bot".takeIf { u.isBot },
                     when (u.banState) { "banned" -> "Banned"; "suspended" -> "Suspended"; else -> null },
                     "${u.reportCount} reports".takeIf { u.reportCount > 0 },
