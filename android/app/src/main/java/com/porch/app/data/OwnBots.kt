@@ -40,6 +40,9 @@ object OwnBots {
             order("created_at", io.github.jan.supabase.postgrest.query.Order.ASCENDING)
         }.decodeList<OwnBot>().filter { it.profile != null }
 
+    /** How many more you may make; null when it can't be known, then the server decides. */
+    suspend fun room(): Int? = attempt { db.rpc("my_bot_room").decodeAs<Int>() }.getOrNull()
+
     suspend fun create(username: String, name: String): BotKey =
         db.rpc("create_bot", buildJsonObject { put("p_username", username); put("p_display_name", name) }).decodeAs<BotKey>().copy(username = username)
     suspend fun newKey(b: OwnBot): BotKey = BotKey(b.profile?.username.orEmpty(), db.rpc("new_bot_secret", buildJsonObject { put("p_bot", b.id) }).decodeAs<String>())
@@ -47,15 +50,15 @@ object OwnBots {
     suspend fun askFor(id: String, what: String, note: String) { db.rpc("request_bot_access", buildJsonObject { put("p_bot", id); put("p_what", what); put("p_note", note) }) }
     suspend fun delete(id: String) { db.rpc("delete_bot", buildJsonObject { put("p_bot", id) }) }
 
+    suspend fun upload(id: String, picture: ByteArray): String {
+        val path = "$id/${java.util.UUID.randomUUID()}.jpg"
+        FileHost.upload("bot-avatars", path, picture, "image/jpeg")
+        return Backend.client.storage.from("bot-avatars").publicUrl(path)
+    }
+
     /** A picture that is null stays as it is. */
-    suspend fun save(id: String, name: String, bio: String, avatar: ByteArray?, cover: ByteArray?) {
-        suspend fun up(b: ByteArray?): String? = b?.let {
-            val path = "$id/${java.util.UUID.randomUUID()}.jpg"
-            FileHost.upload("bot-avatars", path, it, "image/jpeg")
-            Backend.client.storage.from("bot-avatars").publicUrl(path)
-        }
-        val a = up(avatar); val c = up(cover)
-        db.rpc("save_bot_profile_media", buildJsonObject { put("p_bot", id); put("p_display_name", name); put("p_bio", bio); put("p_avatar_url", a); put("p_cover_url", c) })
+    suspend fun save(id: String, name: String, bio: String, avatar: String?, cover: String?) {
+        db.rpc("save_bot_profile_media", buildJsonObject { put("p_bot", id); put("p_display_name", name); put("p_bio", bio); put("p_avatar_url", avatar); put("p_cover_url", cover) })
     }
 
     fun problem(e: Throwable): String = e.message.orEmpty().let { m ->

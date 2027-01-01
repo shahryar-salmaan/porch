@@ -38,6 +38,7 @@ export class Context {
     this.bot = bot; this.api = bot.api; this.store = bot.store; this.config = bot.config;
     this.update = update; this.type = update.type; this.from = update.from; this.chat = update.chat;
     this.message = update.message; this.post = update.post; this.comment = update.comment; this.emoji = update.emoji;
+    this.poll = update.message?.poll; this.choices = update.choices;   // a poll, and what this person picked in it ('vote')
     this.quoted = update.message?.reply_to || update.reply_to || null;   // what they answered to
     this.text = text; this.args = args; this.command = command;
   }
@@ -49,8 +50,7 @@ export class Context {
     if (this.chat) return this.#toChat(text, { ...extra, replyTo: this.message?.id });
     if (!this.post) throw new PorchError('there is nothing to answer here');
     const words = String(text ?? '');
-    const id = await this.api.call('comment', { post: this.post.id, text: words.length > 500 ? `${words.slice(0, boundary(words, 497))}…` : words, reply_to: this.comment?.id });
-    return id;
+    return this.api.comment(this.post.id, words.length > 500 ? `${words.slice(0, boundary(words, 497))}…` : words, { replyTo: this.comment?.id });
   }
 
   /** The same without quoting them. */
@@ -84,6 +84,11 @@ export class Context {
     catch (e) { pending.cancel(); throw e; }
     return pending;
   }
+
+  /** How a poll of the bot stands: { text, ended, voters, options: [{ text, votes, people }] }. [id]: what send() gave you. */
+  results(id = this.message?.id) { return this.api.call('poll', { message: id }); }
+  /** Ends it, and gives the result. */
+  endPoll(id = this.message?.id) { return this.api.call('poll', { message: id, end: true }); }
 
   edit(id, text) { return this.api.call('edit_message', { message: id, text }); }
   unsend(id) { return this.api.call('delete_message', { message: id }); }

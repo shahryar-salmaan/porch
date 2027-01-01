@@ -14,7 +14,7 @@ import post from '../bot-kit/commands/post.js';
 const turn = () => new Promise(resolve => setImmediate(resolve));
 const u = { type: 'message', chat: { id: 'c', kind: 'group' }, from: { id: 'p', username: 'demo' }, message: { id: 1, text: 'answer' } };
 function kit(api = {}) {
-  const b = new Bot(api, { prefix: '/', owners: ['demo'] }, {});
+  const b = new Bot(api, { prefix: '/', owners: ['demo'] }, { get: () => null, set: () => {} });
   b.me = { username: 'examplebot' };
   return b;
 }
@@ -217,7 +217,7 @@ test('B32 late failure leaves newer cooldown intact', async t => {
 });
 test('B33 confirmation failure does not repeat a successful post', async () => {
   let writes = 0;
-  const b = kit({ call: async name => { if (name === 'post') writes++; }, send: async () => { throw Error('fixture'); } });
+  const b = kit({ post: async () => { writes++; }, call: async () => {}, send: async () => { throw Error('fixture'); } });
   const ctx = new Context(b, u, { text: 'sample' });
   await b.use(post, ctx); await b.use(post, ctx);
   assert.equal(writes, 1);
@@ -263,4 +263,41 @@ test('B06 cap stalled handlers but let an answer through', async t => {
   finish();
   assert.equal((await answer)?.text, 'answer');
   assert.ok(peak > 0 && peak <= 8);
+});
+
+test('a comment and a post have one mark for every try, so they arrive once', async t => {
+  const marks = []; let n = 0;
+  const s = http.createServer((q, r) => {
+    let b = ''; q.on('data', d => { b += d; }); q.on('end', () => {
+      marks.push(JSON.parse(b).p_once); n += 1;
+      if (n % 2) return q.socket.destroy();   // it arrived, the answer didn't
+      r.end('5');
+    });
+  });
+  await new Promise(r => s.listen(0, r)); t.after(() => { s.closeAllConnections(); s.close(); });
+  const api = new Api({ api: `http://127.0.0.1:${s.address().port}`, publicKey: 'p', key: 'k' });
+  assert.equal(await api.comment(1, 'hi'), 5); assert.equal(await api.post('hi'), 5);
+  assert.equal(marks.length, 4); assert.ok(marks[0] && marks[0] === marks[1] && marks[2] === marks[3] && marks[0] !== marks[2]);
+});
+
+/** Starts a bot whose updates answers come from [pages]; stops at its second look. */
+async function begin(heard, pages) {
+  const asked = []; const ran = []; const data = { _heard: heard };
+  const api = { call: (name, args) => {
+    if (name === 'get_me') return Promise.resolve({ id: 'b1', username: 'examplebot' });
+    asked.push(args?.after ?? null); const got = pages.shift();
+    return got ? Promise.resolve(got) : new Promise(() => {});
+  } };
+  const b = new Bot(api, { prefix: '/', owners: [] }, { get: k => data[k] ?? null, set: (k, v) => { data[k] = v; }, saveNow: () => {} });
+  b.events.set('vote', [{ run: c => { ran.push([c.message.id, c.choices, c.poll.voters]); } }]);
+  const { log } = console; console.log = () => {}; b.run(); await new Promise(r => { setTimeout(r, 900); }); console.log = log;
+  return { asked, ran, data };
+}
+const vote = (id, ago) => ({ type: 'vote', at: new Date(Date.now() - ago).toISOString(), chat: { id: 'c', kind: 'group' }, from: { id: 'p', username: 'demo' }, message: { id, poll: { voters: 1, options: [] } }, choices: [0] });
+
+test('after a short stop it goes on where it was, and leaves old things alone', async () => {
+  const x = await begin({ bot: 'b1', next: '5.5' }, [{ next: '6.6', more: true, updates: [vote(1, 3600000)] }, { next: '7.7', more: false, updates: [vote(2, 3600000), vote(3, 1000)] }]);
+  assert.deepEqual(x.asked, ['5.5', '6.6', '7.7']); assert.deepEqual(x.ran, [[3, [0], 1]]); assert.equal(x.data._heard.next, '7.7');
+  const other = await begin({ bot: 'another', next: '5.5' }, [{ next: '1.1', updates: [] }]);
+  assert.deepEqual(other.asked, [null, '1.1']); assert.deepEqual(other.data._heard, { bot: 'b1', next: '1.1' });
 });

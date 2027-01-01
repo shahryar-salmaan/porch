@@ -72,6 +72,12 @@ export class Api {
     });
   }
 
+  /** A comment under a post; gives back its number. */
+  comment(post, text, { replyTo, once = randomUUID() } = {}) { return this.call('comment', { post, text, reply_to: replyTo, once }); }
+
+  /** A post on the bot's own profile (Porch has to allow it). [photo]: what upload() gave back. */
+  post(text, { photo, once = randomUUID() } = {}) { return this.call('post', { text: text ?? '', photo, once }); }
+
   /** Calls one function, e.g. call('send', { chat, text }). Tries again when the internet or the server hiccups. */
   async call(name, args = {}) {
     const body = { p_key: this.key };
@@ -97,8 +103,8 @@ export class Api {
       const why = answer?.message || `answer ${r?.status}`;
       const tooFast = why.startsWith('slow down') && !/hour/.test(why);
       if (turn >= 3 || (r && r.status < 500 && r.status !== 429 && !tooFast)) throw new PorchError(why);
-      // a comment or a post that may have arrived is never sent a second time; a message has a mark (once), so it can be
-      if (!tooFast && ['comment', 'post'].includes(name)) throw new PorchError(why);
+      // what may have arrived is sent again only with a mark of its own (once): then it still arrives one time
+      if (!tooFast && ['comment', 'post'].includes(name) && !body.p_once) throw new PorchError(why);
       await sleep(tooFast ? 15000 : 1000 * 2 ** turn);
     }
   }

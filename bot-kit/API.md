@@ -75,7 +75,7 @@ while True:
             elif u["type"] == "mention":
                 comment = u.get("comment")
                 call("comment", post=u["post"]["id"], text="Hello " + u["from"]["name"] + "!",
-                     reply_to=comment["id"] if comment else None)
+                     reply_to=comment["id"] if comment else None, once=str(uuid.uuid4()))
         time.sleep(0.5 if news["more"] else 5)
     except Exception as e:
         print("Problem:", e)
@@ -87,7 +87,7 @@ while True:
 | Send | |
 | --- | --- |
 | `p_after` | the `next` from your last answer; leave it out the first time |
-| `p_limit` | optional, how many at most (50; no more than 100) |
+| `p_limit` | optional, how many at most, of all types together (50; no more than 100) |
 
 The first call, without `p_after`, brings no updates. It only says where "now" is, so your bot doesn't answer old messages. Then:
 
@@ -131,17 +131,30 @@ What is empty is left out, so check that something is there before you use it.
 | `type` | when | has |
 | --- | --- | --- |
 | `message` | someone wrote in a chat the bot is in | `chat`, `message` |
-| `mention` | its @username in a post or a comment | `post`, `comment` (when it was in a comment), `reply_to` |
+| `mention` | its @username in a post or a comment, also when it was put there later by editing | `post`, `comment` (when it was in a comment), `reply_to` |
 | `reply` | an answer to the bot's comment | `post`, `comment`, `reply_to` |
 | `comment` | a comment under the bot's own post | `post`, `comment` |
 | `reaction` | a reaction to the bot's message | `chat`, `message` (only `id`), `emoji` |
 | `join`, `leave` | someone came into a group or went | `chat` |
+| `vote` | someone voted in a poll of the bot, changed their vote or took it back | `chat`, `message` (`id` and `poll`), `choices` |
 | `follow` | someone started following the bot; `from` says who | |
 | `added` | the bot was added to a group; there is no `from` | `chat` |
 
 `chat.kind` is `direct` (only you two) or `group`. `message.kind` is `text`, `photo`, `voice`, `video`, `poll`, `call` or `coins`.
 
-Run only one program with the same key: what one has heard, the other may miss.
+A message with a poll has `message.poll`, and so does a `vote`:
+
+```json
+"message": { "id": 1240, "poll": { "multi": false, "ended": false, "voters": 3,
+  "options": [{ "text": "Tea", "votes": 2 }, { "text": "Coffee", "votes": 1 }] } },
+"choices": [0]
+```
+
+`choices` is what this person picked, by number; the first option is 0. An empty list means they took their vote back.
+
+To lose nothing when your program stops, keep `next` in a file. Next time start with it as `p_after`, and leave out updates whose `at` is too old to answer. What waits longer than three days is gone.
+
+More types may come later: leave out the ones you don't know. Run only one program with the same key: what one has heard, the other may miss.
 
 ### The live channel
 
@@ -171,6 +184,16 @@ Sends a message and gives its number.
 ### bot_edit_message and bot_delete_message
 
 `p_message` is the number of one of its own messages; to change it, `p_text` has the new words.
+
+### bot_poll
+
+`p_message` is the number of one of its own polls. Gives the result, with who picked what; everyone in the chat can see that too. With `p_end` true it also ends the poll.
+
+```json
+{ "id": 1240, "text": "Tea or coffee?", "multi": false, "ended": false, "voters": 1,
+  "options": [{ "text": "Tea", "votes": 1, "people": [{ "id": "…", "username": "gita", "name": "Gita Das" }] },
+              { "text": "Coffee", "votes": 0, "people": [] }] }
+```
 
 ### bot_react
 
@@ -225,7 +248,7 @@ A bot may comment and react where someone called it in the last week, under its 
 
 ### bot_comment
 
-`p_post`, `p_text` (500 letters at most) and optional `p_reply_to` (a comment's number). Gives the new comment's number.
+`p_post`, `p_text` (500 letters at most) optional `p_reply_to` (a comment's number) and optional `p_once`, as in `bot_send`. Gives the new comment's number.
 
 ### bot_like
 
@@ -233,7 +256,7 @@ A bot may comment and react where someone called it in the last week, under its 
 
 ### bot_post
 
-Writes on the bot's own profile and gives the post's number: `p_text` (2000 letters at most), optional `p_photo`. Needs permission.
+Writes on the bot's own profile and gives the post's number: `p_text` (2000 letters at most), optional `p_photo`, optional `p_once`, as in `bot_send`. Needs permission.
 
 ### bot_delete
 
@@ -274,7 +297,7 @@ It gives `{"photo": "…"}`. Send that as `p_photo` in `bot_send`, to the same c
 | Typing dots | 30 a minute |
 | Changes in a group | 20 a minute |
 | `bot_updates` | 60 a minute |
-| `bot_get_me`, `bot_chat`, `bot_get_post`, opening photos | 60 a minute |
+| `bot_get_me`, `bot_chat`, `bot_poll`, `bot_get_post`, opening photos | 60 a minute |
 | Photos | 50 MB a day |
 | Bots | 3 for each person |
 

@@ -123,6 +123,10 @@ Copy `config.json`, `data.json` and your own files in `commands` and `events` to
 
 It shows who used the bot and how long the answer took, never what people wrote. For no such lines, put `"logs": false` in `config.json`. To write a line of your own in a command, use `console.log('hello')`.
 
+### When it stops for a moment
+
+Did the bot stop, or your phone lose its internet? When it comes back within ten minutes, it answers what people wrote meanwhile. After a longer time it starts from now, so nobody gets an answer to an old message.
+
 ### Get the newest kit
 
 Stop the bot (Ctrl+C) and get the kit again over the old one. Your key, what the bot remembers and your own files stay; only the files that came with the kit are replaced, so give your own commands their own names.
@@ -196,6 +200,7 @@ What it can use:
 | `ctx.follow()`, `ctx.unfollow('sam')` | follows them, or somebody by username. It may follow you, its followers, people it shares a chat with, bots and pages |
 | `ctx.typing()` | shows the three dots |
 | `await ctx.ask('Which city?')` | asks and waits for their answer; use `answer?.text` |
+| `await ctx.results(id)`, `await ctx.endPoll(id)` | how a poll of the bot stands, or ends it; `id` is what `send` gave you. Gives `voters` and `options`, each with `text`, `votes` and `people` |
 | `ctx.edit(id, 'New')`, `ctx.unsend(id)` | changes or takes back its own message; `reply` and `send` give you the `id` |
 | `await ctx.members()`, `await ctx.person('@sam')` | people in this chat |
 | `ctx.group('remove', { person: id })` | also `'rename'` and `'nickname'` with `text`, `'pin'` and `'unpin'` with `message`, and `'leave'` |
@@ -203,7 +208,7 @@ What it can use:
 | `ctx.store.get('x', 0)`, `ctx.store.set('x', 1)` | remembers things, also after a restart |
 | `await ctx.isAdmin()`, `ctx.isOwner()`, `ctx.hasRole('helper')` | may this person do that? |
 | `ctx.config` | what is in `config.json` |
-| `ctx.api.call('comment', { … })` | anything else from the Bot API, by its name without `bot_` |
+| `ctx.api.call('like', { … })` | anything else from the Bot API, by its name without `bot_` |
 
 A counter that asks something, to show two of them:
 
@@ -243,6 +248,7 @@ export default {
 | `reply` | an answer to the bot's comment |
 | `comment` | a comment under the bot's own post |
 | `reaction` | a reaction to the bot's message |
+| `vote` | someone voted in a poll of the bot: `ctx.poll.options` says how it stands, `ctx.choices` what they picked (by number, the first is 0) |
 | `follow` | someone started following the bot; there is no chat, so answer with `ctx.follow()` to follow back |
 | `join`, `leave` | someone comes into a group or goes |
 | `added` | the bot was added to a group |
@@ -365,6 +371,35 @@ export default {
     if (!ctx.quoted?.text) return ctx.reply('Answer to a message with /save.');
     ctx.store.set('kept:' + ctx.from.id, [...kept, `${ctx.quoted.from.name}: ${ctx.quoted.text}`].slice(-20));
     return ctx.react('👍');
+  },
+};
+```
+
+### A poll that ends by itself: `commands/vote.js` and `events/vote.js`
+
+`/vote Cinema tonight?` asks the group. When five people have answered, it ends and the bot says what won:
+
+```js
+export default {
+  name: 'vote',
+  about: 'Yes or no? Five answers decide',
+  usage: 'vote Cinema tonight?',
+  where: 'chat',
+  async run(ctx) {
+    if (!ctx.text) return ctx.reply('Write your question after /vote.');
+    await ctx.send(ctx.text, { poll: ['Yes', 'No'] });
+  },
+};
+```
+
+```js
+export default {
+  on: 'vote',
+  async run(ctx) {
+    if (ctx.poll.ended || ctx.poll.voters < 5) return;
+    const { options } = await ctx.endPoll();
+    const best = options.reduce((a, b) => (b.votes > a.votes ? b : a));
+    await ctx.send(`It's decided: ${best.text}, with ${best.votes} votes!`);
   },
 };
 ```

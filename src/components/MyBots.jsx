@@ -1,13 +1,13 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import ListLoading from './ListLoading.jsx';
 import { supabase } from '../supabase.js';
 import { useApp } from '../lib/live.js';
 import { useT } from '../lib/i18n.jsx';
 import { files, publicUrl } from '../lib/files.js';
 import { shrinkImage } from '../lib/util.js';
-import { isPaused } from '../lib/botNumbers.js';
+import { goodBotName, isPaused } from '../lib/botNumbers.js';
 import { ask, askText, showError, toast } from '../lib/feedback.jsx';
-import { Avatar, NameBadges } from './Bits.jsx';
+import { Avatar, LoadFailed, NameBadges } from './Bits.jsx';
 import { Icon } from './Icons.jsx';
 import { PhotoCrop } from './PhotoCrop.jsx';
 
@@ -23,16 +23,24 @@ export function MyBots() {
   const [key, setKey] = useState(null);
   const [editing, setEditing] = useState(null);
 
+  const [room, setRoom] = useState(null);     // how many more they may make; null: not known, the server decides
+  const [failed, setFailed] = useState(false);
+  const turn = useRef(0);
+
   const load = useCallback(async () => {
-    const { data, error } = await supabase
+    const mine = ++turn.current;   // an older answer that comes late never undoes a newer one
+    const [{ data, error }, left] = await Promise.all([supabase
       .from('bots')
       .select('profile_id, can_post, can_read, created_at, paused_at, paused_until, pause_reason, profile:profiles(id, username, display_name, avatar_url, bio, is_bot)')
       .eq('owner_id', accountId)
-      .order('created_at');
-    if (error) showError(error);
-    setBots((data || []).filter((b) => b.profile));
+      .order('created_at'), supabase.rpc('my_bot_room')]);
+    if (mine !== turn.current) return;
+    setFailed(Boolean(error));
+    if (error) return;   // what was there stays: a failed look is not an empty list
+    setBots(data.filter((b) => b.profile));
+    setRoom(left.error ? null : left.data);
   }, [accountId]);
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { setBots(null); load(); return () => { turn.current += 1; }; }, [load]);
 
   async function rotate(b) {
     if (!(await ask(t('confirmNewKey'), { danger: false, confirm: t('newKey') }))) return;
@@ -70,7 +78,8 @@ export function MyBots() {
       </div>
 
       <h3 className="set-label">{t('bg_yours')}</h3>
-      {bots === null && <ListLoading />}
+      {failed && <LoadFailed onRetry={load} />}
+      {bots === null && !failed && <ListLoading />}
       {bots?.map((b) => {
         const access = (what, asked, label, askLabel) => ['no', 'declined'].includes(asked)
           ? <button type="button" className="bot-can ask" onClick={() => askAccess(b, what)}><Icon name="plus" size={14} /> {t(askLabel)}</button>
@@ -96,7 +105,7 @@ export function MyBots() {
           </section>
         );
       })}
-      {bots && bots.length < 3 && (making
+      {bots && (making || room !== 0) && (making
         ? <NewBot onCancel={() => setMaking(false)} onMade={(k) => { setMaking(false); setKey(k); load(); }} />
         : <button type="button" className="btn wide bot-new" onClick={() => setMaking(true)}><Icon name="plus" size={18} /> {t('newBot')}</button>)}
 
@@ -116,6 +125,7 @@ function NewBot({ onCancel, onMade }) {
     if (busy) return;
     setBusy(true);
     const u = username.trim();
+    if (!goodBotName(u)) { setBusy(false); return toast(t('bot_err_bad_username'), 'error'); }
     const { data, error } = await supabase.rpc('create_bot', { p_username: u, p_display_name: name });
     setBusy(false);
     if (!error) return onMade({ username: u, key: data.key });
@@ -139,14 +149,23 @@ function NewBot({ onCancel, onMade }) {
 function KeyBox({ k, onClose }) {
   const t = useT();
   const [copied, setCopied] = useState(false);
+  const words = useRef(null);
+  async function copy() {
+    try { await navigator.clipboard.writeText(k.key); setCopied(true); } catch {
+      // the browser doesn't let us: mark the key, so that one press copies it
+      const all = document.createRange(); all.selectNodeContents(words.current);
+      const now = window.getSelection(); now.removeAllRanges(); now.addRange(all);
+      toast(t('bg_copyYourself'), 'error');
+    }
+  }
   return (
     <div className="modal-back">
       <div className="card modal form" role="dialog" aria-modal="true" aria-label={t('botKeyFor', { username: k.username })}>
         <h3>{t('botKeyFor', { username: k.username })}</h3>
-        <code className="key">{k.key}</code>
+        <code className="key" ref={words}>{k.key}</code>
         <p className="small muted">{t('botKeyOnce')}</p>
         <div className="row">
-          <button type="button" className="btn primary" onClick={() => navigator.clipboard?.writeText(k.key).then(() => setCopied(true), () => {})}>{t(copied ? 'bg_copied' : 'copy')}</button>
+          <button type="button" className="btn primary" onClick={copy}>{t(copied ? 'bg_copied' : 'copy')}</button>
           <button type="button" className="btn" onClick={onClose}>{t('done')}</button>
         </div>
       </div>
@@ -162,6 +181,7 @@ function EditBot({ b, onClose, onSaved }) {
   const [cover, setCover] = useState(null);
   const [crop, setCrop] = useState(null); // { file, cover }
   const [busy, setBusy] = useState(false);
+  const sent = useRef(new Map());   // pictures already uploaded: saving again doesn't send them a second time
   async function save(e) {
     e.preventDefault();
     if (!name.trim() || busy) return;
@@ -169,9 +189,11 @@ function EditBot({ b, onClose, onSaved }) {
     try {
       const upload = async (file, square) => {
         if (!file) return null;
+        if (sent.current.has(file)) return sent.current.get(file);
         const path = `${b.profile_id}/${crypto.randomUUID()}.jpg`;
         await files.upload('bot-avatars', path, await shrinkImage(file, square ? 512 : 1200, 0.8, square), 'image/jpeg');
-        return publicUrl('bot-avatars', path);
+        sent.current.set(file, publicUrl('bot-avatars', path));
+        return sent.current.get(file);
       };
       const { error } = await supabase.rpc('save_bot_profile_media', {
         p_bot: b.profile_id, p_display_name: name.trim(), p_bio: bio, p_avatar_url: await upload(photo, true), p_cover_url: await upload(cover, false),

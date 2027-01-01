@@ -6,7 +6,8 @@ import { Live } from './live.js';
 import { line, log } from './log.js';
 import { Store } from './store.js';
 
-const SAID = { reaction: 'reacted', join: 'came in', leave: 'left', added: 'added the bot', follow: 'follows the bot now' };
+const SAID = { reaction: 'reacted', join: 'came in', leave: 'left', added: 'added the bot', follow: 'follows the bot now', vote: 'voted' };
+const AWAY_MS = 10 * 60000;   // after a stop shorter than this the bot still answers what came meanwhile
 const WHO = ['everyone', 'group admin', 'bot owner'];
 
 export class Bot {
@@ -72,13 +73,14 @@ export class Bot {
 
   async run() {
     this.me = await this.#start('get_me');
-    let { next, live: channel } = await this.#start('updates');
+    let { next, live: channel } = await this.#begin();
     let wake = () => {}; let news = false;
     const live = new Live(this.api, () => { news = true; wake(); });
     live.open(channel);
     await this.emit('ready', { bot: this, api: this.api, store: this.store, config: this.config, type: 'ready' });
     console.log(`@${this.me.username} is running. Write to it in Porch! (Ctrl+C stops it)`);
     if (typeof WebSocket === 'undefined') console.log(`⚠️  Your Node.js is old (${process.version}), so answers can take up to 15 seconds. Get version 22 or newer.`);
+    this.#drain();
     for (let quiet = 0; ;) {
       try {
         news = false;
@@ -86,6 +88,7 @@ export class Bot {
         const got = await this.api.call('updates', { after: next });
         if (!got?.next || !Array.isArray(got.updates)) throw new Error('Incomplete update response');
         next = got.next; live.open(got.live);
+        if (got.updates.length) this.#note(next);
         this.#queue.push(...got.updates);
         this.#drain();
         quiet = got.updates.length ? 0 : quiet + 1;
@@ -97,6 +100,37 @@ export class Bot {
       await new Promise((r) => { const t = setTimeout(r, wait); wake = () => { clearTimeout(t); setTimeout(r, 20); }; });
       wake = () => {};
     }
+  }
+
+  /**
+   * Where to go on. After a short stop (a restart, a phone without internet) nothing is lost: it goes on where it was,
+   * with what came in the last ten minutes. Was it off for longer, it starts from now and doesn't answer old messages.
+   */
+  async #begin() {
+    const last = this.store.get('_heard');
+    let after = last && last.bot === this.me.id ? last.next : null;
+    for (let page = 0; after && page < 20; page += 1) {   // the oldest come first: pages of old ones are passed over
+      try {
+        const got = await this.api.call('updates', { after, limit: 100 });
+        if (!got?.next || !Array.isArray(got.updates)) break;
+        const fresh = got.updates.filter((u) => Date.now() - Date.parse(u.at) < AWAY_MS);
+        this.#note(got.next);
+        if (fresh.length || !got.more) { this.#queue.push(...fresh); return got; }
+        after = got.next;
+        await sleep(400);
+      } catch (e) {
+        if (/p_after/.test(e.message)) break;   // not a place Porch knows any more
+        await this.#recover(e);
+      }
+    }
+    const got = await this.#start('updates');
+    this.#note(got.next);
+    return got;
+  }
+
+  // written down before the work begins: something that stops the whole bot isn't done again and again
+  #note(next) {
+    try { this.store.set('_heard', { bot: this.me.id, next }); this.store.saveNow?.(); } catch (e) { console.error(`⚠️  data.json: ${e.message}`); }
   }
 
   #queue = [];
