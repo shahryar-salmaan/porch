@@ -3,6 +3,7 @@ package com.porch.app.data
 import android.content.Context
 import android.util.Log
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
@@ -11,6 +12,10 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.porch.app.PorchApp
+import com.porch.app.ui.components.Cut
+import com.porch.app.ui.components.FilmCut
+import com.porch.app.ui.components.PickedVideo
+import com.porch.app.ui.components.shrinkVideo
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -19,6 +24,8 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -51,8 +58,19 @@ data class Pending(
     val additionalPhotoPaths: List<String> = emptyList(),
     val uploadedPhotos: Map<String, String> = emptyMap(),
     val sticker: String? = null,   // one of Porch's stickers by name, or a sticker's address
+    val video: PendingVideo? = null, // its cover is [photoPath]
 ) {
     val photoPaths: List<String> get() = listOfNotNull(photoPath) + additionalPhotoPaths
+}
+
+/** A video in a chat on its way: what was chosen, then the small file, then what the server knows it by. A retry goes on from there. */
+@Serializable
+data class PendingVideo(
+    val uri: String, val ms: Long, val w: Int, val h: Int, val hasSound: Boolean, val from: Long, val to: Long, val cover: Long, val sound: Boolean,
+    val file: String? = null, val seconds: Int = 0, val smallW: Int = 0, val smallH: Int = 0, val sent: VideoRef? = null, val sentCover: String? = null,
+) {
+    fun film() = FilmCut(android.net.Uri.parse(uri), PickedVideo(ms, w, h, hasSound), Cut(from, to, cover, sound))
+    companion object { fun of(f: FilmCut) = PendingVideo(f.uri.toString(), f.about.ms, f.about.w, f.about.h, f.about.hasSound, f.cut.from, f.cut.to, f.cut.cover, f.cut.sound, seconds = f.seconds) }
 }
 
 object Outbox {
@@ -130,9 +148,69 @@ object Outbox {
         scope.launch { flushChat(p.chatId) }
     }
 
+    // --- videos: made small and sent beside the other messages, so words written meanwhile needn't wait for them
+    /** How far each video is, 0 to 1, by the id it has while sending. */
+    val far = mutableStateMapOf<Long, Float>()
+    private val films = java.util.concurrent.ConcurrentHashMap<Long, Job>()
+
+    /** The video shows in the chat at once and goes by itself, also when the chat, or Porch, is left. */
+    fun addVideo(chatId: String, profileId: String, words: String, replyTo: Long?, f: FilmCut) {
+        if (ViewAs.on) return AppState.toast("This is a read-only view. Nothing was sent.")
+        val p = Pending(id = -System.nanoTime(), chatId = chatId, profileId = profileId, body = words, replyTo = replyTo, createdAt = java.time.Instant.now().toString(), video = PendingVideo.of(f))
+        scope.launch {
+            // so it can still be opened after Porch was closed, where Android allows it
+            runCatching { ctx.contentResolver.takePersistableUriPermission(f.uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+            val cover = f.picture(ctx) ?: return@launch AppState.toast("This video can't be opened. Try another one.")
+            val jpg = keepFile(java.io.ByteArrayOutputStream().also { cover.compress(android.graphics.Bitmap.CompressFormat.JPEG, 82, it) }.toByteArray(), "jpg")
+            withContext(Dispatchers.Main) { load(); items.add(p.copy(photoPath = jpg)); persist() }
+            startVideo(p.id)
+        }
+    }
+
+    private fun startVideo(id: Long) { films.compute(id) { _, was -> if (was?.isActive == true) was else scope.launch { film(id) } } }
+
+    private suspend fun film(id: Long) {
+        if (ViewAs.on) return
+        val p = withContext(Dispatchers.Main) { load(); items.firstOrNull { it.id == id && !it.failed } } ?: return
+        if (Accounts.belongsToAnother(p.profileId)) return
+        withContext(Dispatchers.Main) { update(id) { it.copy(waiting = false) } }
+        try {
+            val r = attempt { Sending.during("Sending your video") { g -> sendVideo(p) { x -> g.at(x); far[id] = g.far } } }
+            r.onSuccess { accepted(p, it) }.onFailure { t ->
+                val there = attempt { Repo.sentMessage(p.chatId, p.profileId, p.clientId) }.getOrNull()
+                if (there != null) accepted(p, there)
+                else {
+                    val offline = Errors.isOffline(t) && t !is androidx.media3.transformer.ExportException
+                    refused(p, t, offline); if (offline) scheduleWhenOnline() else AppState.toast(Sending.trouble(t))
+                }
+            }
+        } finally { far.remove(id) }
+    }
+
+    private suspend fun sendVideo(p: Pending, progress: (Float) -> Unit): Message {
+        var v = p.video!!
+        suspend fun keep(n: PendingVideo) { v = n; withContext(Dispatchers.Main) { update(p.id) { it.copy(video = n) } } }
+        val words = p.body.ifBlank { Videos.WORDS }
+        if (v.sent == null || v.sentCover == null) {
+            if (v.file?.let { File(it).exists() } != true) {
+                runCatching { ctx.contentResolver.openFileDescriptor(android.net.Uri.parse(v.uri), "r")!!.close() }.onFailure { throw IllegalStateException("video_gone") }
+                val small = shrinkVideo(ctx, v.film()) { progress(it * Sending.SMALL) }
+                val home = File(File(ctx.filesDir, "outbox").apply { mkdirs() }, small.file.name)
+                if (!small.file.renameTo(home)) { small.file.copyTo(home, overwrite = true); small.file.delete() }
+                keep(v.copy(file = home.absolutePath, seconds = small.seconds, smallW = small.w, smallH = small.h))
+            }
+            progress(Sending.SMALL)
+            if (!sessionLock.withLock { Backend.ensureSession(waitMillis = 3000) }) throw java.io.IOException("no session")
+            val (ref, cover) = Videos.upload(p.profileId, p.chatId, ReadyVideo(File(v.file!!), File(p.photoPath!!).readBytes(), v.seconds, v.smallW, v.smallH), { progress(Sending.SMALL + it * (0.99f - Sending.SMALL)) })
+            keep(v.copy(sent = ref, sentCover = cover))
+        }
+        return Repo.sendMessage(p.chatId, p.profileId, words, p.replyTo, listOf(v.sentCover!!), clientId = p.clientId, video = v.sent)
+    }
+
     fun retry(id: Long) {
         val chatId = items.firstOrNull { it.id == id }?.chatId ?: return
         update(id) { it.copy(failed = false, waiting = false) }
+        if (items.any { it.id == id && it.video != null }) { startVideo(id); return }
         scope.launch { flushChat(chatId) }
     }
 
@@ -144,6 +222,9 @@ object Outbox {
     }
 
     private fun cleanup(p: Pending) {
+        films.remove(p.id)?.cancel()
+        p.video?.let { v -> v.file?.let { runCatching { File(it).delete() } }
+            runCatching { ctx.contentResolver.releasePersistableUriPermission(android.net.Uri.parse(v.uri), android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) } }
         p.photoPaths.forEach { runCatching { File(it).delete() } }
         p.voicePath?.let { runCatching { File(it).delete() } }
     }
@@ -157,9 +238,11 @@ object Outbox {
     suspend fun flushNow(): Boolean = coroutineScope {
         val chats = withContext(Dispatchers.Main) {
             load()
-            items.filterNot { it.failed }.map { it.chatId }.distinct()
+            items.filter { it.video != null && !it.failed }.forEach { startVideo(it.id) }
+            items.filter { !it.failed && it.video == null }.map { it.chatId }.distinct()
         }
         chats.map { chatId -> async { flushChat(chatId) } }.awaitAll()
+        films.values.toList().joinAll()
         withContext(Dispatchers.Main) { items.none { !it.failed && !Accounts.belongsToAnother(it.profileId) } }
     }
 
@@ -167,7 +250,7 @@ object Outbox {
         if (ViewAs.on) return@inChat   // your own waiting messages go when you leave the view
         val pending = withContext(Dispatchers.Main) {
             load()
-            items.filter { it.chatId == chatId && !it.failed }
+            items.filter { it.chatId == chatId && !it.failed && it.video == null }
         }
         for (p in pending) {
             if (!sessionLock.withLock { Backend.ensureSession(waitMillis = 3000) }) return@inChat
@@ -190,34 +273,42 @@ object Outbox {
                 }
             } ?: continue
             result.exceptionOrNull()?.let { if (it is CancellationException) throw it }
-            result.onSuccess { msg ->
-                val acceptedHere = withContext(Dispatchers.Main) {
-                    if (items.none { it.clientId == p.clientId }) return@withContext false
-                    // Swap in the accepted message, unless its timer already ran out.
-                    if (msg != null && !msg.isExpired()) {
-                        if (p.voicePath != null && msg.audioUrl != null) com.porch.app.ui.chats.VoicePlayback.renamed(p.voicePath, msg.audioUrl)
-                        keys[msg.id] = p.id
-                        justSent.add(msg)
-                        if (justSent.size > 60) justSent.removeAt(0)
-                    }
-                    items.removeAll { it.id == p.id }
-                    persist()
-                    AppState.bumpChats()
-                    true
-                }
-                cleanup(p)
-                if (msg != null) com.porch.app.ui.chats.ChatCache.sentHere(p.profileId, msg)
-                if (acceptedHere && msg != null && !msg.isExpired()) sent.tryEmit(p.id to msg)
-            }.onFailure { t ->
-                val offline = Errors.isOffline(t)
-                Log.i("Porch", "outbox: ${if (offline) "waiting for internet" else "refused"}: ${t.message}")
-                withContext(Dispatchers.Main) { update(p.id) { it.copy(waiting = offline, failed = !offline) } }
-                if (offline) {
+            result.onSuccess { accepted(p, it) }.onFailure { t ->
+                refused(p, t)
+                if (Errors.isOffline(t)) {
                     scheduleWhenOnline()
                     return@inChat // Stop this conversation until connectivity returns.
                 }
             }
         }
+    }
+
+    /** The server has it: the "sending" copy becomes the real message ([msg] null: its timer already ran out). */
+    private suspend fun accepted(p: Pending, msg: Message?) {
+        var last = p   // with the files made since it was read
+        val acceptedHere = withContext(Dispatchers.Main) {
+            items.firstOrNull { it.id == p.id }?.let { last = it }
+            if (items.none { it.clientId == p.clientId }) return@withContext false
+            // Swap in the accepted message, unless its timer already ran out.
+            if (msg != null && !msg.isExpired()) {
+                if (p.voicePath != null && msg.audioUrl != null) com.porch.app.ui.chats.VoicePlayback.renamed(p.voicePath, msg.audioUrl)
+                keys[msg.id] = p.id
+                justSent.add(msg)
+                if (justSent.size > 60) justSent.removeAt(0)
+            }
+            items.removeAll { it.id == p.id }
+            persist()
+            AppState.bumpChats()
+            true
+        }
+        if (msg != null) com.porch.app.ui.chats.ChatCache.sentHere(p.profileId, msg)
+        if (acceptedHere && msg != null && !msg.isExpired()) sent.tryEmit(p.id to msg)
+        cleanup(last)
+    }
+
+    private suspend fun refused(p: Pending, t: Throwable, offline: Boolean = Errors.isOffline(t)) {
+        Log.i("Porch", "outbox: ${if (offline) "waiting for internet" else "refused"}: ${t.message}")
+        withContext(Dispatchers.Main) { update(p.id) { it.copy(waiting = offline, failed = !offline) } }
     }
 
     private suspend fun send(p: Pending): Message = when {

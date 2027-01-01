@@ -161,7 +161,7 @@ private fun HighlightEditor(highlight: Highlight?, onDone: () -> Unit) {
             Spacer(Modifier.height(Space.sm))
             OutlinedTextField(title, { title = it.take(30) }, Modifier.fillMaxWidth(), singleLine = true,
                 placeholder = { Text("Name, like Trip or Eid") }, shape = RoundedCornerShape(14.dp))
-            Text("Pick the stories to keep on your profile. Each one is still seen only by the people it was shared with.",
+            Text("Pick the stories to keep on your profile. The others are deleted after 24 hours. Each one is still seen only by the people it was shared with.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(vertical = Space.sm))
             val list = stories
@@ -209,7 +209,7 @@ private fun HighlightEditor(highlight: Highlight?, onDone: () -> Unit) {
     if (confirmDelete && highlight != null) PorchDialog(
         onDismissRequest = { confirmDelete = false },
         title = { Text("Delete this highlight?") },
-        text = { Text("The stories themselves are not deleted.") },
+        text = { Text("Its stories that are older than 24 hours are deleted too.") },
         confirmButton = {
             DialogConfirm(danger = true, onClick = {
                 confirmDelete = false

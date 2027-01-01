@@ -62,6 +62,10 @@ fun StaffProfileSheet(p: Profile, onBadges: () -> Unit, onDone: () -> Unit) {
     var tick by remember { mutableStateOf(p.verified) }
     var busy by remember { mutableStateOf(false) }
     var banning by remember { mutableStateOf(false) }
+    var limits by remember { mutableStateOf<com.porch.app.data.Restriction?>(null) }
+    var limiting by remember { mutableStateOf(false) }
+    LaunchedEffect(reload) { if (me.can("users.restrict")) attempt { com.porch.app.data.Limits.of(p.id) }.onSuccess { limits = it } }
+    if (limiting) com.porch.app.ui.settings.LimitPerson(p.id, p.displayName, limits, me.staffRole == "owner", onDismiss = { limiting = false }) { reload++ }
     var noticing by remember { mutableStateOf(false) }
     var reach by remember { mutableStateOf(p.reach) }
     var investigating by remember { mutableStateOf(false) }
@@ -104,44 +108,11 @@ fun StaffProfileSheet(p: Profile, onBadges: () -> Unit, onDone: () -> Unit) {
             onBadges = { close(onBadges) },
             onReach = { v -> act("Reach: ${REACH_LEVELS.first { it.first == v }.second.lowercase()}") { Repo.setProfileReach(p.id, v); reach = v } },
             onMessage = { noticing = true }, onBan = { banning = true }, onUnban = { act("Unbanned") { Repo.unbanProfileOwner(p.id) } },
-            role = role.takeIf { !p.isBot && !p.isPage && p.id != me.id && linked.none { it.id == me.id } }, onRole = { newRole = it }, stats = numbers,
+            role = role.takeIf { !p.isBot && !p.isPage && p.id != me.id && linked.none { it.id == me.id } }, onRole = { newRole = it }, stats = numbers, limits = limits, onLimit = { limiting = true },
         )
     }
 
-    if (noticing) {
-        var title by remember { mutableStateOf("") }
-        var body by remember { mutableStateOf("") }
-        PorchDialog(
-            onDismissRequest = { if (!busy) noticing = false },
-            title = { Text("Message from Porch") },
-            text = {
-                Column {
-                    Text("A private message from the Porch team. They see \"From Porch\", not your name. It is saved in the audit log.",
-                        style = MaterialTheme.typography.bodyMedium)
-                    Spacer(Modifier.height(Space.sm))
-                    OutlinedTextField(title, { title = it.take(120) }, label = { Text("Title") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    Spacer(Modifier.height(Space.xs))
-                    OutlinedTextField(body, { body = it.take(2000) }, label = { Text("Message") }, minLines = 3, modifier = Modifier.fillMaxWidth())
-                }
-            },
-            confirmButton = {
-                DialogConfirm(enabled = title.isNotBlank() && body.isNotBlank() && !busy, onClick = {
-                    busy = true
-                    scope.launch {
-                        try {
-                            Repo.sendNotice(p.id, title, body)
-                            noticing = false
-                            AppState.toast("Message sent")
-                        } catch (e: Exception) {
-                            if (e is kotlinx.coroutines.CancellationException) throw e
-                            AppState.toast(Errors.message(e))
-                        } finally { busy = false }
-                    }
-                }) { Text("Send") }
-            },
-            dismissButton = { DialogCancel(enabled = !busy, onClick = { noticing = false }) { Text("Cancel") } },
-        )
-    }
+    if (noticing) com.porch.app.ui.settings.MessageAsPorch(p.id, p.displayName, p.username) { noticing = false }
 
     if (banning) {
         var reason by remember { mutableStateOf("") }
@@ -207,6 +178,7 @@ internal fun StaffBody(
     owner: Boolean, can: (String) -> Boolean,
     onInvestigate: () -> Unit, onView: () -> Unit, onEdit: () -> Unit, onCoins: () -> Unit, onTick: (String?) -> Unit, onBadges: () -> Unit,
     onReach: (Float) -> Unit, onMessage: () -> Unit, onBan: () -> Unit, onUnban: () -> Unit, role: String? = null, onRole: (String) -> Unit = {}, stats: com.porch.app.data.PersonStats? = null,
+    limits: com.porch.app.data.Restriction? = null, onLimit: () -> Unit = {},
 ) = Column {
     var givingId by remember { mutableStateOf(false) }
     if (givingId) GiveIdBadge(p.displayName, onDismiss = { givingId = false }) { if (!busy) onTick("identity") }
@@ -250,8 +222,10 @@ internal fun StaffBody(
     val roles = if (role == null) emptyList() else com.porch.app.ui.settings.rolesToGive(role, can)
     if (roles.isNotEmpty()) SettingsCard("Staff") { PickRow("Staff role", PorchIcons.Shield, roles, role.orEmpty(), "What they can do in Porch. It covers all their profiles.", onRole) }
     val ban = can("users.ban") || can("users.suspend")
-    if (can("users.restrict") || ban) SettingsCard("Account", footer = if (ban && banned == true) "This covers all their profiles and bots." else null) {
-        if (can("users.restrict")) ItemRow("Message from Porch", "They see Porch, not your name", PorchIcons.Mail, onClick = onMessage)
+    val limit = can("users.restrict")
+    if (can("notice.send") || ban || limit) SettingsCard("Account", footer = if (ban && banned == true) "This covers all their profiles and bots." else null) {
+        if (can("notice.send")) ItemRow("Message as Porch", "They see Porch, not your name", PorchIcons.Mail, onClick = onMessage)
+        if (limit) ItemRow("Limit", limits?.let { "Now: can't ${com.porch.app.data.things(it.messages, it.comments, it.posts)}" } ?: "Stop only messages, comments or posts", PorchIcons.Clock, onClick = onLimit)
         if (ban && banned == true) ItemRow("Lift the ban or suspension", "They can post and chat again", PorchIcons.Undo, enabled = !busy, onClick = onUnban)
         else if (ban) ItemRow("Ban or suspend", "All their profiles, pages and bots", PorchIcons.Block, danger = true, enabled = !busy && banned != null, onClick = onBan)
     }

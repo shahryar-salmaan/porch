@@ -1,5 +1,7 @@
+import { callFirst } from '../lib/callFirst.js';
 import { useCallback, useState } from 'react';
 import { useDismiss } from '../lib/useDismiss.js';
+import { StatusRow, StatusSheet } from './MyStatus.jsx';
 import { Icon } from './Icons.jsx';
 import { friendlyError } from '../lib/util.js';
 import { supabase } from '../supabase.js';
@@ -114,10 +116,12 @@ export function ProfileMenu() {
   const { me, accountId } = useApp();
   const t = useT();
   const [open, setOpen] = useState(false);
+  const [status, setStatus] = useState(false);
   const ref = useDismiss(open, useCallback(() => setOpen(false), []));
 
   return (
     <div className="menu-wrap" ref={ref}>
+      {status && <StatusSheet onClose={() => setStatus(false)} />}
       <button className="me-link plain" title={t('yourProfile')} onClick={() => setOpen(!open)}>
         <Avatar profile={me} size={34} />
       </button>
@@ -128,6 +132,7 @@ export function ProfileMenu() {
             <div className="small muted">{t('viewProfile')}</div>
           </a>
           <SwitchTo onDone={() => setOpen(false)} />
+          <StatusRow onOpen={() => { setOpen(false); setStatus(true); }} />
           <a href="#/saved" onClick={() => setOpen(false)} className="menu-icon-row menu-sep">
             <Icon name="bookmark" size={18} /> {t('savedPosts')}
           </a>
@@ -137,7 +142,7 @@ export function ProfileMenu() {
           </a>
           <button className="menu-icon-row" onClick={async () => {
             setOpen(false);
-            if (await ask(t(signOutText(accountId)), { danger: false, confirm: t('signOut') })) supabase.auth.signOut({ scope: 'local' });
+            if (await ask(t(signOutText(accountId)), { danger: false, confirm: t('signOut') }) && await callFirst()) supabase.auth.signOut({ scope: 'local' });
           }}>
             <Icon name="logout" size={18} /> {t('signOut')}
           </button>

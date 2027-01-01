@@ -1,16 +1,19 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import ListLoading from './ListLoading.jsx';
 import { createPortal } from 'react-dom';
 import { supabase } from '../supabase.js';
 import { useApp } from '../lib/live.js';
 import { useT } from '../lib/i18n.jsx';
 import { showError } from '../lib/feedback.jsx';
 import { setLook } from '../lib/looks.js';
+import { styleQueue } from '../lib/styleQueue.js';
 import { loadShop } from '../lib/shop.js';
 import { LoadFailed } from './Bits.jsx';
 import { ItemPicture, Preview, wornItems } from './CoinShop.jsx';
+import { BubbleWords } from './WornBubble.jsx';
 import { Icon } from './Icons.jsx';
 
-const KINDS = ['frame', 'font', 'name', 'profile', 'effect']; // a chat theme belongs to a chat
+const KINDS = ['frame', 'font', 'name', 'profile', 'effect', 'bubble']; // a chat theme belongs to a chat
 
 /** Your style: put on and take off what you have from the shop, from your own profile. [shopLink]: show the way to the shop. */
 export default function MyStyle({ onClose, shopLink = true }) {
@@ -18,14 +21,18 @@ export default function MyStyle({ onClose, shopLink = true }) {
   const { me } = useApp();
   const [shop, setShop] = useState(null);
   const [error, setError] = useState(null);
-  const queue = useRef(Promise.resolve()); // quick taps are saved one after another, in order
-  const waiting = useRef(0);
+  const queue = useMemo(styleQueue, [me.id]);
 
   async function load() {
-    const { data, error: e } = await loadShop();
-    if (e) { setError(e); return; }
-    if (waiting.current) return;
-    setShop(data); setLook(me.id, data.wears, data.items); setError(null);
+    const current = queue.beginRead();
+    try {
+      const { data, error: e } = await loadShop();
+      if (!current()) return;
+      if (e) throw e;
+      setShop(data); setLook(me.id, data.wears, data.items); setError(null);
+    } catch (e) {
+      if (current()) setError(e);
+    }
   }
   useEffect(() => { load(); }, [me.id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
@@ -40,12 +47,10 @@ export default function MyStyle({ onClose, shopLink = true }) {
     const wears = { ...shop.wears };
     if (item) wears[kind] = item.id; else delete wears[kind];
     setShop({ ...shop, wears }); setLook(me.id, wears, shop.items);
-    waiting.current += 1;
-    queue.current = queue.current.then(async () => {
-      const { error: e } = await supabase.rpc('wear_shop_item', { p_kind: kind, p_item: item?.id || null });
-      waiting.current -= 1;
-      if (e) { showError(e); load(); }
-    });
+    queue.save(
+      () => supabase.rpc('wear_shop_item', { p_kind: kind, p_item: item?.id || null }),
+      showError, load,
+    );
   }
 
   const mine = shop?.items.filter((i) => i.owned && KINDS.includes(i.kind)) || [];
@@ -57,8 +62,10 @@ export default function MyStyle({ onClose, shopLink = true }) {
           <h3 className="grow">{t('myStyle')}</h3>
           <button type="button" className="btn icon-only" onClick={onClose} aria-label={t('close')}><Icon name="close" size={20} /></button>
         </div>
-        {!shop && (error ? <LoadFailed error={error} onRetry={load} /> : <p className="muted">{t('loading')}</p>)}
+        {!shop && (error ? <LoadFailed error={error} onRetry={load} /> : <ListLoading />)}
+        {shop && error && <LoadFailed error={error} onRetry={load} />}
         {shop && <Preview me={me} look={wornItems(shop)} />}
+        {shop && wornItems(shop).bubble && <div className="my-bubble"><BubbleWords item={wornItems(shop).bubble} words={t('myStyleWrites')} /></div>}
         {shop && !mine.length && <p className="muted shop-about">{t('myStyleNone')}</p>}
         {KINDS.filter((k) => mine.some((i) => i.kind === k)).map((k) => (
           <section key={k}>

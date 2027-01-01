@@ -1,6 +1,6 @@
 # Porch's nightly backup
 
-Every night at 2:37 (Bangladesh time) GitHub makes a copy of Porch: the database, photos and voice messages.
+Every night, at about 2:37 (Bangladesh time) or some hours later, GitHub makes a copy of Porch: the database, photos and voice messages. GitHub is often late, so it gets five tries a night; once one has worked, the others stop by themselves.
 The copy is locked with a password before it leaves, and is kept at Cloudflare (a different company from Supabase) for 30 days.
 ID pictures sent for the green badge are never copied, because we promise to delete them.
 
@@ -38,6 +38,8 @@ In the repository: **Settings → Secrets and variables → Actions → New repo
 **5. Try it**
 **Actions → Nightly backup → Run workflow**. Both parts should turn green. After that it runs by itself. GitHub emails you if a night fails.
 GitHub turns off nightly jobs in a public repository after 60 days without any change to the code. It emails you first; press **Enable** if that happens.
+
+Videos are not in the backup: each one is deleted by itself after some weeks anyway. Their cover pictures are.
 
 ## Is the backup any good?
 

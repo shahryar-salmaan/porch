@@ -3,6 +3,7 @@ package com.porch.app
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.Modifier
@@ -25,13 +26,12 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35], qualifiers = "w360dp-h700dp-xxhdpi")
 class PlusPanelShots {
-    private val all = listOf(PlusChoice(PorchIcons.Camera, "Camera") {}, PlusChoice(PorchIcons.Photos, "Photos") {}, PlusChoice(PorchIcons.Mic, "Voice") {},
-        PlusChoice(PorchIcons.Game, "Game") {}, PlusChoice(PorchIcons.Coins, "Coins") {})
+    private fun choices(talk: Boolean = true, people: Boolean = true) = com.porch.app.ui.chats.plusChoices(talk, people, {}, {}, {}, {}, {}, {})
 
     @Test fun plusPanel() = listOf(false, true).forEach { dark -> shot("plus-panel", dark) {
         val tile = MaterialTheme.colorScheme.surfaceContainerHighest
         Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background)) {
-            listOf(all to false, all to true, all.filter { it.label != "Voice" } to false).forEach { (choices, paste) ->
+            listOf(choices(people = false) to false, choices(false, false) to true).forEach { (choices, paste) ->
                 ChatMessageBar(TextFieldValue(""), {}, tile, ComposerActions({}, {}, {}, {}, {}, {}), Modifier.padding(8.dp), plusOpen = true)
                 PlusBody(tile, choices, paste) {}
             }
@@ -44,7 +44,7 @@ class PlusPanelShots {
     @Test fun nothingToPressAboveTheHomeButton() {
         rule.setContent { com.porch.app.ui.theme.PorchTheme { ChatMessageBar(TextFieldValue(""), {}, androidx.compose.ui.graphics.Color.Gray, ComposerActions({}, {}, {}, {}, {}, {}), Modifier.fillMaxWidth()) } }
         val wide = rule.onRoot().fetchSemanticsNode().boundsInRoot.width
-        listOf("Add to your message", "Add photos or GIFs").forEach { org.junit.Assert.assertTrue(it, rule.onNodeWithContentDescription(it).fetchSemanticsNode().boundsInRoot.right < wide * 0.35f) }
+        listOf("Add to your message", "Add photos or a video").forEach { org.junit.Assert.assertTrue(it, rule.onNodeWithContentDescription(it).fetchSemanticsNode().boundsInRoot.right < wide * 0.35f) }
         listOf("Stickers and emoji").forEach { org.junit.Assert.assertTrue(it, rule.onNodeWithContentDescription(it).fetchSemanticsNode().boundsInRoot.left > wide * 0.65f) }
     }
 
@@ -65,7 +65,12 @@ class PlusPanelShots {
     } }
     @Test fun groupPanel() = shot("plus-group", true) {
         Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background)) {
-            PlusBody(MaterialTheme.colorScheme.surfaceContainerHighest, all.take(3) + PlusChoice(PorchIcons.Poll, "Poll") {} + all.drop(3), false) {}
+            val tile = MaterialTheme.colorScheme.surfaceContainerHighest
+            // as tall as the keyboard: the choices spread over it
+            listOf(choices() to false, choices(false) to true).forEach { (group, paste) ->
+                androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth().heightIn(min = 300.dp), propagateMinConstraints = true) { PlusBody(tile, group, paste) {} }
+                androidx.compose.material3.HorizontalDivider()
+            }
         }
     }
 
@@ -78,5 +83,11 @@ class PlusPanelShots {
             """{"id":1,"chat_id":"c","body":"📊 Dinner?","created_at":"2026-12-23T10:00:00Z","poll":{"options":["a","b"],"multi":false,"ended":false,"votes":{"p1":[1]}}}""")
         org.junit.Assert.assertEquals(listOf("p1"), m.poll!!.votersOf(1))
         org.junit.Assert.assertFalse(m.canBeForwarded())
+    }
+
+    /** Writing a word never moves the choices to another place. */
+    @Test fun writingMovesNothing() {
+        org.junit.Assert.assertEquals(choices().map { it.label }, choices(talk = false).map { it.label })
+        org.junit.Assert.assertEquals(listOf("Voice"), choices(talk = false).filter { !it.enabled }.map { it.label })
     }
 }

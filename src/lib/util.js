@@ -1,4 +1,5 @@
 import { withChanges } from './changedChats.js';
+import { limitStopped } from './limits.js';
 import { files, publicUrl } from './files.js';
 import { supabase } from '../supabase.js';
 import { translate } from './i18n.jsx';
@@ -104,6 +105,17 @@ export async function fetchFriendships(myId) {
 // details are never shown; they are logged to the developer console instead.
 const errorRules = [
   [/mini_app_full/, 'err_mini_full'],
+  [/undo_done/, 'err_undo_done'],
+  [/undo_changed/, 'err_undo_changed'],
+  [/undo_old/, 'err_undo_old'],
+  [/undo_over/, 'err_undo_over'],
+  [/undo_gone/, 'err_undo_gone'],
+  [/undo_no/, 'err_undo_no'],
+  [/problem_enough/, 'err_problem_enough'],
+  [/bad_problem/, 'err_bad_problem'],
+  [/call_cant/, 'err_call_cant'],
+  [/call_off/, 'err_call_off'],
+  [/^call_way$/, 'err_call_way'],
   [/^account_same$/, 'err_account_same'],
   [/^account_expired$/, 'err_account_expired'],
   [/^account_not_kept$/, 'err_account_not_kept'],
@@ -117,6 +129,7 @@ const errorRules = [
   [/Email not confirmed/i, 'err_email_unconfirmed'],
   [/User already registered|already been registered/i, 'err_already_registered'],
   [/Password should be|weak.?password/i, 'err_weak_password'],
+  [/file_video_(limit|room|off)|video_bad/, 'err_video'],
   [/file_too_big/, 'err_file_big'],
   [/file_day_limit/, 'err_file_limit'],
   [/file_no_room/, 'err_file_room'],
@@ -144,9 +157,20 @@ const errorRules = [
   [/coins_friends_only/i, 'err_coins_friends_only'],
   [/bad_amount/i, 'err_bad_amount'],
   [/rate limit|too many requests|over_email_send_rate_limit|rate_limited/i, 'err_rate_limited'],
+  [/username_length/i, 'err_username_length'],
+  [/username_reserved/i, 'err_name_reserved'],
+  [/username_too_soon/i, 'err_username_soon'],
+  [/name_too_soon/i, 'err_name_soon'],
+  [/bad_word/i, 'err_bad_word'],
   [/username_taken|err_taken|duplicate key value.*username/i, 'err_taken'],
   [/bad_username/i, 'err_bad_username'],
   [/Database error saving new user/i, 'err_signup'],
+  [/appeal_words/i, 'err_appeal_words'],
+  [/appeal_sent/i, 'err_appeal_sent'],
+  [/appeal_over/i, 'err_appeal_over'],
+  [/appeal_own/i, 'appeal_notYou'],
+  [/appeal_done/i, 'err_appeal_done'],
+  [/reason_needed/i, 'err_reason_needed'],
   [/account_banned|banned/i, 'err_banned'],
   [/use_id_badge/i, 'err_use_id_badge'],
   [/link_required/i, 'err_link_required'],
@@ -168,9 +192,18 @@ const errorRules = [
   [/JWT expired|invalid JWT|refresh_token/i, 'err_session'],
 ];
 
+/** The name in use of whoever has, or had, this username (159), or null. */
+export async function nameNow(username) {
+  const { data } = await supabase.rpc('people_by_username', { p_names: [username] });
+  return data?.[0]?.username || null;
+}
+
 export function friendlyError(err) {
   if (!err) return '';
   const msg = String(err?.message || err?.error_description || err);
+  if (msg === 'call_off' && err?.hint === 'dnd') return translate('err_call_dnd');
+  const limit = limitStopped(msg);
+  if (limit) return limit;
   if (err?.code === '23505') return translate('err_duplicate');
   if (err?.code === '23514' || err?.code === '22001') return translate('err_invalid');
   for (const [re, key] of errorRules) if (re.test(msg) || re.test(String(err?.code || ''))) return translate(key);

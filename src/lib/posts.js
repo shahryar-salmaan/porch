@@ -23,6 +23,7 @@ export function normalize(r) {
     image_url: r.image_url,
     additional_image_urls: r.additional_image_urls || [],
     poll: r.poll || null,
+    video: r.video || null,
     giftCoins: Number(r.gift_coins || 0),
     created_at: r.created_at,
     community_id: r.community_id,
@@ -50,6 +51,9 @@ export function normalize(r) {
     again: Boolean(r.again), // For You (update 110): you saw it on an earlier visit
     back: Boolean(r.back), // you saw it, and people wrote new comments since
     rankedAt: r.ranked_at || null,
+    peek: r.peek || null, // one comment to read under the post (update 183)
+    likedBy: r.liked_by || null, // or else somebody you follow who liked it
+    fewFollowed: Boolean(r.few_followed), // you follow few people: For You offers some a little way down
     ask: Boolean(r.ask), // it makes sense to ask "Interested?" about it (update 112)
   };
 }
@@ -69,11 +73,10 @@ export async function loadPosts({ tab = 'for_you', authorId = null, communityId 
   return (data || []).map(normalize);
 }
 
-// What a profile reposted, newest first, in one request (database update 099). A failure leaves
-// them out: the profile's own posts still show.
-export async function loadReposts(profileId, limit = 20) {
+// What a profile reposted, newest first, in one request (database update 099). They have their own tab.
+export async function loadReposts(profileId, limit = 50) {
   const { data, error } = await supabase.rpc('profile_reposts', { p_profile: profileId, p_limit: limit });
-  if (error) { console.error('[Porch] reposts', error); return []; }
+  if (error) throw error;
   return (data || []).map((r) => ({ post: normalize(r), at: r.reposted_at, repostedBy: r.reposter }));
 }
 

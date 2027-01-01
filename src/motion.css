@@ -1,0 +1,53 @@
+.motion-buy { position: relative; overflow: hidden; user-select: none; -webkit-touch-callout: none; }
+.motion-buy span { display: inline-block; }
+.motion-buy[data-holding]::before, .motion-buy[aria-busy=true]::before {
+  content: ''; position: absolute; inset: 0; background: currentColor; opacity: .19; transform-origin: left;
+}
+.motion-buy[data-holding]::before { animation: hold-fill .7s linear both; }
+@keyframes hold-fill { from { transform: scaleX(0); } }
+@media (prefers-reduced-motion: no-preference) {
+  .motion-buy span { animation: buy-words .18s ease-out; }
+  .just-bought { animation: got-it .5s cubic-bezier(.2,1.8,.4,1); }
+  .just-bought .sparks i { animation: spark .9s ease-out both; }
+  input[type='checkbox'].switch:active::after { scale: 1.24 .84; }
+  input[type='checkbox'].switch::after { transition: transform .21s ease, scale .21s cubic-bezier(.2,1.7,.4,1); }
+  .motion-buy span { transition: transform .18s ease-out; }
+  .motion-buy:hover span { transform: translate(var(--pull-x,0),var(--pull-y,0)); }
+  .motion-buy[aria-busy=true]::before { animation: buy-scan 1s ease-in-out infinite; }
+  .motion-grid .shop-item { transform: perspective(520px) rotateX(var(--lean-card,0deg)); transition: transform .18s ease-out; }
+  .shop-arrive { animation: shop-arrive .24s ease-out; }
+  .search-arrive { transform-origin: left; animation: search-arrive .28s cubic-bezier(.2,.8,.2,1); }
+  .menu-wrap > .menu { transform-origin: right top; animation: menu-unfold .18s ease-out; }
+  .menu-wrap > .menu-left { transform-origin: left top; }
+  .pill-tabs.gliding { position: relative; isolation: isolate; }
+  .pill-tabs.gliding::before {
+    content: ''; position: absolute; z-index: -1; top: 6px; bottom: 4px; left: 0;
+    background: var(--ink); border-radius: 999px; transform: translateX(var(--pill-x)); width: var(--pill-w);
+    transition: transform .24s cubic-bezier(.22,.8,.25,1), width .24s ease;
+  }
+  .pill-tabs.gliding button.on { background: transparent; border-color: transparent; }
+  .big-heart { animation: liquid-heart .84s both; }
+  .big-heart::after { content: ''; position: absolute; border-radius: 50%; width: 7px; height: 7px;
+    box-shadow: -49px -32px, 48px -36px, -59px 15px, 60px 13px, 6px -54px;
+    animation: love-drops .42s .08s both; }
+}
+@keyframes shop-arrive { from { opacity: 0; transform: translateY(5px); } }
+@keyframes search-arrive { from { clip-path: inset(0 72% 0 0 round 18px); } to { clip-path: inset(0 round 12px); } }
+@keyframes menu-unfold { from { opacity: 0; transform: scale(.86); } }
+@keyframes buy-scan { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
+@keyframes love-drops { from { transform: scale(.42); opacity: 1; } to { transform: scale(1.32); opacity: 0; } }
+@keyframes liquid-heart {
+  0% { transform: scale(.2,.1); opacity: 0; }
+  14% { transform: scale(.86,1.28); opacity: 1; }
+  26% { transform: scale(1.17,.87); }
+  40%, 70% { transform: scale(1); opacity: 1; }
+  100% { transform: scale(.68,.86); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .big-heart { animation: love-still .65s step-end forwards; }
+  .motion-buy[data-holding]::before { animation-timing-function: step-end; }
+}
+@keyframes love-still { to { opacity: 0; } }
+@keyframes buy-words { from { opacity: 0; } }
+@keyframes got-it { from { transform: scale(.94); } }
+@keyframes spark { from { transform: none; opacity: 1; } to { transform: translate(var(--x), var(--y)) scale(.4); opacity: 0; } }

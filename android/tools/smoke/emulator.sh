@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Starts a throw-away Android 11 phone on GitHub's computer, for run.sh.
+# Starts a throw-away phone (Android 11, or the one in TEST_ANDROID) on GitHub's computer, for run.sh.
 set -euo pipefail
 echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules > /dev/null
 sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm; sleep 1
-IMAGE="system-images;android-30;default;x86_64"; BIN="$ANDROID_HOME/cmdline-tools/latest/bin"
+IMAGE="system-images;android-${TEST_ANDROID:-30};default;x86_64"; BIN="$ANDROID_HOME/cmdline-tools/latest/bin"
 export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"; mkdir -p "$ANDROID_AVD_HOME"   # the two tools don't agree on a folder by themselves
 yes 2> /dev/null | "$BIN/sdkmanager" --licenses > /dev/null || true
 "$BIN/sdkmanager" "platform-tools" "emulator" "$IMAGE" > /dev/null

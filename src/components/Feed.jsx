@@ -1,7 +1,9 @@
+import { takeShared } from '../lib/shared.js';
+import { GenderQuestion } from './ReportProblem.jsx';
 import { newOnFirstPage } from '../lib/newPosts.js';
 import { usePin } from '../lib/pins.js';
 import { PhotoCrop } from './PhotoCrop.jsx';
-import { Fragment, useCallback, useEffect, useId, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { supabase } from '../supabase.js';
 import { MentionInput } from './Mentions.jsx';
 import { Icon } from './Icons.jsx';
@@ -10,13 +12,15 @@ import { useApp } from '../lib/live.js';
 import { useT } from '../lib/i18n.jsx';
 import { showError, toast, toastAction } from '../lib/feedback.jsx';
 import { pastedPictures } from '../lib/pasted.js';
-import { fetchBadges, friendlyError, uploadPhoto } from '../lib/util.js';
+import { friendlyError, uploadPhoto } from '../lib/util.js';
 import { Avatar, FeedPresenceContext } from './Bits.jsx';
 import PostCard, { QuotedPost } from './PostCard.jsx';
 import { AUDIENCES, loadPost, loadPosts, loadReposts, loadSavedPosts, loadTagPosts } from '../lib/posts.js';
 import StoriesRow from './Stories.jsx';
 import Birthdays from './Birthdays.jsx';
-import { AskInterest, CaughtUp } from './FeedCards.jsx';
+import { SayHello } from './Welcome.jsx';
+import { isNewPerson } from '../lib/welcome.js';
+import { AskInterest, CaughtUp, SomePeople, peopleAbove } from './FeedCards.jsx';
 import { PlacePicker } from './PlacePicker.jsx';
 import { didAsk, mayAsk, pickAsk } from '../lib/feedAsk.js';
 import { viewAs } from '../lib/viewAs.js';
@@ -33,6 +37,22 @@ export default function Feed() {
     setRound((n) => n + 1);
   }
   const tabsId = useId();
+  const strip = useRef(null);
+  useLayoutEffect(() => {
+    const el = strip.current;
+    if (!el) return;
+    const measure = () => {
+      const active = el.querySelector('[aria-selected=true]');
+      if (!active) return;
+      el.classList.add('gliding');
+      el.style.setProperty('--pill-x', active.offsetLeft + 'px');
+      el.style.setProperty('--pill-w', active.offsetWidth + 'px');
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    for (const tab of el.children) observer.observe(tab);
+    return () => observer.disconnect();
+  }, [filter]);
   const tabs = [['everyone', t('everyone')], ['following', t('followingTab')], ['friends', t('friends')]];
   function navigateTabs(event, index) {
     const next = event.key === 'ArrowRight' ? (index + 1) % tabs.length : event.key === 'ArrowLeft' ? (index + tabs.length - 1) % tabs.length : event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 : null;
@@ -43,12 +63,14 @@ export default function Feed() {
   }
   return (
     <FeedPresenceContext.Provider value={true}>
-      <div className="pill-tabs" role="tablist">
+      <div ref={strip} className="pill-tabs" role="tablist">
         {tabs.map(([key, label], index) => (
           <button key={key} id={`${tabsId}-${key}`} role="tab" type="button" tabIndex={filter === key ? 0 : -1} aria-controls={`${tabsId}-panel`} aria-selected={filter === key} className={filter === key ? 'on' : ''} onKeyDown={event => navigateTabs(event, index)} onClick={() => (filter === key ? again(key) : setFilter(key))}>{label}</button>
         ))}
       </div>
       <AddPhotoCard />
+      <SayHello />
+      <GenderQuestion />
       <StoriesRow />
       <Birthdays />
       <Composer />
@@ -61,14 +83,14 @@ export default function Feed() {
 
 // New here without a picture: a friendly nudge to add one (friends find you faster).
 function AddPhotoCard() {
-  const { me, refreshMe } = useApp();
+  const { me, profiles, refreshMe } = useApp();
   const t = useT();
   const key = `porch.addphoto.later.${me?.id}`;
   const [hidden, setHidden] = useState(() => localStorage.getItem(key) === '1');
   const [busy, setBusy] = useState(false);
   const [cropping, setCropping] = useState(null);
   const input = useRef(null);
-  if (!me || me.avatar_url || me.is_page || me.is_bot || hidden) return null;
+  if (!me || me.avatar_url || me.is_page || me.is_bot || hidden || isNewPerson(me, profiles)) return null;
   const pick = async (file) => {
     if (!file) return;
     setBusy(true);
@@ -107,7 +129,7 @@ function AddPhotoCard() {
 export function Composer({ communityId = null }) {
   const { me, rel } = useApp();
   const t = useT();
-  const [text, setText] = useState('');
+  const [text, setText] = useState(() => (communityId ? '' : takeShared()));   // shared from another app
   // your default audience (Settings > Privacy), or Public
   const preferred = me.default_audience || 'public';
   const startAudience = me.is_page ? 'public' : me.is_private && preferred === 'public' ? 'friends' : preferred;
@@ -132,6 +154,17 @@ export function Composer({ communityId = null }) {
   // Closed, the composer is one quiet line ("What's new?"); it opens when you start.
   const [focused, setFocused] = useState(false);
   const open = Boolean(focused || text || file || extra || quote || feeling || location || tagged.length || pollOn);
+
+  // It closes when you press or move somewhere else, not because the cursor left the words: pressing the photo button,
+  // an empty spot in the box or opening the file window takes the cursor away too.
+  const box = useRef(null);
+  useEffect(() => {
+    if (!focused) return undefined;
+    const outside = (e) => { if (!box.current?.contains(e.target)) setFocused(false); };
+    document.addEventListener('pointerdown', outside);
+    document.addEventListener('focusin', outside);
+    return () => { document.removeEventListener('pointerdown', outside); document.removeEventListener('focusin', outside); };
+  }, [focused]);
 
   useEffect(() => {
     const onQuote = () => setQuote(Number(sessionStorage.getItem('porch-quote')) || null);
@@ -206,8 +239,9 @@ export function Composer({ communityId = null }) {
   return (
     <div
       className={`card composer ${open ? 'open' : 'closed'}`}
-      onFocus={() => setFocused(true)}
-      onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setFocused(false); }}
+      ref={box}
+      // (not for the photo button of the closed box: it would be gone before the click is finished)
+      onFocus={(e) => { if (!e.target.closest?.('.quick-photo')) setFocused(true); }}
     >
       <div className="row top">
         <a href={`#/u/${encodeURIComponent(me.username)}`} aria-label={me.display_name}><Avatar profile={me} /></a>
@@ -384,12 +418,11 @@ function asksFor(me, posts) {
   return visit.asks.ids;
 }
 
-export function PostList({ authorId = null, friendsOnly = false, followingOnly = false, postId = null, communityId = null, canModerate = false, homeFeed = false, tag = null, saved = false, collection = null, onSavedChange = null }) {
+export function PostList({ authorId = null, friendsOnly = false, followingOnly = false, postId = null, communityId = null, canModerate = false, homeFeed = false, tag = null, saved = false, collection = null, onSavedChange = null, reposts = false }) {
   const { version, feedVersion, me } = useApp();
   const refreshVersion = homeFeed ? feedVersion : version;
   const t = useT();
   const [items, setItems] = useState(null);
-  const [badges, setBadges] = useState({});
   const [groups, setGroups] = useState({});
   const [canFollow, setCanFollow] = useState(() => new Set());
   const [followers, setFollowers] = useState(() => new Set()); // offered as "Follow back"
@@ -404,7 +437,7 @@ export function PostList({ authorId = null, friendsOnly = false, followingOnly =
   const moreButton = useRef(null);
   const tab = friendsOnly ? 'friends' : followingOnly ? 'following' : 'for_you';
   const ranked = tab === 'for_you' && !authorId && !postId && !communityId && !tag && !saved;
-  const pin = usePin('post', authorId, me.id);
+  const pin = usePin('post', reposts ? null : authorId, me.id);
 
   // Hide post / Snooze (087): leave your feeds at once; Undo puts them back.
   async function hidePost(post) {
@@ -465,6 +498,7 @@ export function PostList({ authorId = null, friendsOnly = false, followingOnly =
   const PAGE = 20;
 
   const fetchPage = useCallback(async (offset, last = null) => {
+    if (reposts) return last ? [] : (await loadReposts(authorId)).map((r) => ({ key: `r${r.post.id}`, ...r }));
     const posts = saved ? await loadSavedPosts(collection, last?.bookmarkId || null, PAGE)
       : tag ? await loadTagPosts(tag, last?.id || null, PAGE)
       : await loadPosts({ tab, authorId, communityId, postId, offset: ranked ? offset : 0, before: ranked ? visitStart(me.id) : last?.created_at || null, limit: PAGE });
@@ -473,7 +507,7 @@ export function PostList({ authorId = null, friendsOnly = false, followingOnly =
       visit = { me: me.id, at: posts[0].rankedAt, used: Date.now(), asks: same ? visit.asks : null };
     }
     return posts.map((p) => ({ key: `p${p.id}`, post: p, at: p.created_at, repostedBy: null }));
-  }, [tab, authorId, communityId, postId, ranked, tag, saved, collection, me.id]);
+  }, [tab, authorId, communityId, postId, ranked, tag, saved, collection, reposts, me.id]);
 
   // Group names for posts made in groups (not needed inside a group), and
   // "Follow" offers on the For you feed. Failures just leave them out.
@@ -499,27 +533,20 @@ export function PostList({ authorId = null, friendsOnly = false, followingOnly =
     paging.current = false;
     setBusy(false);
     try {
-      let list = await fetchPage(0);
+      const list = await fetchPage(0);
       if (request !== generation.current) return;
       const count = list.length;
-      if (authorId) {
-        const extra = (await loadReposts(authorId)).map((r) => ({ key: `r${r.post.id}`, ...r }));
-        list = [...list, ...extra].sort((a, b) => b.at.localeCompare(a.at));
-      }
-      if (request !== generation.current) return;
       offsetRef.current = count;
-      setMore(count === PAGE);
+      setMore(count === PAGE && !reposts);
       setItems(list);
       setError('');
       loadExtras(list, false);
-      const nextBadges = await fetchBadges(list.map((i) => i.post.author_id));
-      if (request === generation.current) setBadges(nextBadges);
     } catch (err) {
       if (request === generation.current) { console.error(err); setError(friendlyError(err)); }
     } finally {
       if (request === generation.current) refreshing.current = false;
     }
-  }, [fetchPage, authorId, loadExtras]);
+  }, [fetchPage, reposts, loadExtras]);
 
   useEffect(() => {
     setItems(null);
@@ -545,7 +572,7 @@ export function PostList({ authorId = null, friendsOnly = false, followingOnly =
     const request = generation.current;
     const shown = itemsRef.current;
     if (!shown) return;
-    if (shown.length <= PAGE && window.scrollY < 150) { load(); return; }
+    if (reposts || (shown.length <= PAGE && window.scrollY < 150)) { load(); return; }
     try {
       const own = shown.filter((i) => !i.repostedBy).length;
       const fresh = saved || tag ? (await fetchPage(0)).map((i) => i.post) : await loadPosts({ tab, authorId, communityId, postId, offset: 0, before: ranked ? visitStart(me.id) : null, limit: Math.min(50, Math.max(PAGE, own)) });
@@ -555,7 +582,7 @@ export function PostList({ authorId = null, friendsOnly = false, followingOnly =
       const additions = saved ? [] : newOnFirstPage(shown, fresh, PAGE);
       setNewPosts(additions.length ? additions : false);
     } catch { /* keep what's shown */ }
-  }, [load, fetchPage, saved, tag, tab, authorId, communityId, postId, ranked, me.id]);
+  }, [load, fetchPage, saved, reposts, tag, tab, authorId, communityId, postId, ranked, me.id]);
 
   const firstVersion = useRef(refreshVersion);
   useEffect(() => {
@@ -593,7 +620,6 @@ export function PostList({ authorId = null, friendsOnly = false, followingOnly =
     }));
     setItems(old => old && [...add, ...old.filter(i => !add.some(n => n.key === i.key))]);
     loadExtras(add, true);
-    fetchBadges(add.map(i => i.post.author_id)).then(bs => setBadges(old => ({ ...old, ...bs })));
   }
 
   async function loadMore() {
@@ -612,8 +638,6 @@ export function PostList({ authorId = null, friendsOnly = false, followingOnly =
       setItems(old => old ? [...old, ...add.filter(i => !old.some(p => p.key === i.key))] : old);
       setMore(next.length === PAGE && add.length > 0);
       loadExtras(add, true);
-      const b = await fetchBadges(add.map((i) => i.post.author_id));
-      if (request === generation.current) setBadges((old) => ({ ...old, ...b }));
     } catch (err) {
       if (request === generation.current) setError(friendlyError(err));
     } finally {
@@ -658,11 +682,12 @@ export function PostList({ authorId = null, friendsOnly = false, followingOnly =
     || (olderPin?.post.id === pin.id && olderPin.post.author_id === authorId ? olderPin : null));
   const displayed = top ? [top, ...items.filter(i => i.key !== top.key)] : items;
   const asks = ranked && homeFeed && !viewAs ? asksFor(me.id, displayed.map((i) => i.post)) : null;
+  const people = ranked && homeFeed ? peopleAbove(displayed.map((i) => i.post), me.id) : null;
   const firstAgain = ranked ? displayed.find((i) => i.post.again)?.key : null;
   if (displayed.length === 0) {
     return (
       <p className="muted center empty">
-        {saved ? t(collection ? 'nothingInCollection' : 'noSavedPosts') : postId ? t('postGone') : friendsOnly ? t('noFriendPosts') : followingOnly ? t('noFollowingPosts') : t('noPosts')}
+        {saved ? t(collection ? 'nothingInCollection' : 'noSavedPosts') : postId ? t('postGone') : friendsOnly ? t('noFriendPosts') : followingOnly ? t('noFollowingPosts') : t(reposts ? 'noReposts' : 'noPosts')}
       </p>
     );
   }
@@ -674,8 +699,9 @@ export function PostList({ authorId = null, friendsOnly = false, followingOnly =
       {displayed.map((i) => (
         <Fragment key={i.key}>
         {i.key === firstAgain && (
-          <CaughtUp />
+          <CaughtUp people={!people} />
         )}
+        {i.post.id === people && <SomePeople />}
         {ranked && i.post.back && <p className="back-again muted small"><Icon name="comment" size={14} /> {t('newSinceSeen')}</p>}
         <MutedFold post={i.post} off={Boolean(postId)}>
         <PostCard
@@ -685,7 +711,6 @@ export function PostList({ authorId = null, friendsOnly = false, followingOnly =
           key={i.key}
           post={i.post}
           repostedBy={i.repostedBy}
-          badges={badges[i.post.author_id]}
           onChanged={changed}
           startOpen={Boolean(postId)}
           canModerate={canModerate}
@@ -706,6 +731,18 @@ export function PostList({ authorId = null, friendsOnly = false, followingOnly =
       {error && <p className="error" role="alert">{error}</p>}
       {more && !postId && <button ref={moreButton} className="btn wide" disabled={busy} onClick={loadMore}>{busy ? t('loading') : error ? t('tryAgain') : t('loadMore')}</button>}
     </>
+  );
+}
+
+// Posts or reposts on a profile: two tabs, so what they shared doesn't push their own posts away.
+export function PostsOrReposts({ reposts, onPick }) {
+  const t = useT();
+  return (
+    <div className="pill-tabs profile-tabs" role="group" aria-label={t('posts')}>
+      {[false, true].map((k) => (
+        <button key={String(k)} type="button" aria-pressed={reposts === k} className={reposts === k ? 'on' : ''} onClick={() => onPick(k)}>{t(k ? 'repostsWord' : 'posts')}</button>
+      ))}
+    </div>
   );
 }
 

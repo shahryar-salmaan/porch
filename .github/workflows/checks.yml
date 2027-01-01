@@ -8,10 +8,14 @@ on:
     branches: [main, codex/privacy-reliability]
     types: [opened, reopened, ready_for_review]
   workflow_dispatch:
+    inputs:
+      android:
+        description: "Test phone: 30 is Android 11 (everything), 33 is Android 13 (only the chat heads)"
+        default: "30"
 permissions:
   contents: read
 concurrency:
-  group: checks-${{ github.event.pull_request.number || github.ref }}
+  group: checks-${{ github.event.pull_request.number || github.ref }}-${{ inputs.android }}
   cancel-in-progress: true
 jobs:
   # which parts changed compared with the branch the pull request goes into (run by hand: everything)
@@ -95,6 +99,7 @@ jobs:
     env:
       SUPABASE_URL: https://porch-test.supabase.co
       SUPABASE_ANON_KEY: test
+      TEST_ANDROID: ${{ inputs.android || '30' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4

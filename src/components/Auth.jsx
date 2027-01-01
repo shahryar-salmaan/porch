@@ -1,18 +1,21 @@
-import { useState } from 'react';
+import { callFirst } from '../lib/callFirst.js';
+import { useEffect, useState } from 'react';
 import { accounts, recoverWithCode, supabase, siteUrl } from '../supabase.js';
 import { MOST_ACCOUNTS, expectLink } from '../lib/accounts.js';
 import { SavedAccounts } from './SavedAccounts.jsx';
 import { APP } from '../config.js';
+import { GenderSelect } from './ReportProblem.jsx';
 import { friendlyError } from '../lib/util.js';
 import { useT } from '../lib/i18n.jsx';
 import { UsernameHint, USERNAME_PATTERN, cleanUsername } from './UsernameHint.jsx';
 import PasswordInput from './PasswordInput.jsx';
 import { AuthGetApp } from './Download.jsx';
+import { usernamesFrom } from '../lib/welcome.js';
 import { isAndroid } from '../lib/getApp.js';
 import { TERMS_VERSION } from '../config.js';
 
 // [adding]: somebody is signed in (their profile) and adds another account beside it.
-export default function Auth({ adding = null, accountId = null }) {
+export default function Auth({ adding = null, accountId = null, start = 'signin' }) {
   const t = useT();
   const full = adding && accounts.others(accountId).length + 1 >= MOST_ACCOUNTS;
   const [byCode, setByCode] = useState(false);
@@ -20,11 +23,28 @@ export default function Auth({ adding = null, accountId = null }) {
   const [newPassword, setNewPassword] = useState('');
   const [confirmation, setConfirmation] = useState('');
   const clearRecovery = () => { setCode(''); setNewPassword(''); setConfirmation(''); };
-  const [mode, setMode] = useState('signin'); // signin | signup | reset
-  const [form, setForm] = useState({ email: '', password: '', username: '', name: '', terms: true }); // Terms box starts ticked (owner's choice); unticking blocks sign-up
+  const [mode, setMode] = useState(start); // signin | signup | reset
+  const [form, setForm] = useState({ email: '', password: '', username: '', name: '', gender: '', terms: true }); // Terms box starts ticked (owner's choice); unticking blocks sign-up
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+
+  // Offered from the name until somebody types one of their own.
+  const [ownUsername, setOwnUsername] = useState(false);
+  useEffect(() => {
+    if (mode !== 'signup' || ownUsername) return undefined;
+    let stale = false;
+    const timer = setTimeout(async () => {
+      let free = '';
+      for (const u of usernamesFrom(form.name)) {
+        const { data } = await supabase.rpc('username_status', { p_username: u });
+        if (stale) return;
+        if (data === 'ok') { free = u; break; }
+      }
+      setForm((old) => ({ ...old, username: free }));
+    }, 500);
+    return () => { stale = true; clearTimeout(timer); };
+  }, [form.name, mode, ownUsername]);
 
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
   const switchTo = (m) => {
@@ -47,6 +67,7 @@ export default function Auth({ adding = null, accountId = null }) {
         setForm(old => ({ ...old, password: '' }));
         setNotice(t('recoveryDone'));
       } else if (mode === 'signin' && adding) {
+        if (!(await callFirst())) return undefined;
         await accounts.add(form.email.trim(), form.password, adding);
       } else if (mode === 'signin') {
         const { error: err } = await supabase.auth.signInWithPassword({
@@ -64,12 +85,13 @@ export default function Auth({ adding = null, accountId = null }) {
         if (!form.adult) throw new Error(t('mustBeAdult'));
         if (!form.terms) throw new Error(t('mustAcceptTerms'));
 
+        if (adding && !(await callFirst())) return undefined;
         const client = adding ? accounts.beside() : supabase; // never replaces the sign-in in use
         const { data, error: err } = await client.auth.signUp({
           email: form.email.trim(),
           password: form.password,
           options: {
-            data: { username, display_name: form.name.trim() || username, terms_accepted_at: new Date().toISOString(), terms_version: TERMS_VERSION },
+            data: { username, display_name: form.name.trim() || username, ...(form.gender && { gender: form.gender }), terms_accepted_at: new Date().toISOString(), terms_version: TERMS_VERSION },
             emailRedirectTo: siteUrl,
           },
         });
@@ -134,7 +156,7 @@ export default function Auth({ adding = null, accountId = null }) {
               {t('username')}
               <input
                 value={form.username}
-                onChange={(e) => setForm({ ...form, username: cleanUsername(e.target.value) })}
+                onChange={(e) => { const username = cleanUsername(e.target.value); setOwnUsername(username !== ''); setForm({ ...form, username }); }}
                 required
                 maxLength={20}
                 pattern={USERNAME_PATTERN}
@@ -179,6 +201,13 @@ export default function Auth({ adding = null, accountId = null }) {
         )}
 
         {mode === 'signup' && (
+          <label>
+            {t('gender_optional')}
+            <GenderSelect className="whole" value={form.gender} onChange={(gender) => setForm({ ...form, gender })} />
+            <span className="small muted">{t('gender_signUp')}</span>
+          </label>
+        )}
+        {mode === 'signup' && (
           <label className="check">
             <input type="checkbox" checked={!!form.adult} onChange={(e) => setForm({ ...form, adult: e.target.checked })} />
             {t('adultCheck')}
@@ -203,7 +232,7 @@ export default function Auth({ adding = null, accountId = null }) {
 
         <div className="auth-links">
           {mode !== 'signin' && <button type="button" className="link" onClick={() => switchTo('signin')}>{t('haveAccount')}</button>}
-          {mode !== 'signup' && <button type="button" className="link" onClick={() => switchTo('signup')}>{t('createAccountLink')}</button>}
+          {mode !== 'signup' && <button type="button" className="btn wide" onClick={() => switchTo('signup')}>{t('createAccountLink')}</button>}
           {mode === 'signin' && <button type="button" className="link" onClick={() => switchTo('reset')}>{t('forgot')}</button>}
         </div>
       </form>

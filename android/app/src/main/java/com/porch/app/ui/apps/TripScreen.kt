@@ -123,12 +123,15 @@ fun TripScreen(onBack: () -> Unit) {
     val me = myPlace(may)
     val owner = LocalLifecycleOwner.current
     LaunchedEffect(owner) { owner.repeatOnLifecycle(Lifecycle.State.RESUMED) { checks++ } }
-    val warnings = remember(checks, on != null) { warnings(context) }
+    val always = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { checks++; TripAlarm.again(context) }
+    val warnings = remember(checks, on != null) { warnings(context) { always.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION) } }
+    LaunchedEffect(Unit) { TripAlarm.goOn(context, "open") }
 
     if (on != null) { TripOnBody(on, me, warnings, onBack, onStop = { TripAlarm.stop(context) }); return }
 
     var place by remember { mutableStateOf<TripPlace?>(null) }
     var radius by rememberSaveable { mutableIntStateOf(0) }   // 0: not chosen, the one that suits the distance
+    var latest by rememberSaveable { mutableStateOf<String?>(null) }   // ring at this time whatever happens
     var searching by rememberSaveable { mutableStateOf(false) }
     var recent by remember { mutableStateOf(TripAlarm.recent(context)) }
     val look = remember { MapLook(23.7, 90.4, 7.0) }
@@ -141,7 +144,7 @@ fun TripScreen(onBack: () -> Unit) {
 
     fun choose(p: TripPlace, own: Int = 0) { place = p; byHand = false; radius = own; searching = false; look.go(p.lat, p.lng); look.fit(if (own > 0) own else suggestedRadius(me?.let { metresBetween(it.first, it.second, p.lat, p.lng) }), tile) }
     fun trip() = place!!.let { SavedTrip(it.name, it.area, it.lat, it.lng, r) }
-    fun begin() { if (!TripAlarm.start(context, trip())) AppState.toast("Your phone didn't let the alarm start. Please try again."); recent = TripAlarm.recent(context) }
+    fun begin() { if (!TripAlarm.start(context, trip(), latestAt(latest, java.time.ZonedDateTime.now()))) AppState.toast("Your phone didn't let the alarm start. Please try again."); recent = TripAlarm.recent(context) }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { got ->
         checks++
         if (TripAlarm.mayLocate(context)) begin()
@@ -179,16 +182,25 @@ fun TripScreen(onBack: () -> Unit) {
         onRecent = { choose(TripPlace(it.name, it.area, it.lat, it.lng), it.radius) }, onTest = { TripAlarm.test(context, trip()) }, onStart = ::start,
         rough = byHand && look.tooFar(r, tile), onCloser = { scope.launch { look.glide(to = maxOf(look.zoom + 1, look.reach(r.toDouble(), tile))) } },
         onZoom = { by -> scope.launch { look.glide(to = (look.zoom + by).coerceIn(4.0, 18.0)) } }, onShowMe = ::showMe,
-        popular = remember(list) { Popular.mapNotNull { n -> list.firstOrNull { it.name == n } } }, onPopular = { choose(it) })
+        popular = remember(list) { Popular.mapNotNull { n -> list.firstOrNull { it.name == n } } }, onPopular = { choose(it) }, latest = latest?.let(java.time.LocalTime::parse), onLatest = { latest = it?.toString() })
 }
 
-private fun warnings(c: Context): List<TripWarning> = buildList {
+/** The next time the clock shows [time], in milliseconds; 0 for none. */
+internal fun latestAt(time: String?, now: java.time.ZonedDateTime): Long {
+    val t = now.with(java.time.LocalTime.parse(time ?: return 0))
+    return (if (t.isAfter(now)) t else t.plusDays(1)).toInstant().toEpochMilli()
+}
+
+private fun warnings(c: Context, onAlways: () -> Unit): List<TripWarning> = buildList {
     fun open(vararg tries: Intent) { for (i in tries) if (runCatching { c.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess) return }
     if (!TripAlarm.locationOn(c)) add(TripWarning(PorchIcons.Place, "Location is off on this phone", "Turn on") { open(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)) })
     if (TripAlarm.saverStopsGps(c)) add(TripWarning(PorchIcons.Battery, "Battery saver can stop the alarm", "Turn off") { open(Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS), Intent(Settings.ACTION_SETTINGS)) })
     if (Build.VERSION.SDK_INT >= 34 && c.getSystemService(NotificationManager::class.java)?.canUseFullScreenIntent() == false)
         add(TripWarning(PorchIcons.BellRing, "Let the alarm fill the screen when it rings", "Allow") { open(Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.parse("package:${c.packageName}"))) })
+    if (TripAlarm.mayLocate(c) && !TripAlarm.mayAlways(c)) add(TripWarning(PorchIcons.Place, "Choose \"Allow all the time\", so the alarm goes on if your phone closes Porch", "Allow", onAlways))
     if (!BackgroundRun.allowed(c)) add(TripWarning(PorchIcons.Bolt, "Let Porch run while you sleep", "Allow") { BackgroundRun.ask(c) })
+    // Android can't tell whether this is on, so it is asked once
+    if (BackgroundRun.hasAutoStart && !TripAlarm.sawAutoStart(c)) add(TripWarning(PorchIcons.Bolt, "Turn on Auto-start for Porch, or this phone may close the alarm", "Open") { TripAlarm.sawAutoStart(c, true); BackgroundRun.openAutoStart(c) })
 }
 
 /** One tap for the trips most people make, until there are trips of your own to go again. */
@@ -233,6 +245,7 @@ internal fun TripPickBody(
     place: TripPlace?, look: MapLook, radius: Int, away: Double?, me: Pair<Double, Double>?, recent: List<SavedTrip>, warnings: List<TripWarning>,
     onBack: () -> Unit, onSearch: () -> Unit, onRadius: (Int) -> Unit, onMoved: () -> Unit, onRecent: (SavedTrip) -> Unit, onTest: () -> Unit, onStart: () -> Unit,
     rough: Boolean = false, onCloser: () -> Unit = {}, onZoom: (Double) -> Unit = {}, onShowMe: () -> Unit = {}, popular: List<TripPlace> = emptyList(), onPopular: (TripPlace) -> Unit = {},
+    latest: java.time.LocalTime? = null, onLatest: (java.time.LocalTime?) -> Unit = {},
 ) {
     val quiet = MaterialTheme.colorScheme.onSurfaceVariant
     Column(Modifier.fillMaxSize().navigationBarsPadding()) {
@@ -290,6 +303,7 @@ internal fun TripPickBody(
                 val inside = away != null && away <= radius
                 Text(if (inside) "You're already this close. Choose a shorter distance, or another place." else "before your stop, going 50 km an hour",
                     style = MaterialTheme.typography.bodySmall, color = if (inside) MaterialTheme.colorScheme.error else quiet)
+                TripLatest(latest, onLatest)
                 TripWarnings(warnings)
                 Button(if (rough) onCloser else onStart, Modifier.fillMaxWidth().height(54.dp), enabled = rough || !inside, colors = ButtonDefaults.buttonColors(containerColor = Ink, contentColor = Color.White)) { Text(if (rough) "Zoom in to your stop" else "Start the alarm", style = MaterialTheme.typography.titleMedium) }
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -300,6 +314,21 @@ internal fun TripPickBody(
             Spacer(Modifier.height(8.dp))
         }
     }
+}
+
+/** A time to ring at in any case: it needs no location at all. */
+@Composable
+private fun TripLatest(latest: java.time.LocalTime?, onLatest: (java.time.LocalTime?) -> Unit) {
+    var picking by remember { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh).clickable(role = Role.Button) { picking = true }.heightIn(min = 54.dp).padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(PorchIcons.BellRing, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+            Text("Also ring at a set time", style = MaterialTheme.typography.bodyLarge)
+            Text("Works even if your phone can't find its location", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Text(latest?.let(PrayerTimes::clock) ?: "Off", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+    }
+    if (picking) PickTime(latest, { picking = false }) { onLatest(it); picking = false }
 }
 
 /** What could keep it from ringing, all in one box. */
@@ -352,12 +381,13 @@ internal fun TripOnBody(n: TripNow, me: Pair<Double, Double>?, warnings: List<Tr
                 Text(when {
                     n.metres == null -> "Go near a window or outside until this shows a distance, then you can sleep. Without internet it can take a few minutes."
                     n.alreadyThere -> "You're already this close. It rings after you leave and come back."
+                    n.latest > 0 -> "Rings ${kmText(t.radius.toDouble())} before, and at ${PrayerTimes.clock(java.time.Instant.ofEpochMilli(n.latest).atZone(java.time.ZoneId.systemDefault()).toLocalTime())} in any case. You can lock your phone and sleep."
                     else -> "Rings ${kmText(t.radius.toDouble())} before. You can lock your phone and sleep."
                 }, color = Color.White.copy(alpha = 0.9f), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 2.dp))
             }
             TripWarnings(warnings)
             TripMap(look, t.radius, me, Modifier.fillMaxWidth().height(320.dp).clip(RoundedCornerShape(22.dp)))
-            Text("Keep your phone charged and near a window if you can. If it loses your location for long, it rings to be safe. Don't close Porch from the recent apps list: some phones stop the alarm then.",
+            Text("Keep your phone charged and near a window if you can. If it loses your location for long, it rings to be safe. If your phone closes Porch, the alarm starts again by itself, or tells you loudly when it can't.",
                 style = MaterialTheme.typography.bodySmall, color = quiet)
         }
         Button(onStop, Modifier.fillMaxWidth().padding(Space.lg).height(54.dp), colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest, contentColor = MaterialTheme.colorScheme.onSurface)) { Text("Stop the alarm", style = MaterialTheme.typography.titleMedium) }

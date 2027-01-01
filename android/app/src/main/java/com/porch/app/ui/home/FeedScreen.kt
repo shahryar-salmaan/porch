@@ -64,6 +64,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -179,6 +180,8 @@ class PostListModel(
     private val cursor: (FeedPost) -> String = { it.createdAt },
     val profileId: String? = null,
     private val visit: FeedVisit? = null,   // For You only
+    // opened again, this list is there at once (kept in memory only) and then checked
+    private val keptAs: String? = null,
     private val load: suspend (before: String?) -> List<FeedPost>,
 ) : ViewModel() {
     val posts = mutableStateListOf<FeedPost>()
@@ -309,6 +312,7 @@ class PostListModel(
         }
         // a profile you were just on: its posts are there at once, then checked again
         if (profileId != null && me != null) com.porch.app.ui.profile.ProfileMemory.posts(me, profileId)?.let { posts.addAll(it.first); pinned = it.second }
+        if (keptAs != null && me != null) (com.porch.app.ui.components.LastSeen.get("$me/$keptAs") as? List<*>)?.let { posts.addAll(it.filterIsInstance<FeedPost>()) }
         refresh()
         // your comments count at once under the post, in every list it is in
         viewModelScope.launch {
@@ -323,6 +327,7 @@ class PostListModel(
     private fun keepForNextTime() {
         val me = AppState.me?.id ?: return
         if (profileId != null) com.porch.app.ui.profile.ProfileMemory.putPosts(me, profileId, posts.take(20), pinned)
+        if (keptAs != null) com.porch.app.ui.components.LastSeen.put("$me/$keptAs", posts.take(20))
     }
 
     // Keep the ranking we checked so tapping the pill cannot fetch a different page.
@@ -453,7 +458,7 @@ fun PostList(
     onFindPeople: () -> Unit = {},
 ) {
     val nearEnd by remember { derivedStateOf { state.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 >= state.layoutInfo.totalItemsCount - 4 } }
-    LaunchedEffect(nearEnd, model.loadedOnce) { if (nearEnd) model.more() }
+    LaunchedEffect(nearEnd, model, model.loadedOnce) { if (nearEnd) model.more() }
     if (!savedOnly) TrackPostViews(state)
     PullToRefreshBox(isRefreshing = model.refreshing, onRefresh = { model.refresh(pull = true) }, modifier = Modifier.fillMaxSize()) {
         AppState.me?.id?.let { id -> LaunchedEffect(id) { com.porch.app.data.MutedWords.load(id) } }
@@ -468,11 +473,13 @@ fun PostList(
             // Keep the chronological cursor independent from the pinned item.
             val displayed = if (pin == null) model.posts else listOf(pin) + model.posts.filterNot { it.id == pin.id && it.repostedBy == null }
             val firstAgain = if (model.homeFeed) displayed.firstOrNull { it.again }?.id else null
+            val people = if (model.forYou) PeopleRest.above(displayed, AppState.me?.id) else null
             // a card of the same kind that left the screen is used again for the next one
             items(displayed, key = { if (it.repostedBy != null) "r${it.id}" else it.id },
                 contentType = { (if (it.imageUrl != null) 1 else 0) + (if (it.poll != null) 2 else 0) + (if (it.quoteOf != null) 4 else 0) }) { p ->
                 Column {
-                if (model.homeFeed && p.again && p.id == firstAgain) { CaughtUp(); SomePeople(onOpenProfile, onFindPeople) }
+                if (model.homeFeed && p.again && p.id == firstAgain) { CaughtUp(); if (people == null) SomePeople(onOpenProfile, onFindPeople) }
+                if (p.id == people) SomePeople(onOpenProfile, onFindPeople)
                 if (model.homeFeed && p.back) BackAgain()
                 // No sliding into place: when something above changed size, posts slid across it.
                 MutedFold(p, Modifier.animateItem(placementSpec = null)) {
@@ -480,7 +487,7 @@ fun PostList(
                     p, onOpenProfile, onOpenPost,
                     onChanged = { updated -> model.replace(p.id, updated?.takeIf { !savedOnly || (it.bookmarkId != null && (collection == null || it.collection == collection)) }) },
                     group = p.communityId?.let { model.groups[it] },
-                    canFollow = model.canFollow[p.authorId] == true,
+                    canFollow = model.canFollow[p.authorId] == true && com.porch.app.data.Followed.of(p.authorId) == null,
                     followsMe = model.followsMe[p.authorId] == true,
                     canModerate = canModerate,
                     pinned = p.id == pin?.id && p.repostedBy == null,
@@ -626,10 +633,13 @@ fun FeedScreen(onOpenProfile: (String) -> Unit, onOpenPost: (Long) -> Unit, onCo
                     state = listState,
                     header = {
                         if (me != null) {
-                            BannedNotice()
+                            com.porch.app.ui.components.SuspendedNotice()
                             AnnouncementBanner()
                             AddPhotoCard()
+                            SayHello(onCompose)
+                            com.porch.app.ui.settings.GenderQuestion()
                             StoriesRow(onOpenProfile)
+                            com.porch.app.ui.components.PostOnItsWay()
                             BirthdaysCard(onOpenProfile)
                             HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
                             // Threads-style: your picture and a quiet prompt, no grey box.
@@ -683,11 +693,11 @@ fun SavedPostsScreen(onBack: () -> Unit, onOpenProfile: (String) -> Unit, onOpen
     val profileId = AppState.me?.id ?: return
     // collections (090): "All" or one collection
     var collection by rememberSaveable { mutableStateOf<String?>(null) }
-    var collections by remember { mutableStateOf<List<Pair<String, Int>>>(emptyList()) }
+    var collections by com.porch.app.ui.components.rememberLast<List<Pair<String, Int>>>("saved-collections", emptyList())
     val model = viewModel(key = "saved-posts-$profileId-${collection.orEmpty()}") {
-        PostListModel(cursor = { checkNotNull(it.bookmarkId).toString() }, load = { Repo.savedPosts(it?.toLong(), collection) })
+        PostListModel(keptAs = "saved/${collection.orEmpty()}", cursor = { checkNotNull(it.bookmarkId).toString() }, load = { Repo.savedPosts(it?.toLong(), collection) })
     }
-    suspend fun loadCollections() { collections = runCatching { Repo.savedCollections() }.getOrDefault(emptyList()) }
+    suspend fun loadCollections() { runCatching { Repo.savedCollections() }.onSuccess { collections = it } }
     LaunchedEffect(Unit) { loadCollections() }
     androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
         if (model.loadedOnce) model.refresh()
@@ -809,10 +819,20 @@ fun ComposeScreen(communityId: String?, onDone: () -> Unit, quoteOf: Long? = nul
         if (combined.size > MAX_PHOTOS) AppState.toast("You can attach up to $MAX_PHOTOS photos.")
         photos = combined.take(MAX_PHOTOS)
     }
-    val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(MAX_PHOTOS), ::addPhotos)
+    // one video instead of photos (update 139): made small while you write, sent after Post, when this page has closed
+    var video by remember { mutableStateOf<com.porch.app.data.FilmMaking?>(null) }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { video?.forget() } }   // left without posting (a posted one is no longer here)
+    val pickMedia = com.porch.app.ui.components.rememberMediaPick(MAX_PHOTOS, chat = false, havePhotos = photos.isNotEmpty(), haveVideo = video != null, onPhotos = ::addPhotos) { film -> video?.forget(); video = com.porch.app.data.FilmMaking(pasteContext, film) }
+    // shared from another app: it stands here already
+    LaunchedEffect(Unit) {
+        if (draftKey != null) com.porch.app.ui.components.ShareInto.takeForPost()?.let { s ->
+            if (s.text.isNotEmpty()) { val t = if (text.text.isBlank()) s.text else text.text.trimEnd() + "\n" + s.text; text = TextFieldValue(t, TextRange(t.length)) }
+            if (s.media.isNotEmpty()) pickMedia.take(s.media)
+        }
+    }
     val left = POST_MAX - text.text.length
     val pollChoices = pollOpts.map { it.trim() }.filter { it.isNotEmpty() }
-    val canPost = !busy && left >= 0 && (text.text.isNotBlank() || photos.isNotEmpty() || quoteOf != null) &&
+    val canPost = !busy && left >= 0 && (text.text.isNotBlank() || photos.isNotEmpty() || video != null || quoteOf != null) &&
         (audience != "custom" || people.isNotEmpty()) &&
         (!pollOn || pollNeeds(text.text, pollOpts) == null)
     val fixedPublic = communityId != null || me.active.isPage || (quoteOf != null && !me.active.isPrivate)
@@ -828,24 +848,43 @@ fun ComposeScreen(communityId: String?, onDone: () -> Unit, quoteOf: Long? = nul
         val tagIds = tagged.map { it.id }
         val poll = if (pollOn) pollChoices to pollDays else null
         val multi = pollMulti
+        val film = video
+        suspend fun publish(urls: List<String>, clip: com.porch.app.data.VideoRef? = null) {
+            val id = Repo.createPost(
+                me.id, body, visibility, urls, communityId,
+                feeling = postFeeling, location = postLocation, quoteOf = quoteOf,
+                people = audienceIds, tags = tagIds, video = clip,
+            )
+            if (poll != null) {
+                // a question without its choices makes no sense: take the post back if the poll fails
+                try { Repo.addPoll(id, poll.first, poll.second, multi) }
+                catch (e: Exception) { runCatching { Repo.deletePost(id) }; throw e }
+            }
+        }
+        if (film != null) {
+            // Home shows how far it is; what was sent already isn't sent again after "Try again"
+            var sent: Pair<com.porch.app.data.VideoRef, String>? = null
+            com.porch.app.data.BackSends.start(com.porch.app.data.BackSend(com.porch.app.data.BackSend.POST, me.id, done = { AppState.bump() }, forget = film::forget) { progress ->
+                val half = com.porch.app.data.Sending.SMALL
+                val (ref, cover) = sent ?: kotlinx.coroutines.coroutineScope {
+                    val watch = launch { androidx.compose.runtime.snapshotFlow { film.far }.collect { progress(it * half) } }
+                    val ready = try { film.ready() } finally { watch.cancel() }
+                    com.porch.app.data.Videos.upload(me.id, null, ready, { progress(half + it * (0.99f - half)) })
+                }.also { sent = it }
+                publish(listOf(cover), ref)
+            })
+            draftKey?.let { drafts.edit().remove(it).apply() }
+            text = TextFieldValue(""); video = null; onDone()
+            return
+        }
         scope.launch {
             attempt {
-                val urls = selected.map { uri ->
+                publish(selected.map { uri ->
                     uploadedPhotos[uri] ?: run {
                         val (bytes, gif) = withContext(Dispatchers.IO) { readPhoto(context, uri) }
                         Repo.uploadPhoto(me.id, bytes, gif).also { uploadedPhotos[uri] = it }
                     }
-                }
-                val id = Repo.createPost(
-                    me.id, body, visibility, urls, communityId,
-                    feeling = postFeeling, location = postLocation, quoteOf = quoteOf,
-                    people = audienceIds, tags = tagIds,
-                )
-                if (poll != null) {
-                    // a question without its choices makes no sense: take the post back if the poll fails
-                    try { Repo.addPoll(id, poll.first, poll.second, multi) }
-                    catch (e: Exception) { runCatching { Repo.deletePost(id) }; throw e }
-                }
+                })
             }.onSuccess {
                 draftKey?.let { drafts.edit().remove(it).apply() }
                 text = TextFieldValue("")
@@ -932,6 +971,11 @@ fun ComposeScreen(communityId: String?, onDone: () -> Unit, quoteOf: Long? = nul
                 Spacer(Modifier.height(Space.sm))
                 SelectedPhotos(photos, { photos = photos - it })
             }
+            video?.let { v ->
+                Spacer(Modifier.height(Space.sm))
+                com.porch.app.ui.components.ChosenVideo(v) { v.forget(); video = null }
+                v.problem?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = Space.sm)) }
+            }
             if (quoteOf != null) {
                 Spacer(Modifier.height(Space.sm))
                 QuotedPost(quoteOf) {}
@@ -943,9 +987,7 @@ fun ComposeScreen(communityId: String?, onDone: () -> Unit, quoteOf: Long? = nul
         // Tools sit just above the keyboard: photo, tag friends, feeling, place, and how much room is left.
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
         Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = Space.sm, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            ComposerTool(PorchIcons.AddPhoto, "Add photos", ToolGreen, photos.isNotEmpty()) {
-                pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-            }
+            ComposerTool(PorchIcons.AddPhoto, "Add photos or a video", ToolGreen, photos.isNotEmpty() || video != null) { if (!busy) pickMedia.phone() }
             if (communityId == null && !me.active.isPage) ComposerTool(PorchIcons.AddPeople, "Tag friends", ToolBlue, tagged.isNotEmpty()) { picking = "tags" }
             ComposerTool(PorchIcons.Smile, "Feeling", ToolYellow, showFeeling) { if (showFeeling) feeling = ""; showFeeling = !showFeeling }
             ComposerTool(PorchIcons.Place, "Location", ToolRed, location.isNotBlank()) { picking = "place" }
@@ -1089,8 +1131,8 @@ fun FriendPickerDialog(title: String, chosen: List<FriendRow>, onDone: (List<Fri
 
 /** One post with all its comments. */
 @Composable
-fun PostScreen(postId: Long, onBack: () -> Unit, onOpenProfile: (String) -> Unit) =
-    PostDiscussion(postId, sheet = false, onBack = onBack, onOpenProfile = onOpenProfile)
+fun PostScreen(postId: Long, onBack: () -> Unit, onOpenProfile: (String) -> Unit, onOpenPost: (Long) -> Unit) =
+    PostDiscussion(postId, sheet = false, onBack = onBack, onOpenProfile = onOpenProfile, onOpenPost = onOpenPost)
 
 /**
  * A post's comments in a sheet that slides up over the feed (the Comments button): the whole height,
@@ -1101,7 +1143,8 @@ fun CommentsSheet(post: FeedPost, onDismiss: () -> Unit, onOpenProfile: (String)
     com.porch.app.ui.components.ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        contentWindowInsets = { androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0) },
+        // the room for the phone's buttons belongs to the sheet: kept inside it, the keyboard took it away and covered the box
+        contentWindowInsets = { androidx.compose.foundation.layout.WindowInsets.navigationBars },
         dragHandle = null,
     ) {
         PostDiscussion(post.id, sheet = true, known = post, onBack = onDismiss, onOpenProfile = { onDismiss(); onOpenProfile(it) })
@@ -1154,7 +1197,7 @@ private fun DiscussionFrame(sheet: Boolean, count: Int?, onBack: () -> Unit, con
 }
 
 @Composable
-private fun PostDiscussion(postId: Long, sheet: Boolean, onBack: () -> Unit, onOpenProfile: (String) -> Unit, known: FeedPost? = null) {
+private fun PostDiscussion(postId: Long, sheet: Boolean, onBack: () -> Unit, onOpenProfile: (String) -> Unit, known: FeedPost? = null, onOpenPost: (Long) -> Unit = {}) {
     val me = AppState.me ?: return
     val focus = remember { androidx.compose.ui.focus.FocusRequester() }
     val list = rememberLazyListState()
@@ -1335,7 +1378,7 @@ private fun PostDiscussion(postId: Long, sheet: Boolean, onBack: () -> Unit, onO
                         modifier = Modifier.weight(1f),
                     ) {
                     LazyColumn(Modifier.fillMaxSize(), state = list) {
-                        if (!sheet) item { PostCard(post!!, onOpenProfile, onOpenPost = {}, onChanged = { if (it == null) onBack() else post = it }, expanded = true) }
+                        if (!sheet) item { PostCard(post!!, onOpenProfile, onOpenPost = { if (it != postId) onOpenPost(it) }, onChanged = { if (it == null) onBack() else post = it }, expanded = true) }
                         if (!sheet) item {
                             Text(
                                 if (comments.isNullOrEmpty()) "Comments" else "Comments · ${comments!!.size}",
@@ -1590,7 +1633,6 @@ internal fun CommentRow(
                             c.author?.displayName ?: "Someone", c.author?.verified, c.author?.isBot == true,
                             style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),   // plain, like in the feed (no id)
                         )
-                        com.porch.app.ui.components.BadgeIcons(c.authorId, 13)
                     }
                 }
                 val time = when {
@@ -1752,26 +1794,6 @@ internal fun CommentChoices(
     if (onDelete != null) row("Delete", PorchIcons.Trash, danger = true, act = onDelete)
 }
 
-/** Your account is banned: say so plainly at the top, like the website. */
-@Composable
-private fun BannedNotice() {
-    val ban = AppState.me?.ban ?: return
-    androidx.compose.material3.Surface(
-        color = MaterialTheme.colorScheme.errorContainer,
-        shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
-        modifier = Modifier.fillMaxWidth().padding(horizontal = Space.lg, vertical = Space.sm),
-    ) {
-        Text(
-            "Your account is banned" + (ban.until?.let { " until ${com.porch.app.ui.components.dateText(it)}" } ?: "") +
-                ". You can look around but not post, comment or send messages." +
-                (if (ban.reason.isNotBlank()) "\nReason: ${ban.reason}" else ""),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onErrorContainer,
-            modifier = Modifier.padding(Space.md),
-        )
-    }
-}
-
 /** The owner's message to everyone. Closing it hides this version on this phone; a new message shows again. */
 @Composable
 private fun AnnouncementBanner() {
@@ -1880,32 +1902,11 @@ private fun AddPhotoCard() {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("add_photo", android.content.Context.MODE_PRIVATE) }
     var later by remember(me.id) { mutableStateOf(prefs.getBoolean(me.id, false)) }
-    var busy by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
-    var cropping by remember { mutableStateOf<android.net.Uri?>(null) }
-    fun upload(uri: android.net.Uri) {
-        busy = true
-        scope.launch {
-            attempt {
-                val (bytes, gif) = withContext(Dispatchers.IO) { readPhoto(context, uri, 512) }
-                val url = Repo.uploadPhoto(me.id, bytes, gif)
-                Repo.updateProfile(me.id, kotlinx.serialization.json.buildJsonObject { put("avatar_url", kotlinx.serialization.json.JsonPrimitive(url)) })
-            }.onSuccess { AppState.toast("Looking good! Your picture is saved."); AppState.reload() }
-                .onFailure { AppState.toast(Errors.message(it)) }
-            busy = false
-        }
-    }
-    val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
-        // position it in the circle first (GIFs stay as they are so they keep moving)
-        if (com.porch.app.ui.components.isGif(context, uri)) upload(uri) else cropping = uri
-    }
-    cropping?.let { u ->
-        com.porch.app.ui.components.PhotoCropDialog(u, onDone = { cropping = null; upload(it) }, onCancel = { cropping = null })
-    }
+    val face = rememberFacePick(me)
+    val busy = face.busy
     val p = me.active
-    if (p.avatarUrl != null || p.isPage || p.isBot || later) return
-    fun choose() = pick.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+    if (p.avatarUrl != null || p.isPage || p.isBot || later || Welcome.isNew(me)) return
+    fun choose() = face.choose()
     androidx.compose.material3.Surface(
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp),

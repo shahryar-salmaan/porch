@@ -1,6 +1,9 @@
 package com.porch.app.ui.apps
 
 import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -16,6 +19,8 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -57,6 +62,7 @@ internal val shopKinds = listOf(
     ShopKind("name", "Colours", PorchIcons.Palette, "Colours for your name, on your profile and in chats. Some of them shimmer on your profile."),
     ShopKind("profile", "Themes", PorchIcons.Person, "Two colours for the top of your profile. Everyone who visits sees them."),
     ShopKind("effect", "Effects", PorchIcons.Sparkles, "Something moving over the top of your profile: across the cover and down behind your picture and name."),
+    ShopKind("bubble", "Bubbles", PorchIcons.MessageFull, "Your messages in a bubble of your own, in all your chats. Everyone you write to sees it."),
     ShopKind("theme", "Chats", PorchIcons.Message, "Themes for your chats. Everyone in the chat sees the theme you pick."),
     ShopKind("mine", "Yours", PorchIcons.Bag, "Everything you have. You can also change what you wear from your profile."),
 )
@@ -109,10 +115,41 @@ internal class Wearer(val name: String, val username: String, val avatar: String
 
 @Composable
 internal fun ShopBody(shop: Shop?, error: String?, me: Wearer, kind: String, onKind: (String) -> Unit, busy: Boolean, onWelcome: () -> Unit, onOpen: (ShopItem) -> Unit) {
-    if (shop == null) { Text(error ?: "Loading…", Modifier.padding(Space.lg), color = MaterialTheme.colorScheme.onSurfaceVariant); return }
+    if (shop == null) { if (error == null) com.porch.app.ui.settings.ListLoading() else Text(error, Modifier.padding(Space.lg), color = MaterialTheme.colorScheme.onSurfaceVariant); return }
     val list = shop.items.filter { if (kind == "mine") it.owned else it.kind == kind }
     val grey = MaterialTheme.colorScheme.onSurfaceVariant
-    androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 96.dp)) {
+    val enter = remember { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(Unit) { enter.animateTo(1f, androidx.compose.animation.core.tween(220)) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val tiltEnabled = remember(context) {
+        !com.porch.app.data.SlowPhone.yes && runCatching {
+            android.provider.Settings.Global.getFloat(context.contentResolver,
+                android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0f
+        }.getOrDefault(false)
+    }
+    val target = remember { mutableFloatStateOf(0f) }
+    val tilt = androidx.compose.animation.core.animateFloatAsState(target.floatValue, label = "shop tilt")
+    val motion = remember(tiltEnabled) {
+        object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
+            var last = 0L
+            override fun onPreScroll(available: androidx.compose.ui.geometry.Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): androidx.compose.ui.geometry.Offset {
+                if (!tiltEnabled) return androidx.compose.ui.geometry.Offset.Zero
+                val now = android.os.SystemClock.uptimeMillis()
+                val elapsed = (now - last).coerceAtLeast(8L)
+                last = now
+                target.floatValue = (available.y / elapsed.toFloat()).coerceIn(-3f, 3f)
+                return androidx.compose.ui.geometry.Offset.Zero
+            }
+        }
+    }
+    val state = androidx.compose.foundation.lazy.rememberLazyListState()
+    LaunchedEffect(state) {
+        snapshotFlow { state.isScrollInProgress }.collect { scrolling -> if (!scrolling) target.floatValue = 0f }
+    }
+    androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxSize().nestedScroll(motion).graphicsLayer {
+        alpha = enter.value
+        translationY = 5.dp.toPx() * (1f - enter.value)
+    }, state = state, contentPadding = PaddingValues(bottom = 96.dp)) {
         item(key = "you") { ShopPreview(me, shop.look(), Modifier.padding(horizontal = Space.lg).padding(bottom = Space.md)) }
         if (shop.welcome) item(key = "welcome") {
             Row(Modifier.padding(horizontal = Space.lg).padding(bottom = Space.md).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(MaterialTheme.colorScheme.surfaceContainer).padding(Space.lg),
@@ -148,13 +185,13 @@ internal fun ShopBody(shop: Shop?, error: String?, me: Wearer, kind: String, onK
         }
         if (list.isEmpty()) item(key = "none") { Text("Nothing here yet.", Modifier.padding(horizontal = Space.lg), color = grey) }
         // one collection after the other; the names come from the database
-        list.groupBy { it.pack }.forEach { (pack, things) ->
-        if (pack.isNotEmpty()) item(key = "pack-$kind-$pack") { Text(pack, Modifier.padding(horizontal = Space.lg).padding(top = Space.md, bottom = Space.sm), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
+        shopGroups(list, together = kind != "mine").forEach { (pack, things) ->
+        if (pack != "") item(key = "pack-$kind-${things.first().id}") { Text(pack ?: "Matching sets", Modifier.padding(horizontal = Space.lg).padding(top = Space.md, bottom = Space.sm), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
         things.chunked(3).forEach { row ->
             item(key = "row-$kind-${row.first().id}") {
                 Row(Modifier.padding(horizontal = Space.lg).padding(bottom = Space.sm).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
                     row.forEach { i ->
-                        Column(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(18.dp)).background(MaterialTheme.colorScheme.surfaceContainer).clickable { onOpen(i) }
+                        Column(Modifier.weight(1f).fillMaxHeight().graphicsLayer { rotationX = tilt.value }.clip(RoundedCornerShape(18.dp)).background(MaterialTheme.colorScheme.surfaceContainer).clickable { onOpen(i) }
                             .alpha(if (i.onSale || i.owned) 1f else 0.5f).padding(horizontal = 8.dp, vertical = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                             ShopPicture(i, me, 64.dp)
                             Text(i.name, Modifier.padding(top = Space.sm), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -259,6 +296,7 @@ internal fun ShopPicture(item: ShopItem, me: Wearer, size: Dp) {
                 maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         "profile" -> ThemeTile(item, size)
+        "bubble" -> Box(Modifier.height(size), contentAlignment = Alignment.Center) { com.porch.app.ui.components.BubbleWords(item, "Hi!", small = if (size < 60.dp) 0.56f else 0.7f) }
         "effect" -> Box(Modifier.fillMaxWidth().height(size).clip(RoundedCornerShape(14.dp)).background(Brush.verticalGradient(listOf(Color(0xFF3B4A6B), Color(0xFF20263A))))) { CoverEffect(item, Modifier.fillMaxSize()) }
         else -> Column(Modifier.size(size * 1.3f, size), verticalArrangement = Arrangement.spacedBy(size * 0.06f, Alignment.CenterVertically)) {
             val text = (size.value * 0.18f).sp
@@ -278,6 +316,8 @@ fun ShopSheet(item: ShopItem, shop: Shop, onDismiss: () -> Unit, onShop: (Shop) 
     var busy by remember { mutableStateOf(false) }
     var picking by remember { mutableStateOf(false) }
     var to by remember { mutableStateOf<PickedPerson?>(null) }
+    var bought by remember { mutableStateOf<String?>(null) }   // what the sheet says once it is paid
+    val buzz = LocalHapticFeedback.current
     // Trying the same again keeps its number, so it can't be paid twice.
     val request = remember(item.id, to?.id) { java.util.UUID.randomUUID().toString() }
     PorchSheet(item.name, onDismiss = onDismiss) { close ->
@@ -291,8 +331,23 @@ fun ShopSheet(item: ShopItem, shop: Shop, onDismiss: () -> Unit, onShop: (Shop) 
                 busy = false
             }
         }
+        // buying stays in the sheet: what you got takes the place of the buttons
+        fun buy() {
+            if (busy || bought != null) return
+            busy = true
+            scope.launch {
+                attempt { Repo.buyShopItem(item.id, item.price, to?.id, request) }
+                    .onSuccess {
+                        bought = to?.let { "${it.name} got your gift" } ?: "${item.name} is yours"
+                        buzz.performHapticFeedback(HapticFeedbackType.Confirm)
+                    }
+                    .onFailure { AppState.toast(Errors.message(it)) }
+                attempt { loadShop() }.onSuccess(onShop)
+                busy = false
+            }
+        }
         ShopSheetBody(item, shop, to?.let { Wearer(it.name, it.username, it.avatar) } ?: Wearer(me.active.displayName, me.active.username, me.active.avatarUrl, me.active.coverUrl), to?.name, busy, me.staffRole == "owner",
-            onBuy = { run(to?.let { "${it.name} got your gift" } ?: "${item.name} is yours") { Repo.buyShopItem(item.id, item.price, to?.id, request) } },
+            bought = bought, onDone = { close {} }, onBuy = ::buy,
             onWear = { on -> run(null) { Repo.wearShopItem(item.kind, item.id.takeIf { on }) } },
             onGive = { if (to == null) picking = true else to = null },
             onOwner = { price, sale -> run("Saved") { Repo.ownerShopItem(item.id, price, sale) } })
@@ -306,35 +361,61 @@ fun ShopSheet(item: ShopItem, shop: Shop, onDismiss: () -> Unit, onShop: (Shop) 
 @Composable
 internal fun ShopSheetBody(
     item: ShopItem, shop: Shop, who: Wearer, giftTo: String?, busy: Boolean, owner: Boolean,
-    onBuy: () -> Unit, onWear: (Boolean) -> Unit, onGive: () -> Unit, onOwner: (Long, Boolean) -> Unit,
+    onBuy: () -> Unit, onWear: (Boolean) -> Unit, onGive: () -> Unit, onOwner: (Long, Boolean) -> Unit, bought: String? = null, onDone: () -> Unit = {},
 ) {
     val enough = shop.balance >= item.price
     val grey = MaterialTheme.colorScheme.onSurfaceVariant
     Column(Modifier.fillMaxWidth().padding(horizontal = Space.xl), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Space.sm)) {
-        if (item.kind == "theme") Box(Modifier.padding(vertical = Space.md)) { ThemeTalk(item, who) }
-        // a theme colours the whole top of a profile and an effect falls over it: a small piece looked nothing like it
-        else ShopPreview(who, (if (giftTo == null) shop.look() else emptyMap()) + (item.kind to item), whole = item.kind == "profile" || item.kind == "effect")
+        JustBought(bought != null) {
+            if (item.kind == "theme") Box(Modifier.padding(vertical = Space.md)) { ThemeTalk(item, who) }
+            else if (item.kind == "bubble") com.porch.app.ui.components.BubbleTalk(item, Modifier.padding(vertical = Space.md))
+            // a theme colours the whole top of a profile and an effect falls over it: a small piece looked nothing like it
+            else ShopPreview(who, (if (giftTo == null) shop.look() else emptyMap()) + (item.kind to item), whole = item.kind == "profile" || item.kind == "effect")
+        }
+        if (bought != null) return@Column BoughtWords(bought, when {
+            giftTo != null -> "They choose if they use it."
+            item.kind == "theme" -> "To use it, open a chat, then Customize."
+            else -> "You're wearing it now. Change it any time from your profile."
+        }, shop.balance, onDone)
         Text(when { giftTo != null -> "$giftTo gets it at once and chooses if they use it."; item.kind == "theme" -> "Yours to keep, for any of your chats: open the chat, then Customize."; else -> (if (item.price == 0L) "Free for everyone, and yours to keep." else "Pay once and keep it.") },
             style = MaterialTheme.typography.bodyMedium, color = grey, textAlign = TextAlign.Center, modifier = Modifier.padding(bottom = Space.sm))
         if (giftTo != null) {
             DialogConfirm(onBuy, Modifier.fillMaxWidth(), enabled = !busy && enough && item.onSale) { Text(if (item.price == 0L) "Give it, free" else "Give for ${coins(item.price)} coins") }
             DialogCancel(onGive, Modifier.fillMaxWidth(), enabled = !busy) { Text("Back") }
         } else {
-            if (!item.owned && item.onSale) DialogConfirm(onBuy, Modifier.fillMaxWidth(), enabled = !busy && enough) { Text(if (item.price == 0L) "Get it free" else "Buy for ${coins(item.price)} coins") }
+            if (!item.owned && item.onSale) key(item.id, item.price) { ShopPurchase(item.price, busy, enough, onBuy, onGive) }
             if (item.owned && item.kind != "theme") DialogConfirm({ onWear(!shop.wears(item)) }, Modifier.fillMaxWidth(), enabled = !busy) { Text(if (shop.wears(item)) "Take it off" else "Use it") }
-            if (item.onSale) DialogCancel(onGive, Modifier.fillMaxWidth(), enabled = !busy && enough) { Text("Give to a friend") }
+            if (item.onSale && item.owned) DialogCancel(onGive, Modifier.fillMaxWidth(), enabled = !busy && enough) { Text("Give to a friend") }
         }
         if (item.onSale && item.price > 0 && (giftTo != null || !item.owned || !enough)) Text(if (enough) "${coins(shop.balance - item.price)} left after this" else "You need ${coins(item.price - shop.balance)} more coins",
             style = MaterialTheme.typography.bodySmall, color = grey)
-        if (owner && giftTo == null) {
+        var tools by remember(item.id) { mutableStateOf(false) }
+        if (owner && giftTo == null && !tools) androidx.compose.material3.TextButton({ tools = true }) { Text("Change price or hide · only you see this", color = grey) }
+        if (owner && giftTo == null && tools) {
             var price by remember(item.id, item.price) { mutableStateOf(item.price.toString()) }
             val n = price.toLongOrNull() ?: -1
             OutlinedTextField(price, { v -> price = v.filter { it in '0'..'9' }.take(7) }, Modifier.fillMaxWidth().padding(top = Space.md), singleLine = true, shape = RoundedCornerShape(14.dp),
-                label = { Text("Price (only you see this)") }, leadingIcon = { CoinMark(24.dp) }, isError = n !in 1..1_000_000, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword))
+                label = { Text("Price") }, leadingIcon = { CoinMark(24.dp) }, isError = n !in 1..1_000_000, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
             Row(horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
                 DialogCancel({ onOwner(n, item.onSale) }, Modifier.weight(1f), enabled = !busy && n in 0..1_000_000 && n != item.price) { Text("Save price") }
                 DialogCancel({ onOwner(item.price, !item.onSale) }, Modifier.weight(1f), enabled = !busy) { Text(if (item.onSale) "Hide from shop" else "Show in shop") }
             }
         }
     }
+}
+
+/**
+ * The collections, one after the other. Neighbours with a single thing here (the matching sets, one of each kind)
+ * share a heading (null), or every row would hold one card and nothing else. The website does the same (shopGroups.js).
+ */
+internal fun shopGroups(list: List<ShopItem>, together: Boolean = true): List<Pair<String?, List<ShopItem>>> {
+    val packs = list.groupBy { it.pack }.toList()
+    val out = mutableListOf<Pair<String?, List<ShopItem>>>()
+    var n = 0
+    while (n < packs.size) {
+        val alone = if (together) packs.drop(n).takeWhile { (pack, things) -> pack.isNotEmpty() && things.size == 1 } else emptyList()
+        if (alone.size > 1) { out += null to alone.flatMap { it.second }; n += alone.size }
+        else { out += packs[n]; n++ }
+    }
+    return out
 }

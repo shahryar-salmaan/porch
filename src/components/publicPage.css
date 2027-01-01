@@ -1,0 +1,81 @@
+/* porch.bd/@name: a person's page for visitors, in the colours they wear */
+.pub { min-height: 100dvh; padding: 0 0 110px; overflow-x: clip; background:
+  radial-gradient(90% 60% at 15% 0%, color-mix(in srgb, var(--pa) 55%, transparent), transparent 70%) 0 0 / 100% 1000px no-repeat,
+  radial-gradient(90% 70% at 95% 30%, color-mix(in srgb, var(--pb) 42%, transparent), transparent 70%) 0 0 / 100% 1000px no-repeat, var(--bg); }
+.pub-glow { position: absolute; z-index: 0; top: -80px; left: -20%; width: 140%; max-width: none; height: 620px; object-fit: cover; opacity: .5; filter: blur(70px) saturate(1.3); -webkit-mask: linear-gradient(#000 30%, transparent); mask: linear-gradient(#000 30%, transparent); pointer-events: none; }
+.pub { position: relative; }
+.pub-card { position: relative; max-width: 540px; margin: 0 auto; padding: 0 16px 24px; }
+.pub-cover { margin: 0 -16px; aspect-ratio: 2.7; overflow: hidden; }
+.pub-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.pub-side { position: relative; }
+.pub-head { display: grid; justify-items: center; text-align: center; padding-top: 44px; }
+.pub-head.on-cover { padding-top: 0; margin-top: -66px; }
+.pub-head h1 { margin: 16px 0 2px; font-size: clamp(28px, 8.4vw, 36px); line-height: 1.15; letter-spacing: -.02em; overflow-wrap: anywhere; }
+.pub-head p { margin: 0; }
+.pub .muted { color: color-mix(in srgb, var(--ink) 74%, transparent); }
+.pub-head .pub-bio { margin-top: 14px; font-size: 18px; line-height: 1.45; white-space: pre-line; overflow-wrap: anywhere; text-wrap: balance; }
+.pub-do { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px; margin-top: 18px; }
+.pub-do > * { display: inline-flex; align-items: center; gap: 7px; height: 42px; padding: 0 16px; border: 0; border-radius: 99px; color: var(--ink); font: inherit; font-size: 15.5px; background: color-mix(in srgb, var(--ink) 11%, transparent); }
+.pub-do button { cursor: pointer; font-weight: 600; transition: transform .16s; }
+.pub-do button:active { transform: scale(.95); }
+.pub-do .only { width: 42px; padding: 0; justify-content: center; }
+.pub-about { margin-top: 20px; padding: 16px 18px; border-radius: 24px; background: color-mix(in srgb, var(--card) 62%, transparent); border: 1px solid color-mix(in srgb, var(--ink) 8%, transparent); }
+.pub-about ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 11px; }
+.pub-about li { display: flex; align-items: center; gap: 12px; }
+.pub-about li svg { flex: none; opacity: .7; }
+.pub-about li span { overflow-wrap: anywhere; min-width: 0; }
+.pub-about p { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; }
+.pub-about ul + p { margin-top: 15px; }
+.pub-about p span { padding: 5px 13px; border-radius: 99px; background: color-mix(in srgb, var(--ink) 10%, transparent); font-size: 14.5px; }
+.pub-links { position: relative; display: grid; gap: 10px; margin-top: 12px; }
+.pub-links a { display: flex; align-items: center; gap: 14px; min-height: 58px; padding: 8px 18px; border-radius: 20px; color: var(--ink); text-decoration: none;
+  background: color-mix(in srgb, var(--card) 82%, transparent); border: 1px solid color-mix(in srgb, var(--ink) 9%, transparent); transition: transform .16s; }
+.pub-links a:active { transform: scale(.98); }
+.pub-links strong, .pub-links small { display: block; overflow-wrap: anywhere; }
+.pub-links small { color: var(--muted); }
+.pub-posts { position: relative; margin-top: 30px; }
+.pub-posts h2, .pub-more h2 { font-size: 21px; letter-spacing: -.01em; margin: 0 0 12px; }
+/* two columns, each post in its own height, so no holes; when there are more of them, the end fades */
+.pub-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); grid-auto-flow: column; align-items: start; gap: 10px; }
+.pub-grid.on { -webkit-mask: linear-gradient(#000 calc(100% - 170px), transparent); mask: linear-gradient(#000 calc(100% - 170px), transparent); }
+.pub-grid > div { display: grid; gap: 10px; min-width: 0; }
+.pub-grid a { position: relative; border-radius: 24px; overflow: hidden; color: var(--ink); text-decoration: none; transition: transform .16s; }
+.pub-grid a:active { transform: scale(.98); }
+.pub-grid .pic > img { width: 100%; min-height: 120px; max-height: 300px; object-fit: cover; display: block; background: color-mix(in srgb, var(--ink) 8%, transparent); }
+.pub-grid .say { padding: 18px; background: linear-gradient(150deg, color-mix(in srgb, var(--pa) 46%, var(--card)), color-mix(in srgb, var(--pb) 34%, var(--card))); }
+.pub-grid .say span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 9; overflow: hidden; overflow-wrap: anywhere; line-height: 1.4; }
+.pub-grid .mid span { font-size: 18px; font-weight: 550; }
+.pub-grid .big { padding: 26px 18px; }
+.pub-grid .big span { font-size: 25px; font-weight: 750; line-height: 1.2; letter-spacing: -.015em; }
+.pub-grid b { position: absolute; inset: auto 0 0; padding: 26px 12px 10px; color: #fff; font-weight: 500; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: linear-gradient(transparent, rgb(0 0 0 / .68)); }
+.pub-grid i { position: absolute; top: 10px; right: 10px; padding: 4px 9px; border-radius: 99px; background: rgb(0 0 0 / .6); color: #fff; font: 600 12.5px/1.4 inherit; font-style: normal; font-size: 12.5px; display: grid; place-items: center; }
+.pub-more { position: relative; text-align: center; margin: 26px 0 0; }
+.pub-more h2 { margin: 8px 0 4px; }
+.pub-more p { margin: 0; }
+.pub-more .btn { display: inline-flex; margin-top: 14px; }
+.pub-foot { position: relative; margin-top: 26px; text-align: center; font-size: 14px; line-height: 2; }
+.pub-foot a { color: color-mix(in srgb, var(--ink) 78%, transparent); }
+.pub-bar { position: fixed; z-index: 5; inset: auto 0 0; display: flex; justify-content: center; gap: 10px; padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+  background: color-mix(in srgb, var(--bg) 86%, transparent); backdrop-filter: blur(14px); border-top: 1px solid color-mix(in srgb, var(--ink) 9%, transparent); }
+.pub-bar .btn { min-height: 50px; justify-content: center; white-space: nowrap; }
+.pub-bar .primary { flex: 0 1 340px; min-width: 0; }
+.pub-bar .primary span { overflow: hidden; text-overflow: ellipsis; }
+.pub-bar .btn:not(.primary) { flex: none; }
+.pub-own { margin: 0; padding: 10px 16px; text-align: center; font-size: 14.5px; background: var(--card); }
+.pub-none { display: grid; gap: 10px; justify-items: center; }
+@media (min-width: 700px) {
+  .pub { padding-top: 28px; }
+  .pub-cover { margin: 0; border-radius: 26px; }
+}
+/* a computer: who they are stays on the left, their posts beside it */
+@media (min-width: 960px) {
+  .pub-card.wide { max-width: 1040px; display: grid; grid-template-columns: 380px minmax(0, 1fr); column-gap: 44px; align-items: start; }
+  .wide .pub-cover, .wide .pub-more, .wide .pub-foot { grid-column: 1 / -1; }
+  .wide .pub-side { position: sticky; top: 24px; }
+  .wide .pub-grid .pic > img { max-height: 420px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .pub-head > *, .pub-about, .pub-links { animation: pub-in .5s both cubic-bezier(.2, .8, .3, 1); }
+  .pub-head > :nth-child(2) { animation-delay: .05s; } .pub-head > :nth-child(n+3) { animation-delay: .1s; } .pub-about { animation-delay: .15s; } .pub-links { animation-delay: .2s; }
+  @keyframes pub-in { from { opacity: 0; transform: translateY(14px); } }
+}

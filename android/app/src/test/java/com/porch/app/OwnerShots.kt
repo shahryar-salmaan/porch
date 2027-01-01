@@ -45,7 +45,7 @@ class OwnerShots {
     }
 
     @Test fun notes() = listOf(false, true).forEach { dark ->
-        shot("note-friend", dark) { FriendNoteBody(nadia, Note("9", "exam finally over, who's up for tea? ☕", createdAt = "2026-12-20T10:00:00Z"), "", {}, false, {}, {}, {}) }
+        shot("note-friend", dark) { FriendNoteBody(nadia, Note("9", "exam finally over, who's up for tea? ☕", createdAt = "2026-12-20T10:00:00Z"), "", {}, false, {}, {}, {}, {}, {}) }
         shot("note-mine", dark) { MyNoteBody(Fake.me, null, "", {}, "friends", {}, false, {}, {}) }
     }
 
@@ -68,11 +68,11 @@ class OwnerShots {
     @Test fun dashboard() = listOf(false, true).forEach { dark -> shot("dashboard", dark) {
         fun r(n: String, a: Long, s: String, u: String) = com.porch.app.ui.settings.Ranked(n.lowercase(), n, null, null, a, s, u)
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            com.porch.app.ui.settings.PartsBar(listOf("Now", "Who uses Porch"), 0) {}
             com.porch.app.ui.settings.FindPerson {}
-            com.porch.app.ui.settings.WaitingCard(if (dark) listOf(com.porch.app.ui.settings.Waiting("Reports", 0, "", "", com.porch.app.ui.components.PorchIcons.Flag))
-                else listOf(com.porch.app.ui.settings.Waiting("Reports", 1, "report to check", "reports to check", com.porch.app.ui.components.PorchIcons.Flag), com.porch.app.ui.settings.Waiting("Verification", 22, "badge request", "badge requests", com.porch.app.ui.components.PorchIcons.Verified))) {}
+            com.porch.app.ui.settings.ToolGrid(listOf("People", "Reports", "Verification", "Posts", "Announce", "Staff", "Videos", "Bots", "Problems", "Rules", "Audit log"), if (dark) emptyMap() else mapOf("Reports" to 1, "Verification" to 22)) {}
             com.porch.app.ui.settings.TodayCard(com.porch.app.data.AdminDay("2026-12-25", signups = 4, posts = 31, comments = 120, messages = 2412), com.porch.app.data.AdminDay("2026-12-24", signups = 9, posts = 44, comments = 201, messages = 5100))
-            com.porch.app.ui.settings.TopPeopleBody(if (dark) "posts" else "time", {}, 7, {}, listOf(r("Nadia Rahman", 18720, "5h 12m", "6 days"), r("Rafi", 9000, "2h 30m", "5 days"), r("Mim", 900, "15m", "1 day")),
+            com.porch.app.ui.settings.TopPeopleBody(if (dark) "calls" else "time", {}, 7, {}, listOf(r("Nadia Rahman", 18720, "5h 12m", "6 days"), r("Rafi", 9000, "2h 30m", "5 days"), r("Mim", 900, "15m", "1 day")),
                 (1..14).map { com.porch.app.data.AppTimeDay("2026-12-$it", it * 17 % 90 + 20) }, null, {})
             com.porch.app.ui.settings.Totals(listOf("Accounts" to 195, "New this week" to 60, "Here this week" to 140, "Posts" to 1204, "Banned" to 1))
         }
@@ -80,14 +80,19 @@ class OwnerShots {
 
     @Test fun staffTeam() = listOf(false, true).forEach { dark ->
         fun s(n: String, role: String) = com.porch.app.data.StaffMember(n, n.lowercase(), n, role = role, grantedBy = if (role == "owner") null else "samir")
-        shot("staff-team", dark) { com.porch.app.ui.settings.StaffTeamBody(listOf(s("Samir", "owner"), s("Nadia Rahman", "admin"), s("Rafi", "moderator"), s("Tisha", "support")), null, "Samir", { true }, {}, {}, {}, {}) }
+        shot("staff-team", dark) { com.porch.app.ui.settings.StaffTeamBody(listOf(s("Samir", "owner"), s("Nadia Rahman", "admin"), s("Rafi", "safety"), s("Mim", "community").copy(custom = true), s("Tisha", "support")), null, "Samir", { true }, {}, {}, {}, {}) }
+    }
+
+    @Test fun staffPowers() = shot("staff-powers", true) {
+        val usual = listOf("stats.view", "users.view", "roles.view", "verification.review", "badges.manage")
+        com.porch.app.ui.settings.PowersBody(com.porch.app.data.StaffMember("m", "mim", "Mim", role = "verifier", permissions = usual, usual = usual), usual.toSet() + "bots.review", false, {}, {})
     }
 
     @Test fun whoMayGiveWhichRole() {
         val owner = { _: String -> true }; val admin = { p: String -> p == "roles.manage" }; val mod = { _: String -> false }
         fun keys(now: String?, can: (String) -> Boolean) = com.porch.app.ui.settings.rolesToGive(now, can).map { it.key }
-        org.junit.Assert.assertEquals(listOf("", "support", "moderator", "admin"), keys(null, owner))
-        org.junit.Assert.assertEquals(listOf("", "support", "moderator"), keys("support", admin))
+        org.junit.Assert.assertEquals(listOf("", "support", "moderator", "safety", "verifier", "community", "bots", "admin"), keys(null, owner))
+        org.junit.Assert.assertEquals(listOf("", "support", "moderator", "safety", "verifier", "community", "bots"), keys("support", admin))
         org.junit.Assert.assertEquals("an admin can't change an admin", emptyList<String>(), keys("admin", admin))
         org.junit.Assert.assertEquals("nobody can change the owner", emptyList<String>(), keys("owner", owner))
         org.junit.Assert.assertEquals(emptyList<String>(), keys(null, mod))
@@ -136,32 +141,52 @@ class OwnerShots {
 
     /** The things in the shop, straight from the database update, so a style the app can't draw is noticed here. */
     private fun updates(vararg names: String) = names.joinToString("\n") { java.io.File("../../supabase/migrations/$it.sql").readText() }
-    private val art by lazy { Regex("set art = '(.*)' where id = '(\\w+)'").findAll(updates("111_shop_frame_art", "114_hats_and_animals", "115_shop_collections", "121_more_effects", "122_palestine_frame"))
+    private val art by lazy { Regex("set art = '(.*)' where id = '(\\w+)'").findAll(updates("111_shop_frame_art", "114_hats_and_animals", "115_shop_collections", "121_more_effects", "122_palestine_frame", "138_chat_bubbles"))
         .associate { it.groupValues[2] to kotlinx.serialization.json.Json.decodeFromString<List<com.porch.app.data.ArtLayer>>(it.groupValues[1]) } }
     private val packs by lazy { Regex("set pack = '(\\w+)' where id in \\((.*)\\)").findAll(updates("115_shop_collections")).groupBy({ it.groupValues[1] }, { it.groupValues[2] })
         .mapValues { (_, v) -> v.flatMap { l -> l.split(", ").map { it.trim('\'') } }.toSet() } }
-    private fun shopItems(vararg owned: String) = Regex("""\('(\w+)', '(\w+)', '([^']+)', (\d+), '([\w-]*)', '\{([^}]*)\}', -?\d+(?:, '(\w+)')?\)""")
-        .findAll(updates("122_palestine_frame", "121_more_effects", "115_shop_collections", "114_hats_and_animals", "109_coin_shop"))
+    private fun shopItems(vararg owned: String) = Regex("""\('(\w+)', '(\w+)', '([^']+)', (\d+), '([^']*)', '\{([^}]*)\}', -?\d+(?:, '(\w+)')?\)""")
+        .findAll(updates("138_chat_bubbles", "122_palestine_frame", "121_more_effects", "115_shop_collections", "114_hats_and_animals", "109_coin_shop"))
         .map { it.groupValues }.map { g -> val (_, id, kind, name, price, style, c) = g; com.porch.app.data.ShopItem(id, kind, name, price.toLong(), style, c.split(',').filter { it.isNotBlank() }, true, id in owned, art = art[id], pack = g[7].ifEmpty { null } ?: packs.entries.firstOrNull { id in it.value }?.key ?: "Classics") }.toList()
     private operator fun List<String>.component6() = get(5)
     private operator fun List<String>.component7() = get(6)
 
     @Test fun shop() {
         val items = shopItems("aurora", "nebula", "script", "dusk", "fireflies")
-        assertEquals(142, items.size)
+        assertEquals(159, items.size)
         val shop = com.porch.app.data.Shop(140, true, mapOf("frame" to "aurora", "name" to "nebula", "font" to "script", "profile" to "dusk", "effect" to "fireflies"), items)
         val me = com.porch.app.ui.apps.Wearer("Nadia Rahman", "nadia", null)
-        listOf("frame", "font", "name", "profile", "effect", "theme").forEach { k ->
+        listOf("frame", "font", "name", "profile", "effect", "theme", "bubble").forEach { k ->
             shot("shop-$k", k != "name") { com.porch.app.ui.apps.ShopBody(shop, null, me, k, {}, false, {}, {}) }
         }
         shot("shop-item", true) { com.porch.app.ui.apps.ShopSheetBody(items.first { it.id == "starlight" }, shop, me, null, false, true, {}, {}, {}, { _, _ -> }) }
+        shot("shop-buying", true) { com.porch.app.ui.apps.ShopSheetBody(items.first { it.id == "bengaltiger" }, shop.copy(balance = 900), me, null, true, true, {}, {}, {}, { _, _ -> }) }
+        shot("shop-bought", true) { com.porch.app.ui.apps.ShopSheetBody(items.first { it.id == "bengaltiger" }, shop, me, null, false, true, {}, {}, {}, { _, _ -> }, bought = "Bengal tiger is yours") }
         shot("shop-theme") { com.porch.app.ui.apps.ShopSheetBody(items.first { it.id == "dusk" }, shop.copy(wears = emptyMap()), me, null, false, false, {}, {}, {}, { _, _ -> }) }
         shot("shop-chat-theme", true) { com.porch.app.ui.apps.ShopSheetBody(items.first { it.kind == "theme" }, shop, me, null, false, false, {}, {}, {}, { _, _ -> }) }
         shot("shop-tiles", true) { com.porch.app.ui.apps.ShopBody(shop.copy(items = items.filter { it.kind == "profile" }), null, me, "profile", {}, false, {}, {}) }
         shot("shop-free", true) { com.porch.app.ui.apps.ShopSheetBody(items.first { it.id == "palestine" }, shop, me, null, false, false, {}, {}, {}, { _, _ -> }) }
         assertEquals(true, shop.wears(items.first { it.id == "aurora" })); assertEquals(false, shop.wears(items.first { it.id == "river" }))
         // every layer of every drawing can be read, and has a colour the app knows
-        assertEquals(70, art.size)
+        assertEquals(87, art.size)
+        items.filter { it.kind == "bubble" }.forEach { i -> val b = com.porch.app.ui.components.BubbleArt.of(i)!!; assertEquals(i.id, 0, b.places.count { it.art.isEmpty() }) }
+        shot("shop-bubble-sheet", true) { com.porch.app.ui.apps.ShopSheetBody(items.first { it.id == "bengaltiger" }, shop, me, null, false, false, {}, {}, {}, { _, _ -> }) }
+        com.porch.app.ui.components.Looks.learn(items)
+        com.porch.app.ui.components.Looks.set("bub", com.porch.app.data.ProfileLook("bub", mapOf("bubble" to "panda"))); com.porch.app.ui.components.Looks.set("bub2", com.porch.app.data.ProfileLook("bub2", mapOf("bubble" to "bengaltiger")))
+        shot("bubble-chat", true) { Column(androidx.compose.ui.Modifier.padding(horizontal = 12.dp)) {
+            val words = listOf("bub" to "The bus leaves at 7", "bub2" to "Ok", "bub2" to "Should I bring anything? I can stop at the shop on my way home from work", "bub" to "Just yourself")
+            words.forEachIndexed { i, (who, w) -> com.porch.app.ui.chats.MessageBubble(com.porch.app.data.Message(i + 1L, "c", who, w, createdAt = "2026-12-26T10:00:00Z"), who == "bub2", first = i != 2, last = i != 1,
+                senderName = null, senderAvatar = null, showAvatar = who == "bub", quoted = null, quotedName = "", reactions = if (i == 2) listOf(com.porch.app.data.MessageReaction(3, "a", "love")) else emptyList(),
+                onLongPress = {}, onReply = {}, onOpenReactions = {}, onOpenSender = {}, onOpenProfile = {}) }
+        } }
+        shot("new-messages", true) { Column(androidx.compose.ui.Modifier.padding(12.dp)) { com.porch.app.ui.chats.NewPillBody("12 new messages") {}; com.porch.app.ui.chats.NewLine() } }
+        shot("story-over", true) { Column(androidx.compose.ui.Modifier.padding(horizontal = 12.dp)) {
+            listOf("Story" to "So beautiful!", "Eid Mubarak everyone, see you all at the mela tomorrow" to "Same to you").forEachIndexed { i, (story, w) -> com.porch.app.ui.chats.MessageBubble(
+                com.porch.app.data.Message(i + 1L, "c", "p$i", w, createdAt = "2026-01-02T10:00:00Z", storyRef = com.porch.app.data.StoryRef(4, text = story)), i == 1, first = true, last = true,
+                senderName = null, senderAvatar = null, showAvatar = i == 0, quoted = null, quotedName = "", reactions = emptyList(),
+                onLongPress = {}, onReply = {}, onOpenReactions = {}, onOpenSender = {}, onOpenProfile = {}) }
+        } }
+        listOf(true, false).forEach { dark -> shot("bubbles-all", dark) { Column { items.filter { it.kind == "bubble" }.chunked(3).take(6).forEach { r -> androidx.compose.foundation.layout.Row { r.forEach { com.porch.app.ui.components.BubbleWords(it, "Cha at 5?", small = 0.8f) } } } } } }
         items.filter { it.art != null }.forEach { i ->
             val layers = com.porch.app.ui.components.frameArt(i)
             assertEquals(i.id, i.art!!.size, layers.count { it.fill != null || it.line != null })
@@ -223,6 +248,18 @@ class OwnerShots {
         } finally { wear(Fake.me.id); wear(Fake.posts[0].authorId) }
     }
 
+    /** One quiet line under a post (183): a comment, or somebody you follow who liked it; never both, and never with a muted word. */
+    @Test fun talk() {
+        val peek = com.porch.app.data.CommentPeek(1, "s1", "riya", "Riya Sen", text = "Save me a cup, I'm ten minutes away and the traffic is terrible")
+        val posts = listOf(Fake.posts[0].copy(peek = peek), Fake.posts[1].copy(likedBy = com.porch.app.data.TagRef("s2", "tanvir", "Tanvir Ahmed")), Fake.posts[2])
+        listOf(false, true).forEach { dark -> shot("feed-talk", dark) { Column { posts.forEach { com.porch.app.ui.components.PostCard(it, {}, {}, {}) } } } }
+        org.junit.Assert.assertEquals(listOf("A liked this", "A and 1 other liked this", "A and 4 others liked this"), listOf(1L, 2L, 5L).map { com.porch.app.ui.home.likedWords("A", it) })
+        val many = List(8) { Fake.posts[0].copy(id = 100L + it, fewFollowed = it == 0) }
+        val rest = com.porch.app.ui.home.PeopleRest
+        fun above(p: List<com.porch.app.data.FeedPost>, may: Boolean = true) = rest.above(p, "me") { may }
+        org.junit.Assert.assertEquals(listOf(null, null, null, null, 105L), listOf(above(many.take(3)), above(many.drop(1)), above(many.map { it.copy(again = it.id > 102) }), above(many, false), above(many)))
+    }
+
     /** For You: the question under a post, the answer, and people to follow where the new posts end (112). */
     @Test fun interest() {
         val people = listOf(
@@ -278,13 +315,14 @@ class OwnerShots {
         val rows = listOf(audit(9, "chat.investigate_read", null, """{"chat":"ca7b","before":null,"reason":"Reports of a scam or fraud"}"""),
             audit(8, "chat.investigate_read", null, """{"chat":"aaa0","before":null,"reason":"Reports of a scam or fraud"}"""),
             audit(7, "account.investigate_activity", "2", """{"reason":"Reports of a scam or fraud"}"""), audit(6, "verification.approved", "3", """{"kind":"creator","self":false,"reason":"","request_id":33}"""),
-            audit(5, "staff.role_changed", "3", """{"from":null,"to":"moderator"}""", old), audit(4, "user.suspended", "2", """{"days":7,"reason":"Spam"}""", old), audit(3, "coins.given", "3", """{"amount":50,"note":""}""", old))
+            audit(5, "staff.role_changed", "3", """{"from":null,"to":"moderator"}""", old), audit(4, "user.suspended", "2", """{"days":7,"reason":"Spam"}""", old), audit(3, "coins.given", "3", """{"amount":50,"note":""}""", old),
+            audit(2, "verification.removed", "2", """{"kind":"creator","reason":"please check ur dm"}""", old), audit(1, "user.unbanned", "3", "{}", old).copy(undoneAt = old))
         val names = mapOf("1" to "shahryar", "2" to "rafi", "3" to "nadia")
-        org.junit.Assert.assertEquals("the same look twice is one line", 6, com.porch.app.ui.settings.auditFold(rows).size)
+        org.junit.Assert.assertEquals("the same look twice is one line", 8, com.porch.app.ui.settings.auditFold(rows).size)
         org.junit.Assert.assertEquals("None → moderator", com.porch.app.ui.settings.auditDetail(rows[4]).replaceFirstChar { it.uppercase() })
         org.junit.Assert.assertEquals("7 days", com.porch.app.ui.settings.auditDetail(rows[5]))
         org.junit.Assert.assertEquals("Something new", com.porch.app.ui.settings.auditKind("something.new").words)
-        shot("audit", true) { com.porch.app.ui.settings.AuditBody(rows, names, null, true, false, 40, "", {}, "all", {}, {}, {}) }
+        shot("audit", true) { com.porch.app.ui.settings.AuditBody(rows, names, null, true, false, 40, "", {}, "all", {}, {}, {}, onUndone = {}) }
         shot("audit-details", true) { com.porch.app.ui.settings.AuditDetails(rows.take(2), names) {} }
     }
 
@@ -309,7 +347,7 @@ class OwnerShots {
         org.junit.Assert.assertEquals("in 1 min", com.porch.app.ui.apps.untilText(at.withSecond(40), at.plusMinutes(1)))
         org.junit.Assert.assertEquals("now", com.porch.app.ui.apps.untilText(at, at))
         val m = com.porch.app.ui.apps.MiniApp.entries.associateBy { it.name }
-        val lines = mapOf("Notes" to "1 note", "Tasks" to "4 to do", "Calendar" to "Fri: Dinner at Nadia's place in Banani", "Wallet" to "৳12,450 this month", "Prayer" to "Dhaka", "Streaks" to "Best now: 15 hours", "Games" to "Your move in 2 games", "Coins" to "You have 482", "Shop" to "Frames, names and themes", "Trip" to "Wakes you near your stop")
+        val lines = mapOf("Notes" to "1 note", "Tasks" to "4 to do", "Calendar" to "Next: Fri", "Wallet" to "See this month", "Prayer" to "Dhaka", "Streaks" to "Only you see it", "Games" to "Your move in 2 games", "Coins" to "You have 482", "Shop" to "Frames, names and themes", "Trip" to "Wakes you near your stop")
         val prayer = com.porch.app.ui.apps.DayLine("p", m.getValue("Prayer"), "Dhuhr", "11:57 AM · in 2 h 36 min")
         val full = listOf(prayer, com.porch.app.ui.apps.DayLine("b", m.getValue("Calendar"), "Nadia Rahman's birthday", "Today"),
             com.porch.app.ui.apps.DayLine("1", m.getValue("Tasks"), "Pay the electricity bill before the office closes", "Due yesterday", false, true),
@@ -319,6 +357,6 @@ class OwnerShots {
             com.porch.app.ui.apps.AppsBody(at.toLocalDate(), full, { lines.getValue(it.name) }, setOf(m.getValue("Games")), {}, {}) } }
         shot("apps-empty", true) { com.porch.app.ui.apps.AppsBody(at.toLocalDate(), listOf(prayer), { lines.getValue(it.name) }, emptySet(), {}, {}) }
         shot("apps-new", true) { com.porch.app.ui.apps.AppsBody(at.toLocalDate(), full.take(1), { lines.getValue(it.name) }, emptySet(), {}, {}, look = com.porch.app.ui.apps.AppsLook(
-            listOf("Fajr", "Dhuhr", "Asr", "Maghrib", "Isha").mapIndexed { i, n -> com.porch.app.ui.apps.PrayerSpot(n, "5:1$i", i == 1, i == 0) }, "Dhuhr in 1 h 49 min", noteCount = 1), onNew = {}) }
+            listOf("Fajr", "Dhuhr", "Asr", "Maghrib", "Isha").mapIndexed { i, n -> com.porch.app.ui.apps.PrayerSpot(n, "5:1$i", i == 1, i == 0) }, "Dhuhr in 1 h 49 min", noteCount = 2, open = 3, dueToday = 1, doneToday = 1, event = at.toLocalDate().plusDays(1) to com.porch.app.data.MiniEvent(id = "e", profileId = "1", title = "Never shown here", startsOn = "2026-12-28", startTime = "17:00")), onNew = {}) }
     }
 }

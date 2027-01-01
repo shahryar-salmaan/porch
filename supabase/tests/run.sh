@@ -17,4 +17,5 @@ for m in migrations/*.sql; do case "$m" in migrations/00[12]_*) continue;; esac;
 for m in migrations/*.sql; do $PSQL -d "$DB" -f "$m" >/dev/null 2>&1 || $PSQL -d "$DB" -f "$m"; done
 echo "migrations re-run OK"
 for t in tests/test_*.sql; do echo "test: $t"; $PSQL -d "$DB" -f "$t"; done
+python3 tests/bot_commit_order.py "$DB"
 echo "ALL TESTS PASSED"

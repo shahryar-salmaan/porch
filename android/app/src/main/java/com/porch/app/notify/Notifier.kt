@@ -132,13 +132,13 @@ object Notifier {
         )
     }
 
-    /** Downloads a profile picture for a notification (gives up after 4 seconds). */
+    /** Downloads a profile picture for a notification or a chat head (gives up after 4 seconds). It stays in memory for the chat they open. */
     fun loadBitmap(context: Context, url: String?, size: Int = 256): Bitmap? {
         if (url.isNullOrBlank()) return null
         return runCatching {
             runBlocking {
                 withTimeoutOrNull(4000) {
-                    val req = ImageRequest.Builder(context).data(url).size(size).allowHardware(false).build()
+                    val req = com.porch.app.ui.components.facePicture(context, url, still = true).newBuilder().size(size).allowHardware(false).build()
                     SingletonImageLoader.get(context).execute(req).image?.toBitmap()
                 }
             }
@@ -228,6 +228,7 @@ object Notifier {
         val shortcut = ShortcutInfoCompat.Builder(context, shortcutId)
             .setShortLabel(if (chatKind == "group") chatName else lastOther?.senderName ?: chatName)
             .setLongLived(true)
+            .setCategories(setOf("com.porch.app.category.CHAT"))   // also at the top of the phone's Share list (res/xml/shortcuts.xml)
             .setIcon(icon)
             .setLocusId(LocusIdCompat(shortcutId))
             .setIntent(Intent(Intent.ACTION_VIEW, uri, context, MainActivity::class.java))

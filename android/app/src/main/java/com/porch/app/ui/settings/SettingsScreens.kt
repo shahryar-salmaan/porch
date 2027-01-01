@@ -48,6 +48,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import com.porch.app.ui.components.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -108,6 +109,7 @@ private val sections = listOfNotNull(
     if (BuildConfig.ACTIVITY_SHARING) Section("activity", "Activity sharing (experimental)", "Show what you're listening to or playing", PorchIcons.Science, androidx.compose.ui.graphics.Color(0xFFFF9500), 2) else null,
     Section("staff", "Admin", "Dashboard, people, reports, posts, rules and more", PorchIcons.Flag, androidx.compose.ui.graphics.Color(0xFFFF3B30), 3),
     Section("developer", "Developer", "App details and bots", PorchIcons.Code, androidx.compose.ui.graphics.Color(0xFF636366), 3),
+    Section("problem", "Report a problem", "Tell us what's broken, or an idea", PorchIcons.Alert, androidx.compose.ui.graphics.Color(0xFF30B0C7), 3),
     Section("about", "About & updates", "Version and app updates", PorchIcons.Info, androidx.compose.ui.graphics.Color(0xFFE2683A), 3),
 )
 
@@ -181,6 +183,7 @@ fun SettingsSectionScreen(section: String, onBack: () -> Unit, onEditProfile: ()
                 "verification" -> VerificationSection()
                 "activity" -> if (BuildConfig.ACTIVITY_SHARING) ActivitySection()
                 "developer" -> DeveloperSection()
+                "problem" -> ReportProblemSection()
                 "staff" -> StaffSection(onOpenProfile)
                 else -> AboutSection()
             }
@@ -196,10 +199,22 @@ internal fun Note(text: String) {
 
 @Composable
 private fun SwitchRow(title: String, text: String?, checked: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
+    val squash = remember { androidx.compose.animation.core.Animatable(0f) }
+    val previous = remember { mutableStateOf(checked) }
+    LaunchedEffect(checked) {
+        if (previous.value != checked) {
+            previous.value = checked
+            squash.animateTo(1f, androidx.compose.animation.core.tween(75))
+            squash.animateTo(0f, androidx.compose.animation.core.spring(dampingRatio = .55f, stiffness = 550f))
+        }
+    }
     ListItem(
         headlineContent = { Text(title) },
         supportingContent = text?.let { { Text(it) } },
-        trailingContent = { Switch(checked, onCheckedChange = null, enabled = enabled) },
+        trailingContent = { Switch(checked, onCheckedChange = null, enabled = enabled, modifier = Modifier.graphicsLayer {
+            scaleX = 1f + .07f * squash.value
+            scaleY = 1f - .12f * squash.value
+        }) },
         modifier = Modifier.toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onChange),
     )
 }
@@ -347,7 +362,7 @@ private fun ReportsSection(onOpenProfile: (String) -> Unit) {
     LaunchedEffect(open, reload) {
         rows = StaffCache.reports[open]
         attempt { Repo.modReports(open) }
-            .onSuccess { rows = it; StaffCache.reports[open] = it }
+            .onSuccess { rows = it; StaffCache.reports[open] = it; if (reload > 0) com.porch.app.data.StaffWaiting.refresh() }
             .onFailure { if (rows == null) rows = emptyList(); AppState.toast(Errors.message(it)) }
     }
     Note("You only see what was reported. Private chats stay private.")
@@ -398,6 +413,7 @@ private fun ReportsSection(onOpenProfile: (String) -> Unit) {
                     if (!open) Text("Resolved ${timeAgo(r.resolvedAt)}" + (r.resolution?.let { ": $it" } ?: ""),
                         style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = Space.sm))
+                    if (!open && me.staffRole == "owner") DeleteReport(r.id) { rows = rows?.filter { it.id != r.id }?.also { StaffCache.reports[false] = it } }
                     if (open && me.can("reports.resolve")) {
                         Row(Modifier.padding(top = Space.sm), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
                             if (r.stillExists && me.can("content.remove")) {
@@ -440,6 +456,31 @@ private fun ReportsSection(onOpenProfile: (String) -> Unit) {
     }
 }
 
+/** The owner deletes a resolved report for good: what the report kept goes, and the picture of what was removed. */
+@Composable
+internal fun DeleteReport(id: Long, onGone: () -> Unit) {
+    var asking by remember(id) { mutableStateOf(false) }
+    var busy by remember(id) { mutableStateOf(false) }
+    OutlinedButton(onClick = { asking = true }, modifier = Modifier.padding(top = Space.sm),
+        colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)) { Text("Delete for good") }
+    if (asking) PorchDialog(
+        onDismissRequest = { if (!busy) asking = false },
+        title = { Text("Delete this report for good?") },
+        text = { Text("Its copy of the words is deleted, and the picture if the post or comment was removed. Something that wasn't removed stays on Porch. This can't be undone.") },
+        confirmButton = {
+            DialogConfirm(enabled = !busy, onClick = {
+                busy = true
+                AppState.finish {
+                    attempt { Repo.deleteReport(id) }
+                        .onSuccess { AppState.toast("Deleted for good"); asking = false; onGone() }
+                        .onFailure { AppState.toast(Errors.message(it)); busy = false }
+                }
+            }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+        },
+        dismissButton = { DialogCancel(enabled = !busy, onClick = { asking = false }) { Text("Cancel") } },
+    )
+}
+
 /** The last staff lists shown, so returning from a profile shows them at once, at the same place. */
 internal object StaffCache {
     val reports = mutableMapOf<Boolean, List<com.porch.app.data.ModReport>>()
@@ -455,28 +496,49 @@ private fun StaffSection(onOpenProfile: (String) -> Unit) {
         if (me.can("stats.view")) "Overview" else null,
         if (me.can("users.view")) "People" else null,
         if (me.can("reports.view")) "Reports" else null,
+        if (listOf("users.restrict", "users.suspend", "users.ban").any { me.can(it) }) "Appeals" else null,
         if (me.can("verification.review")) "Verification" else null,
         if (me.can("content.remove")) "Posts" else null,
-        if (me.staffRole == "owner" || me.staffRole == "admin" || me.can("platform.config")) "Announce" else null,
+        if (me.can("announce.send") || me.can("platform.config")) "Announce" else null,
         if (me.can("roles.view")) "Staff" else null,
+        if (me.staffRole == "owner") "Videos" else null,
+        if (me.can("bots.review")) "Bots" else null,
+        if (me.can("problems.handle")) "Problems" else null,
         if (me.can("stats.view")) "Rules" else null,
         if (me.can("audit.view")) "Audit log" else null,
     )
     if (tabs.isEmpty()) { Note("Staff tools aren't available for your role."); return }
     // Saveable, so Back from a profile opened here returns to the same tab.
     var tab by rememberSaveable { mutableStateOf(0) }
-    if (tabs.size > 1) com.porch.app.ui.components.PillTabs(tabs, tab, { tab = it })
+    val home = tabs.first() == "Overview"
+    androidx.activity.compose.BackHandler(home && tab != 0) { tab = 0 }
+    // the Overview shows every tool itself
+    if (tabs.size > 1 && !(home && tab == 0)) com.porch.app.ui.components.PillTabs(tabs, tab, { tab = it }, badges = tabs.map(com.porch.app.data.StaffWaiting::of))
+    LaunchedEffect(tab) { com.porch.app.data.StaffWaiting.refresh() }
     when (tabs.getOrNull(tab)) {
         "Verification" -> VerificationTab(onOpenProfile)
-        "Overview" -> AdminDashboard(onOpenTab = { name -> tabs.indexOf(name).takeIf { it >= 0 }?.let { tab = it } }, onOpenProfile = onOpenProfile)
+        "Appeals" -> AppealsTab(onOpenProfile)
+        "Problems" -> ProblemsTab(onOpenProfile)
+        "Bots" -> BotsTab(onOpenProfile, onRules = tabs.indexOf("Rules").takeIf { it >= 0 && me.can("platform.config") }?.let { at -> { tab = at } })
+        "Overview" -> OwnerParts("Now", "Who uses Porch", { InsightsTab() }) { AdminDashboard(tools = tabs - "Overview", onOpenTab = { name -> tabs.indexOf(name).takeIf { it >= 0 }?.let { tab = it } }, onOpenProfile = onOpenProfile) }
         "People" -> AdminPeople(onOpenProfile)
         "Posts" -> AdminContent(onOpenProfile)
-        "Staff" -> StaffTeam(onOpenProfile)
+        "Staff" -> OwnerParts("Team", "What they did", { StaffWorkTab(onOpenProfile) }) { StaffTeam(onOpenProfile) }
         "Announce" -> AdminAnnounce()
         "Audit log" -> AdminAudit(onOpenProfile)
+        "Videos" -> VideosTab(onRules = { tab = tabs.indexOf("Rules") })
         "Rules" -> RulesPanel(canChange = me.can("platform.config"))
         else -> ReportsSection(onOpenProfile)
     }
+}
+
+/** A tab with a second part only the owner sees. */
+@Composable
+private fun OwnerParts(one: String, two: String, second: @Composable () -> Unit, first: @Composable () -> Unit) {
+    if (AppState.me?.staffRole != "owner") { first(); return }
+    var part by rememberSaveable(one) { mutableStateOf(0) }
+    PartsBar(listOf(one, two), part) { part = it }
+    if (part == 0) first() else second()
 }
 
 // ------------------------------------------------------------------ about & updates

@@ -88,8 +88,8 @@ private val STATUSES = listOf(
 private val SOLO = setOf("single", "divorced", "widowed", "separated")
 private fun statusName(s: String?) = STATUSES.firstOrNull { it.first == s }?.second
 
-private val AUDIENCES = listOf("everyone" to "Everyone", "friends" to "Friends", "only_me" to "Only me")
-private fun audienceIcon(a: String) = when (a) { "everyone" -> PorchIcons.Globe; "only_me" -> PorchIcons.Lock; else -> PorchIcons.People }
+internal val AUDIENCES = listOf("everyone" to "Everyone", "friends" to "Friends", "only_me" to "Only me")
+internal fun audienceIcon(a: String) = when (a) { "everyone" -> PorchIcons.Globe; "only_me" -> PorchIcons.Lock; else -> PorchIcons.People }
 
 /** Bangladesh's 64 districts and a few cities people often live in abroad: suggestions for city fields. */
 private val LANGUAGE_SUGGESTIONS = listOf("Bangla", "English", "Hindi", "Urdu", "Arabic", "Chittagonian", "Sylheti", "Chinese", "Japanese", "Korean", "French", "German", "Spanish", "Malay")
@@ -135,8 +135,12 @@ private fun joinAnd(list: List<String>) = when (list.size) {
     0 -> ""; 1 -> list[0]; else -> list.dropLast(1).joinToString(", ") + " and " + list.last()
 }
 
+/** What each About said last, for the badges above it: a test's result shows there, not in About. */
+internal val abouts = androidx.compose.runtime.mutableStateMapOf<String, ProfileDetails?>()
+
 /** Keeps what someone's About said for next time, also when they have none yet: then Edit profile needn't wait to find that out again. */
 internal fun keepAbout(viewer: String?, profileId: String, d: ProfileDetails?) {
+    androidx.compose.runtime.snapshots.Snapshot.withMutableSnapshot { abouts["$viewer/$profileId"] = d }
     LastSeen.put("$viewer/about/$profileId", d)
     LastSeen.put("$viewer/about/$profileId/none", if (d == null) true else null)
 }
@@ -144,7 +148,7 @@ internal fun keepAbout(viewer: String?, profileId: String, d: ProfileDetails?) {
 /** The About box on a profile. Shows only what the database lets you see (each item has its own audience). */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun AboutCard(profileId: String, onOpenProfile: (String) -> Unit, onEdit: (() -> Unit)? = null) {
+fun AboutCard(profileId: String, onOpenProfile: (String) -> Unit, onEdit: (() -> Unit)? = null, name: String = "", mine: Boolean = false) {
     var d by com.porch.app.ui.components.rememberLast<ProfileDetails?>("about/$profileId", null)
     var partner by com.porch.app.ui.components.rememberLast<com.porch.app.data.Profile?>("partner/$profileId", null)
     val version by AppState.version.collectAsState()
@@ -158,7 +162,9 @@ fun AboutCard(profileId: String, onOpenProfile: (String) -> Unit, onEdit: (() ->
             com.porch.app.data.attempt { Repo.profileById(id) }.onSuccess { partner = it }
         }
     }
-    d?.let { AboutBox(it, partner, onOpenProfile, onEdit) }
+    // your own, still empty: the box with Edit is there
+    val empty = mine && d == null && LastSeen.get("${AppState.me?.id}/about/$profileId/none") == true
+    (d ?: ProfileDetails(profileId).takeIf { empty })?.let { AboutBox(it, partner, onOpenProfile, onEdit, name, mine) }
 }
 
 /** How many About lines a profile shows before "See all". */
@@ -166,12 +172,13 @@ private const val ABOUT_LINES = 5
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun AboutBox(x: ProfileDetails, partner: com.porch.app.data.Profile?, onOpenProfile: (String) -> Unit, onEdit: (() -> Unit)? = null) {
+internal fun AboutBox(x: ProfileDetails, partner: com.porch.app.data.Profile?, onOpenProfile: (String) -> Unit, onEdit: (() -> Unit)? = null, name: String = "", mine: Boolean = false) {
     val context = LocalContext.current
     var all by androidx.compose.runtime.saveable.rememberSaveable(x.profileId) { mutableStateOf(false) }
     fun open(url: String) { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } }
     val rows = buildList<Pair<ImageVector, @Composable () -> Unit>> {
-        if (x.pronouns.isNotBlank()) add(PorchIcons.Person to { Text(x.pronouns) })
+        listOfNotNull(com.porch.app.ui.settings.genderShown(x.gender), x.pronouns.takeIf { it.isNotBlank() }).joinToString(" · ")
+            .takeIf { it.isNotEmpty() }?.let { t -> add(PorchIcons.Person to { Text(t) }) }
         statusName(x.relationshipStatus)?.let { s ->
             add(PorchIcons.Heart to {
                 Row {
@@ -186,25 +193,16 @@ internal fun AboutBox(x: ProfileDetails, partner: com.porch.app.data.Profile?, o
         }
         if (x.work.isNotBlank()) add(PorchIcons.Work to { Text(x.work) })
         if (x.education.isNotBlank()) add(PorchIcons.School to { Text("Studied at ${x.education}") })
-        if (x.currentCity.isNotBlank()) add(PorchIcons.Home to { Text("Lives in ${x.currentCity}") })
-        if (x.hometown.isNotBlank()) add(PorchIcons.Place to { Text("From ${x.hometown}") })
+        if (x.currentCity.isNotBlank()) add(PorchIcons.Home to { Text("Lives in ${x.currentCity.replaceFirstChar { it.uppercase() }}") })
+        if (x.hometown.isNotBlank()) add(PorchIcons.Place to { Text("From ${x.hometown.replaceFirstChar { it.uppercase() }}") })
         x.birthday?.let { b -> birthdayText(b, !x.birthYearHidden && (x.visibility == null || x.showBirthYear)).takeIf { it.isNotBlank() }?.let { t -> add(PorchIcons.Cake to { Text(t, Modifier.semantics { contentDescription = "Birthday: $t" }) }) } }
         if (x.languages.isNotEmpty()) add(PorchIcons.Language to { Text("Speaks ${joinAnd(x.languages)}") })
-        if (x.website.isNotBlank()) add(PorchIcons.Language to {
+        if (x.website.isNotBlank()) add(PorchIcons.Link to {
             Text(shortLink(x.website), color = MaterialTheme.colorScheme.primary, modifier = Modifier.clickable { open(x.website) })
         })
-        x.links.forEach { url ->
-            add(PorchIcons.Link to {
-                Row {
-                    Text("${linkName(url)} · ", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(shortLink(url), color = MaterialTheme.colorScheme.primary, maxLines = 1,
-                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.clickable { open(url) })
-                }
-            })
-        }
         if (x.places.isNotEmpty()) add(PorchIcons.Map to { Text("Lived in ${joinAnd(x.places)}") })
     }
-    if (rows.isEmpty() && x.hobbies.isEmpty()) return
+    if (rows.isEmpty() && x.links.isEmpty() && x.hobbies.isEmpty() && !mine) return
     // Sits inside the profile header, which already has the side padding.
     Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth().padding(bottom = Space.md)) {
         Column(Modifier.padding(start = Space.lg, end = Space.lg, top = Space.md, bottom = Space.md)) {
@@ -234,6 +232,7 @@ internal fun AboutBox(x: ProfileDetails, partner: com.porch.app.data.Profile?, o
             }
             if (shown.size < rows.size) Text("See all ${rows.size}", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { all = true }.padding(vertical = 8.dp))
+            if (x.links.isNotEmpty()) SocialLinks(x.links)
             if (x.hobbies.isNotEmpty()) FlowRow(Modifier.padding(top = Space.sm), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 x.hobbies.forEach { h ->
                     Text(h, style = MaterialTheme.typography.labelMedium,
@@ -264,6 +263,7 @@ class AboutForm(val profileId: String) {
     val hobbies = mutableStateListOf<String>()
     val languages = mutableStateListOf<String>()
     var pronouns by mutableStateOf("")
+    var gender by mutableStateOf("")
     var website by mutableStateOf("")
     val links = mutableStateListOf<String>()
     var birthday by mutableStateOf<LocalDate?>(null)
@@ -282,6 +282,9 @@ class AboutForm(val profileId: String) {
 
     private var saved: ProfileDetails? = null
 
+    /** As the server has it: the tests' results are saved on their own, not by Save. */
+    var shown by mutableStateOf<ProfileDetails?>(null)
+
     // The same places the About box on your profile keeps what it showed, so this opens complete and checks quietly.
     private val seen = "${com.porch.app.data.AppState.me?.id}/about/$profileId"
     private val seenPartner = "${com.porch.app.data.AppState.me?.id}/partner/$profileId"
@@ -293,6 +296,7 @@ class AboutForm(val profileId: String) {
             partner = (LastSeen.get(seenPartner) as? com.porch.app.data.Profile)?.takeIf { it.id == d?.partner }
             partnerName = partner?.displayName
             fill(d)
+            shown = d
             loaded = true
         }
     }
@@ -301,7 +305,7 @@ class AboutForm(val profileId: String) {
         failed = false
         val d = com.porch.app.data.attempt { Repo.profileDetails(profileId) }.getOrElse { failed = !loaded; return }
         keepAbout(com.porch.app.data.AppState.me?.id, profileId, d)
-        exists = d != null
+        exists = d != null; shown = d
         if (!changed) fill(d)   // already editing: what they typed stays
         loaded = true
         val partner = d?.partner?.let { runCatching { Repo.profileById(it) }.getOrNull() }
@@ -319,7 +323,7 @@ class AboutForm(val profileId: String) {
         work = d?.work.orEmpty(); education = d?.education.orEmpty()
         hobbies.clear(); hobbies.addAll(d?.hobbies.orEmpty())
         languages.clear(); languages.addAll(d?.languages.orEmpty())
-        pronouns = d?.pronouns.orEmpty()
+        pronouns = d?.pronouns.orEmpty(); gender = d?.gender.orEmpty()
         website = d?.website.orEmpty()
         links.clear(); links.addAll(d?.links.orEmpty())
         birthday = d?.birthday?.let { runCatching { LocalDate.parse(it.take(10)) }.getOrNull() }
@@ -333,7 +337,7 @@ class AboutForm(val profileId: String) {
         currentCity = city.trim(), hometown = hometown.trim(), places = places.toList(),
         work = work.trim(), education = education.trim(), hobbies = hobbies.toList(),
         website = cleanLink(website), birthday = birthday?.toString(), relationshipStatus = status,
-        pronouns = pronouns.trim(), languages = languages.toList(), links = links.map(::cleanLink).filter { it.isNotEmpty() },
+        pronouns = pronouns.trim(), gender = gender, languages = languages.toList(), links = links.map(::cleanLink).filter { it.isNotEmpty() },
         showBirthYear = showBirthYear, fieldVisibility = fieldVisibility.toMap(),
     )
 
@@ -371,6 +375,7 @@ fun rememberAboutForm(profileId: String): AboutForm {
 
 /** The parts of About, as rows in Edit profile. [item] is the name its audience is saved under. */
 enum class AboutPart(val title: String, val hint: String, val icon: ImageVector, val item: String, val extraItem: String? = null) {
+    Gender("Gender", "Add it if you like", PorchIcons.Person, "gender"),
     Pronouns("Pronouns", "Like he/him or she/her", PorchIcons.Person, "pronouns"),
     Relationship("Relationship", "Add your status", PorchIcons.Heart, "relationship"),
     Work("Work and education", "Add your work or school", PorchIcons.Work, "work", "education"),
@@ -383,6 +388,7 @@ enum class AboutPart(val title: String, val hint: String, val icon: ImageVector,
 
 /** What a part says now, in one line; empty when nothing is filled in. */
 internal fun AboutForm.summary(part: AboutPart): String = when (part) {
+    AboutPart.Gender -> com.porch.app.ui.settings.GENDER_PICKS.firstOrNull { it.key == gender }?.label.orEmpty()
     AboutPart.Pronouns -> pronouns.trim()
     AboutPart.Relationship -> statusName(status)?.let { s -> s + (partnerName ?: pick?.displayName)?.takeIf { status !in SOLO }?.let { " with $it" }.orEmpty() }.orEmpty()
     AboutPart.Work -> listOf(work, education).map { it.trim() }.filter { it.isNotEmpty() }.joinToString(" · ")
@@ -431,6 +437,7 @@ fun AboutEditor(form: AboutForm) {
                 }
             })
         }
+        if (ready) TestsRow(form)
     }
     if (ready) SettingsCard {
         PickRow("Who can see your About", PorchIcons.Eye, AUDIENCES.map { (k, n) -> Pick(k, n, icon = audienceIcon(k)) }, form.visibility,
@@ -518,6 +525,8 @@ internal fun AboutFields(part: AboutPart, form: AboutForm) {
     val shape = RoundedCornerShape(14.dp)
     val wordCase = KeyboardOptions(capitalization = KeyboardCapitalization.Words)
     when (part) {
+        AboutPart.Gender -> com.porch.app.ui.settings.GenderChoice(form.gender) { form.gender = it }
+
         AboutPart.Pronouns -> SuggestField(form.pronouns, { form.pronouns = it.take(24) }, "Pronouns", PRONOUN_SUGGESTIONS, shape, always = true)
 
         AboutPart.Relationship -> {

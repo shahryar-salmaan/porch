@@ -41,6 +41,7 @@ object ViewAs {
     fun touched() { touchedAt = SystemClock.elapsedRealtime() }
 
     suspend fun start(profile: Profile, reason: String) {
+        if (!com.porch.app.calls.CallFirst.ready()) throw IllegalStateException("call_goes_on")
         val (session, account) = Repo.viewAsStart(profile.id, reason)
         viewed += profile.id
         opened.clear()

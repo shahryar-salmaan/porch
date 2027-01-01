@@ -10,7 +10,7 @@ export function GiftSheet({ post, mine, onTotal, onClose }) {
   const t = useT();
   const [info, setInfo] = useState(null);
   const [failed, setFailed] = useState(false);
-  const [amount, setAmount] = useState(10);
+  const [amount, setAmount] = useState('');
   const [busy, setBusy] = useState(false);
   const request = useRef(crypto.randomUUID()); // trying again can't give twice
   const total = useRef(onTotal);
@@ -24,13 +24,15 @@ export function GiftSheet({ post, mine, onTotal, onClose }) {
     return () => { alive = false; };
   }, [post.id]);
 
-  async function give() {
+  const n = Number(amount) || 0;
+  async function give(e) {
+    e.preventDefault();
     setBusy(true);
-    const { data, error } = await supabase.rpc('gift_post', { p_post: post.id, p_amount: amount, p_request: request.current });
+    const { data, error } = await supabase.rpc('gift_post', { p_post: post.id, p_amount: n, p_request: request.current });
     setBusy(false);
     if (error) return showError(error);
     onTotal(data.coins);
-    toast(t('giftDone', { name: post.author.display_name, n: amount }));
+    toast(t('giftDone', { name: post.author.display_name, n }));
     onClose();
   }
 
@@ -56,17 +58,19 @@ export function GiftSheet({ post, mine, onTotal, onClose }) {
           </>
         )}
         {info && !mine && (
-          <>
+          <form onSubmit={give}>
             <p className="muted small">{info.balance > 0 ? t('giftHave', { n: info.balance }) : t('giftNone')}</p>
-            <div className="gift-amounts" role="radiogroup" aria-label={t('giftCoins')}>
-              {[5, 10, 25, 50].map((n) => (
-                <button key={n} type="button" role="radio" aria-checked={amount === n && n <= info.balance} className={amount === n && n <= info.balance ? 'on' : ''}
-                  disabled={busy || n > info.balance} onClick={() => setAmount(n)}><Icon name="coins" size={22} /> {n}</button>
+            <label className="gift-any"><Icon name="coins" size={26} />
+              <input inputMode="numeric" value={amount} placeholder={t('giftAny')} aria-label={t('giftAny')} autoFocus onChange={(e) => setAmount(e.target.value.replace(/[^0-9]/g, '').replace(/^0+/, '').slice(0, 10))} />
+            </label>
+            <div className="gift-amounts quick">
+              {[10, 50, 100, 500].map((q) => (
+                <button key={q} type="button" aria-pressed={n === q} className={n === q ? 'on' : ''} disabled={busy || q > info.balance} onClick={() => setAmount(String(q))}>{q}</button>
               ))}
             </div>
-            <button type="button" className="btn primary" disabled={busy || amount > info.balance} onClick={give}>{t('giftGive', { n: amount })}</button>
+            <button className="btn primary" disabled={busy || n < 1 || n > info.balance}>{n ? t('giftGive', { n }) : t('giftCoins')}</button>
             <p className="muted small">{t('giftPrivacy')}</p>
-          </>
+          </form>
         )}
       </div>
     </div>

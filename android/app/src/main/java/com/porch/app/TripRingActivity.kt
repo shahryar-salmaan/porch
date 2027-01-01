@@ -31,7 +31,7 @@ class TripRingActivity : ComponentActivity() {
             BackHandler { }   // a sleepy thumb shouldn't close it
             PorchTheme(theme = "dark") {
                 if (n?.ringing != null) TripRingBody(n,
-                    onAwake = { if (n.ringing == TripRing.Lost) TripAlarm.keepGoing(this) else TripAlarm.stop(this) },
+                    onAwake = { if (n.ringing == TripRing.Lost || n.ringing == TripRing.Time) TripAlarm.keepGoing(this) else TripAlarm.stop(this) },
                     onLater = { TripAlarm.later(this) })
             }
         }

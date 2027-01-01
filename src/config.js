@@ -1,3 +1,5 @@
+import { BADGE_ART } from './lib/badgeArt.js';
+
 // Name and branding live here, so renaming the app later is a one-file change.
 // (Also update the <title> in index.html and public/manifest.webmanifest.)
 // All other words shown in the app are in src/lib/i18n.jsx (English and Bangla).
@@ -20,8 +22,7 @@ export const BADGES = {
 };
 
 // Icons staff can pick for a new badge.
-export const BADGE_ICONS = ['star', 'award', 'trophy', 'crown', 'sprout', 'bot', 'zap', 'heart', 'camera', 'pen',
-  'music', 'code', 'gamepad', 'sparkles', 'flame', 'rocket', 'shield', 'verified'];
+export const BADGE_ICONS = Object.keys(BADGE_ART);
 
 // Status dot colours; names are in i18n.jsx (st_<state>).
 export const STATUS_COLOR = {
@@ -36,4 +37,4 @@ export const STATUS_COLOR = {
 export const POST_MAX = 5000;
 
 // The version of the Terms and Privacy Policy (src/components/Legal.jsx) that new accounts agree to.
-export const TERMS_VERSION = '2026-12-25';
+export const TERMS_VERSION = '2026-12-31';

@@ -1,0 +1,328 @@
+{
+ "answers": [
+  "Not at all",
+  "Not really",
+  "In between",
+  "Mostly",
+  "Exactly"
+ ],
+ "parts": [
+  {
+   "key": "self",
+   "name": "Knowing yourself",
+   "title": "Clear mirror",
+   "emoji": "🪞",
+   "color": "#7A4FC2",
+   "line": "You know what you feel, and why.",
+   "about": "You can put a name on a feeling while it is still small. That makes choices easier, because you know what is really behind them.",
+   "tip": "Say it out loud sometimes. People can't see what is so clear to you."
+  },
+  {
+   "key": "calm",
+   "name": "Staying calm",
+   "title": "Steady heart",
+   "emoji": "🌊",
+   "color": "#1F6FA8",
+   "line": "You stay steady when things get loud.",
+   "about": "You feel as much as anyone, but you give yourself a moment before you act. People like having you near when something goes wrong.",
+   "tip": "Calm can look like not caring. Tell people when something touches you."
+  },
+  {
+   "key": "read",
+   "name": "Reading others",
+   "title": "Good reader",
+   "emoji": "👀",
+   "color": "#17804A",
+   "line": "You see what people don't say.",
+   "about": "A look, a pause, a short answer: you notice. You often know how someone is before they tell you.",
+   "tip": "Ask, too. Even a good guess is still a guess."
+  },
+  {
+   "key": "care",
+   "name": "Caring",
+   "title": "Warm heart",
+   "emoji": "💛",
+   "color": "#B85900",
+   "line": "You make people feel understood.",
+   "about": "You listen first and fix later. People come to you with things they tell nobody else.",
+   "tip": "Keep some of that kindness for yourself."
+  },
+  {
+   "key": "bond",
+   "name": "Getting along",
+   "title": "Bridge builder",
+   "emoji": "🤝",
+   "color": "#C2366B",
+   "line": "You keep people together.",
+   "about": "You can disagree without a fight, say no kindly and say sorry first. Groups work better with you in them.",
+   "tip": "You don't have to solve every quarrel."
+  }
+ ],
+ "questions": [
+  {
+   "part": "self",
+   "text": "I can usually name what I feel."
+  },
+  {
+   "part": "calm",
+   "text": "When I'm angry, I can wait before I answer."
+  },
+  {
+   "part": "read",
+   "text": "I notice when someone says \"I'm fine\" and isn't."
+  },
+  {
+   "part": "care",
+   "text": "When someone is sad, I listen before I give advice."
+  },
+  {
+   "part": "bond",
+   "text": "I can say no without hurting anyone."
+  },
+  {
+   "part": "self",
+   "text": "You snapped at someone at home over something small. What comes next?",
+   "options": [
+    {
+     "text": "They shouldn't have annoyed me",
+     "points": 0
+    },
+    {
+     "text": "I say sorry, but don't know what came over me",
+     "points": 2
+    },
+    {
+     "text": "I see I was tired, and tell them so",
+     "points": 4
+    },
+    {
+     "text": "I wait until they forget it",
+     "points": 1
+    }
+   ]
+  },
+  {
+   "part": "calm",
+   "text": "Someone writes a rude comment under your post.",
+   "options": [
+    {
+     "text": "I explain my side once, politely",
+     "points": 3
+    },
+    {
+     "text": "I think about it for the rest of the day",
+     "points": 1
+    },
+    {
+     "text": "I give it back twice as hard",
+     "points": 0
+    },
+    {
+     "text": "I put the phone down and answer later, or not at all",
+     "points": 4
+    }
+   ]
+  },
+  {
+   "part": "read",
+   "text": "A friend who always jokes has been quiet all evening.",
+   "options": [
+    {
+     "text": "I ask what's wrong, in front of everyone",
+     "points": 2
+    },
+    {
+     "text": "I ask them later, when it's just the two of us",
+     "points": 4
+    },
+    {
+     "text": "I probably wouldn't notice",
+     "points": 0
+    },
+    {
+     "text": "I think they are bored with us",
+     "points": 1
+    }
+   ]
+  },
+  {
+   "part": "care",
+   "text": "A friend failed an important exam. What do you say?",
+   "options": [
+    {
+     "text": "\"You should have studied more.\"",
+     "points": 0
+    },
+    {
+     "text": "Nothing. I don't know what to say",
+     "points": 1
+    },
+    {
+     "text": "\"That hurts. Do you want to talk, or do something else?\"",
+     "points": 4
+    },
+    {
+     "text": "\"You'll do better next time.\"",
+     "points": 2
+    }
+   ]
+  },
+  {
+   "part": "bond",
+   "text": "Two of your friends stopped talking to each other.",
+   "options": [
+    {
+     "text": "I take the side of the one who is right",
+     "points": 1
+    },
+    {
+     "text": "I listen to both and carry no stories",
+     "points": 4
+    },
+    {
+     "text": "I stay out of it",
+     "points": 2
+    },
+    {
+     "text": "I tell each what the other said",
+     "points": 0
+    }
+   ]
+  },
+  {
+   "part": "self",
+   "text": "I often get angry and only later understand why.",
+   "against": true
+  },
+  {
+   "part": "calm",
+   "text": "A small problem can spoil my whole day.",
+   "against": true
+  },
+  {
+   "part": "read",
+   "text": "People are upset with me and I have no idea why.",
+   "against": true
+  },
+  {
+   "part": "care",
+   "text": "Other people's problems tire me quickly.",
+   "against": true
+  },
+  {
+   "part": "bond",
+   "text": "I find it hard to be the first to say sorry.",
+   "against": true
+  },
+  {
+   "part": "self",
+   "text": "Before an interview your stomach turns. What do you think?",
+   "options": [
+    {
+     "text": "I push the thought away",
+     "points": 1
+    },
+    {
+     "text": "I must be no good at this",
+     "points": 0
+    },
+    {
+     "text": "I'm nervous, because this matters to me",
+     "points": 4
+    },
+    {
+     "text": "Something is wrong, but I can't say what",
+     "points": 2
+    }
+   ]
+  },
+  {
+   "part": "calm",
+   "text": "The bus leaves without you, and now you'll be late.",
+   "options": [
+    {
+     "text": "I tell everyone how unfair it is, then go",
+     "points": 2
+    },
+    {
+     "text": "I shout after the driver",
+     "points": 0
+    },
+    {
+     "text": "It ruins my day",
+     "points": 1
+    },
+    {
+     "text": "I'm annoyed for a minute, then look for another way",
+     "points": 4
+    }
+   ]
+  },
+  {
+   "part": "read",
+   "text": "You are telling a story and your friend keeps looking at the door.",
+   "options": [
+    {
+     "text": "I keep going, it's a good story",
+     "points": 0
+    },
+    {
+     "text": "I ask if they need to go",
+     "points": 4
+    },
+    {
+     "text": "I tell them to listen",
+     "points": 1
+    },
+    {
+     "text": "I make the story shorter",
+     "points": 3
+    }
+   ]
+  },
+  {
+   "part": "care",
+   "text": "At a wedding, someone you don't know sits all alone.",
+   "options": [
+    {
+     "text": "I smile at them from where I am",
+     "points": 2
+    },
+    {
+     "text": "I tell someone else to go",
+     "points": 1
+    },
+    {
+     "text": "I go over and start talking",
+     "points": 4
+    },
+    {
+     "text": "It's none of my business",
+     "points": 0
+    }
+   ]
+  },
+  {
+   "part": "bond",
+   "text": "A good friend forgot your birthday.",
+   "options": [
+    {
+     "text": "I say nothing and let it go",
+     "points": 2
+    },
+    {
+     "text": "I'll forget theirs too",
+     "points": 0
+    },
+    {
+     "text": "I get colder until they notice",
+     "points": 1
+    },
+    {
+     "text": "I tell them it made me a little sad",
+     "points": 4
+    }
+   ]
+  }
+ ]
+}

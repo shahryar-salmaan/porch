@@ -18,6 +18,9 @@ import com.porch.app.data.MiniStreak
 import com.porch.app.data.MiniTask
 import com.porch.app.data.StreakLog
 import com.porch.app.ui.apps.StreakMath
+import com.porch.app.ui.apps.balances
+import com.porch.app.ui.apps.cardOf
+import com.porch.app.ui.apps.cardsDue
 import com.porch.app.ui.apps.on
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.combine
@@ -49,7 +52,7 @@ object Reminders {
     /** The reminders due from now on, earliest first (at most 60, two weeks ahead). */
     fun upcoming(
         tasks: List<MiniTask>, events: List<MiniEvent>, notes: List<MiniNote>, now: Instant = Instant.now(), zone: ZoneId = ZoneId.systemDefault(),
-        streaks: List<MiniStreak> = emptyList(), streakLogs: List<StreakLog> = emptyList(),
+        streaks: List<MiniStreak> = emptyList(), streakLogs: List<StreakLog> = emptyList(), plans: List<com.porch.app.data.WalletPlan> = emptyList(),
     ): List<Item> {
         val out = mutableListOf<Item>()
         val today = now.atZone(zone).toLocalDate()
@@ -82,6 +85,15 @@ object Reminders {
             val at = com.porch.app.data.parseInstant(n.reminderAt) ?: continue
             out += Item(at.toEpochMilli(), n.title.ifBlank { n.body.take(60).ifBlank { "Note" } }, "Note reminder", "notes", "n:${n.id}:${at.toEpochMilli()}")
         }
+        // The Wallet: what is due, never how much and never with whom, since a notification can show on the lock screen.
+        for (p in plans) {
+            if (p.deleted || p.done || !p.remind || p.kind !in setOf("bill", "lent", "borrowed") || p.kind == "bill" && p.auto) continue
+            val d = p.nextOn?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: continue
+            out += Item(d.atTime(9, 0).atZone(zone).toInstant().toEpochMilli(), if (p.kind == "bill") p.name.ifBlank { "Wallet" } else "Wallet",
+                if (p.kind != "bill") "Something you lent or borrowed is due back today" else if (p.flow == "income") "Expected today" else "Due today", "wallet", "w:${p.id}:$d")
+            // a card also the day before: banks can take a day
+            if (cardOf(p) != null) out += Item(d.minusDays(1).atTime(9, 0).atZone(zone).toInstant().toEpochMilli(), p.name.ifBlank { "Wallet" }, "Due tomorrow", "wallet", "w:${p.id}:$d:before")
+        }
         // Streaks: they never say what you're quitting, since a notification can show on the lock screen.
         for (st in streaks) {
             if (st.deleted || st.archived) continue
@@ -95,7 +107,7 @@ object Reminders {
             val began = StreakMath.currentStart(st, streakLogs)
             for (m in StreakMath.milestones + listOf(730, 1095)) {
                 val at = began.plusSeconds(m * 86400L)
-                out += Item(at.toEpochMilli(), "Streaks", "A new milestone: ${if (m >= 365) StreakMath.plural(m / 365L, "year") else StreakMath.plural(m.toLong(), "day")} 🎉",
+                out += Item(at.toEpochMilli(), "Streaks", "You reached a new milestone 🎉",
                     "streaks", "m:${st.id}:$m:${began.toEpochMilli()}")
             }
         }
@@ -104,12 +116,29 @@ object Reminders {
         return out.filter { it.at in (from + 1)..until }.sortedBy { it.at }.take(100)
     }
 
+    /** What the reminders of cards need. The entries can be many, so they are read only when a card has a day to pay, and news is asked for once a day at most. */
+    suspend fun openCards(profileId: String) {
+        val day = 24 * 3600_000L
+        MiniApps.accounts.open(profileId, day)
+        if (MiniApps.accounts.rows.value.none { it.dueDay != null && !it.archived }) return
+        kotlinx.coroutines.delay(1500)   // after what is on the screen
+        MiniApps.entries.open(profileId, day)
+    }
+
+    private fun cards(): List<com.porch.app.data.WalletPlan> {
+        val accounts = MiniApps.accounts.rows.value; val entries = MiniApps.entries.rows.value
+        if (MiniApps.entries.openFor == null || MiniApps.entries.openFor != MiniApps.accounts.openFor || accounts.none { it.dueDay != null }) return emptyList()
+        return cardsDue(accounts, balances(accounts, entries), entries, LocalDate.now())
+    }
+
     /** Keep the reminders in step with tasks, events and notes while you're signed in. */
     @OptIn(FlowPreview::class)
     fun watch(c: Context) {
         val app = c.applicationContext
         com.porch.app.data.MiniTable.scope.launch {
             combine(MiniApps.tasks.rows, MiniApps.events.rows, MiniApps.notes.rows, MiniApps.streaks.rows, MiniApps.streakLogs.rows) { t, e, n, s, l -> listOf(t, e, n, s, l) }
+                .combine(MiniApps.plans.rows) { l, p -> l + listOf(p) }
+                .combine(combine(MiniApps.accounts.rows, MiniApps.entries.rows) { _, _ -> }) { l, _ -> l }   // cards to pay
                 .debounce(800)
                 .collect { all ->
                     if (com.porch.app.data.ViewAs.on) return@collect   // somebody else's tasks never ring on your phone
@@ -118,7 +147,7 @@ object Reminders {
                     @Suppress("UNCHECKED_CAST")
                     save(app, upcoming(all[0] as List<MiniTask>, all[1] as List<MiniEvent>, all[2] as List<MiniNote>,
                         streaks = if (MiniApps.streaks.openFor == null) emptyList() else all[3] as List<MiniStreak>,
-                        streakLogs = all[4] as List<StreakLog>))
+                        streakLogs = all[4] as List<StreakLog>, plans = if (MiniApps.plans.openFor == null) emptyList() else all[5] as List<com.porch.app.data.WalletPlan> + cards()))
                 }
         }
     }
@@ -148,7 +177,7 @@ object Reminders {
         val (due, later) = load(c).partition { it.at <= now + 30_000 }
         if (due.isNotEmpty()) {
             if (Build.VERSION.SDK_INT >= 26) c.getSystemService(NotificationManager::class.java)?.createNotificationChannel(
-                NotificationChannel(CHANNEL, "Reminders", NotificationManager.IMPORTANCE_HIGH).apply { description = "Tasks, calendar events, notes and streaks" })
+                NotificationChannel(CHANNEL, "Reminders", NotificationManager.IMPORTANCE_HIGH).apply { description = "Tasks, calendar events, notes, bills and streaks" })
             due.filter { now - it.at < 6 * 3600 * 1000 }.forEach { item ->     // not ones many hours late (phone was off)
                 val open = PendingIntent.getActivity(c, item.key.hashCode(),
                     Intent(Intent.ACTION_VIEW, Notifier.deepLink("apps/${item.app}"), c, com.porch.app.MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)

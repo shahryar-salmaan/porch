@@ -24,6 +24,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
@@ -66,6 +67,8 @@ object Looks {
     val items = MutableStateFlow<Map<String, ShopItem>>(emptyMap())
     private val asked = HashMap<String, Long>()
     private val wanted = LinkedHashSet<String>()
+    // Only one batch runs at a time. Local changes revoke that batch's right to replace the look.
+    private val inFlight = HashSet<String>()
     private val askedItems = HashMap<String, Long>()
     private var loading = false
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
@@ -87,18 +90,29 @@ object Looks {
     }
 
     /** After buying or changing what you wear: shows at once, everywhere. */
-    fun set(id: String, look: ProfileLook) { synchronized(this) { asked[id] = now() }; worn.update { it + (id to look) } }
+    fun set(id: String, look: ProfileLook) = synchronized(this) {
+        asked[id] = now()
+        wanted.remove(id)
+        inFlight.remove(id)
+        worn.update { it + (id to look) }
+    }
     fun learn(list: List<ShopItem>) { items.update { it + list.associateBy { i -> i.id } } }
 
     private suspend fun load() {
         delay(120)
-        val ids = synchronized(this) { wanted.toList().also { wanted.clear() } }
+        val ids = synchronized(this) { wanted.toList().also { wanted.clear(); inFlight.addAll(it) } }
         runCatching { ids.chunked(100).flatMap { Repo.looks(it) } }.onSuccess { rows ->
-            wantItems(rows.flatMap { it.wears.values })
-            val found = rows.associateBy { it.profileId }
-            worn.update { old -> old - ids.toSet() + found }
+            val found = synchronized(this) {
+                val current = rows.filter { it.profileId in inFlight }.associateBy { it.profileId }
+                worn.update { old -> old - inFlight + current }
+                current
+            }
+            wantItems(found.values.flatMap { it.wears.values })
         }
-        synchronized(this) { if (wanted.isNotEmpty()) scope.launch { load() } else loading = false }
+        synchronized(this) {
+            inFlight.clear()
+            if (wanted.isNotEmpty()) scope.launch { load() } else loading = false
+        }
     }
 }
 
@@ -140,6 +154,8 @@ private val fonts = mapOf(
     "pixelify" to R.font.name_pixelify, "cherrybomb" to R.font.name_cherrybomb, "chicle" to R.font.name_chicle, "museo" to R.font.name_museo, "grenze" to R.font.name_grenze, "newrocker" to R.font.name_newrocker,
     "bangers" to R.font.name_bangers, "rubikglitch" to R.font.name_rubikglitch, "monoton" to R.font.name_monoton, "pressstart" to R.font.name_pressstart, "galada" to R.font.name_galada, "atma" to R.font.name_atma,
 ).mapValues { NameFont(FontFamily(Font(it.value)), 1f) }
+/** One of the fonts by its name, for words on a story. */
+internal fun fontNamed(id: String): NameFont? = fonts[id]
 
 /**
  * [style] in the font and colour from [look]. The line stays as tall as before. [moving]: let a shimmering colour
@@ -179,7 +195,21 @@ fun BigName(name: String, style: TextStyle, look: Map<String, ShopItem>, modifie
 fun profileWash(item: ShopItem?): Modifier {
     val c = item?.shades?.takeIf { it.size >= 2 } ?: return Modifier
     val bg = MaterialTheme.colorScheme.background
-    return Modifier.background(Brush.verticalGradient(0f to c[0].copy(alpha = 0.46f).compositeOver(bg), 0.62f to c[1].copy(alpha = 0.26f).compositeOver(bg), 1f to bg))
+    val base = Modifier.background(Brush.verticalGradient(0f to c[0].copy(alpha = 0.46f).compositeOver(bg), 0.62f to c[1].copy(alpha = 0.26f).compositeOver(bg), 1f to bg))
+    if (item?.style != "aura" || still() || com.porch.app.data.SlowPhone.yes) return base
+    val phase = turning(12_000, true)
+    val light = remember(c[1]) { Brush.radialGradient(listOf(c[1].copy(alpha = .30f), c[1].copy(alpha = 0f)),
+        center = Offset.Zero, radius = 1f) }
+    return base.drawBehind {
+        // Transform a unit circle so the brush stays cached as the light crosses the profile.
+        if (size.width > 0f && size.height > 0f) clipRect {
+            translate(size.width * wave(phase.value), size.height * .42f) {
+                scale(size.width * .52f, size.height * .58f, Offset.Zero) {
+                    drawCircle(light, radius = 1f, center = Offset.Zero)
+                }
+            }
+        }
+    }
 }
 
 /** Grey words are hard to read on a profile theme's colours: there they are a softer white (or black) instead. */

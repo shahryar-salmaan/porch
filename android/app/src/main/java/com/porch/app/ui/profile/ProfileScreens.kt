@@ -12,8 +12,6 @@ import com.porch.app.ui.components.PorchDialog
 import com.porch.app.ui.components.DialogConfirm
 import com.porch.app.ui.components.DialogCancel
 import com.porch.app.ui.components.PorchIcons
-import com.porch.app.ui.components.BadgeMark
-import com.porch.app.ui.components.badgeIcon
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.material3.rememberModalBottomSheetState
 import com.porch.app.ui.components.ModalBottomSheet
@@ -155,6 +153,8 @@ internal fun ProfileHeader(
     corner: (@Composable () -> Unit)? = null,
     /** "View as": your own profile, without what only you see. */
     preview: Boolean = false,
+    /** "View as": the About that person would see. */
+    about: com.porch.app.data.ProfileDetails? = null,
 ) {
     // Friends / Followers / Following sheet, opened on a tab; null = closed.
     var lists by remember(p.id) { mutableStateOf<PeopleTab?>(null) }
@@ -230,13 +230,13 @@ internal fun ProfileHeader(
                 Stat(counts?.followers, if (counts?.followers == 1L) "follower" else "followers") { lists = PeopleTab.Followers }
                 Text("  ·  ", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Stat(counts?.following, "following") { lists = PeopleTab.Following }
-                if (!p.isPage) {
+                if (!p.isPage && !p.isBot) {   // bots have no friends, only followers
                     Text("  ·  ", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text("Friends", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold,
                         modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { lists = PeopleTab.Friends }.padding(vertical = 4.dp, horizontal = 2.dp))
                 }
             }
-            ProfileBadges(p.id, preview)
+            ProfileBadges(p.id, p.displayName, preview, if (preview) about else if (canSee) abouts["${AppState.me?.id}/${p.id}"] else null)
             p.createdAt?.let { dateText(it).ifBlank { it.take(10) } }?.takeIf { it.isNotBlank() }?.let {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = Space.md)) {
                     Icon(PorchIcons.Calendar, null, Modifier.size(15.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -247,72 +247,6 @@ internal fun ProfileHeader(
             actions()
         }
     } }
-}
-
-/** Badges such as Founder and Early member, in small pills; tap one to see what it means. */
-@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-@Composable
-private fun ProfileBadges(profileId: String, preview: Boolean = false) {
-    val viewer = AppState.me?.id ?: return
-    val version by AppState.version.collectAsState()
-    var badges by remember(viewer, profileId) { mutableStateOf(ProfileMemory.badges(viewer, profileId)) }
-    LaunchedEffect(viewer, profileId, version) {
-        if (ProfileMemory.takeAsked("$viewer/badges/$profileId")) return@LaunchedEffect
-        runCatching { Repo.profileBadges(profileId) }.onSuccess {
-            if (AppState.me?.id == viewer) { badges = it; ProfileMemory.putBadges(viewer, profileId, it) }
-        }
-    }
-    val canManage = viewer == profileId && !preview
-    var manage by remember(viewer, profileId) { mutableStateOf(false) }
-    if (canManage && manage) BadgeVisibility(profileId, badges) { manage = false }
-    // Your own badges may all be hidden: then the button stays, so you can show them again.
-    var hidden by com.porch.app.ui.components.rememberLast("hidden-badges/$profileId", false)
-    LaunchedEffect(viewer, profileId, badges.isEmpty()) {
-        if (canManage && badges.isEmpty()) runCatching { Repo.badgeKeys(profileId) }.onSuccess { hidden = it.isNotEmpty() }
-    }
-    if (badges.isEmpty() && !(canManage && hidden) && !manage) return
-    // All hidden: one quiet line, like "Joined" under it.
-    if (badges.isEmpty()) {
-        Row(Modifier.clip(RoundedCornerShape(6.dp)).clickable { manage = true }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(PorchIcons.Hide, null, Modifier.size(15.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-            Spacer(Modifier.width(6.dp))
-            Text("Your badges are hidden · ", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text("Manage", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
-        }
-        return
-    }
-    androidx.compose.foundation.layout.FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp),
-        modifier = Modifier.padding(bottom = Space.sm),
-    ) {
-        badges.forEach { b ->
-            androidx.compose.material3.Surface(
-                onClick = { if (b.description.isNotBlank()) AppState.toast(b.description) },
-                shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            ) {
-                // Fill more of the Surface's touch target so wrapped rows don't look far apart.
-                Row(Modifier.heightIn(min = 40.dp).padding(horizontal = 10.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(badgeIcon(b.icon), null, Modifier.size(16.dp))
-                    Spacer(Modifier.width(7.dp))
-                    Text(b.name, style = MaterialTheme.typography.labelLarge, maxLines = 1)
-                }
-            }
-        }
-        if (canManage) {
-            // Put the edit affordance beside the badges, not on a separate full-height row.
-            androidx.compose.material3.Surface(
-                onClick = { manage = true },
-                shape = RoundedCornerShape(50),
-                color = MaterialTheme.colorScheme.surface,
-                border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-            ) {
-                Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
-                    Icon(PorchIcons.Edit, "Manage badges", Modifier.size(18.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-        }
-    }
 }
 
 @Composable
@@ -452,11 +386,11 @@ fun ProfileScreen(
                 if (p != null) Box {
                     IconButton(onClick = { menu = true }) { Icon(PorchIcons.More, "More") }
                     DropdownMenu(menu, { menu = false }) {
-                        DropdownMenuItem(text = { Text("Share profile link") }, leadingIcon = { Icon(PorchIcons.Share, null) },
+                        DropdownMenuItem(text = { Text("Share profile") }, leadingIcon = { Icon(PorchIcons.Share, null) },
                             onClick = { menu = false; shareProfile(context, p) })
                         if (p.id == me.id && !com.porch.app.data.ViewAs.on) DropdownMenuItem(text = { Text("View as") }, leadingIcon = { Icon(PorchIcons.Eye, null) },
                             onClick = { menu = false; onPreview() })
-                        if (listOf("verification.review", "badges.manage", "users.ban", "users.suspend").any { me.can(it) }) DropdownMenuItem(
+                        if (listOf("verification.review", "badges.manage", "users.ban", "users.suspend", "users.restrict", "notice.send").any { me.can(it) }) DropdownMenuItem(
                             text = { Text("Staff tools") }, leadingIcon = { Icon(PorchIcons.Verified, null) },
                             onClick = { menu = false; staffTools = true })
                         if (!isMe) DropdownMenuItem(text = { Text("Report profile") }, leadingIcon = { Icon(PorchIcons.Flag, null) },
@@ -481,9 +415,12 @@ fun ProfileScreen(
                 else -> {
                     val model = profileModel(p.id)
                     val requested = counts?.requested == true
-                    PostList(model, onOpenProfile, onOpenPost,
-                        if (canSee) "No posts yet" else "This profile is private",
+                    var tab by rememberSaveable(p.id) { mutableStateOf(false) }
+                    val reposts = tab && canSee && !blocked
+                    PostList(if (reposts) repostsModel(p.id) else model, onOpenProfile, onOpenPost,
+                        if (reposts) "No reposts yet" else if (canSee) "No posts yet" else "This profile is private",
                         when {
+                            reposts -> "Posts ${if (isMe) "you repost" else "${p.displayName} reposts"} show here."
                             isMe -> "Share your first post from the Home tab."
                             !canSee && requested -> "Your request is waiting for ${p.displayName} to approve it."
                             !canSee -> "Follow ${p.displayName} to see their posts and stories."
@@ -535,12 +472,13 @@ fun ProfileScreen(
                                 if (isMe && p.id == me.id && p.verified == null) {
                                     ProfileButton("Get verified", { onOpenSettings("verification") }, Modifier.fillMaxWidth().padding(bottom = Space.md), icon = PorchIcons.Verified)
                                 }
-                                if (canSee && !blocked && !p.isPage) AboutCard(p.id, onOpenProfile, onEdit = onEditAbout.takeIf { p.id == me.id })
+                                if (canSee && !blocked && !p.isPage) AboutCard(p.id, onOpenProfile, onEdit = onEditAbout.takeIf { p.id == me.id }, name = p.displayName, mine = p.id == me.id && !p.isBot && !com.porch.app.data.ViewAs.on)
                                 if (canSee && !blocked) com.porch.app.ui.home.HighlightsRow(
                                     com.porch.app.data.MiniProfile(p.id, p.username, p.displayName, p.avatarUrl, p.verified, p.isBot),
                                     isMe = p.id == me.id, onOpenProfile = onOpenProfile)
                                 if (p.id == me.id) ComposePrompt()
                             })
+                            if (canSee && !blocked && !p.isBot) PostsOrReposts(reposts) { tab = it }   // a bot can't repost
                         })
                 }
             }
@@ -565,7 +503,16 @@ private fun ProfilePlaceholder(modifier: Modifier) {
 
 @Composable
 private fun profileModel(id: String): PostListModel =
-    viewModel(key = "profile-$id") { PostListModel(profileId = id) { before -> Repo.profilePostsWithReposts(id, before) } }
+    viewModel(key = "profile-$id") { PostListModel(profileId = id) { before -> Repo.profilePosts(id, before) } }
+
+/** Reposts, in their own tab beside the posts: asked for only when somebody opens it. */
+@Composable
+private fun repostsModel(id: String): PostListModel =
+    viewModel(key = "reposts-$id") { PostListModel { before -> if (before == null) Repo.profileReposts(id) else emptyList() } }
+
+@Composable
+internal fun PostsOrReposts(reposts: Boolean, onPick: (Boolean) -> Unit) =
+    com.porch.app.ui.components.PillTabs(listOf("Posts", "Reposts"), if (reposts) 1 else 0, { onPick(it == 1) })
 
 /** Everything about a profile besides the profile itself; null = couldn't be read. */
 private class ProfileExtras(
@@ -676,7 +623,7 @@ internal fun OwnProfileButtons(onEdit: () -> Unit, onStyle: (() -> Unit)? = null
     }
     Box(Modifier.size(38.dp).clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh)
         .clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = "Share profile", onClick = onShare), contentAlignment = Alignment.Center) {
-        Icon(PorchIcons.Share, "Share profile", Modifier.size(18.dp))
+        Icon(PorchIcons.Qr, "Share profile", Modifier.size(19.dp))
     }
 }
 
@@ -706,6 +653,7 @@ fun MeScreen(
         }
     }
     LaunchedEffect(me.id, status) { refreshCounts() }
+    LaunchedEffect(me.id, me.staffRole) { com.porch.app.data.StaffWaiting.refresh() }
     val p = me.active
     Scaffold(topBar = {
         PorchTopBar(title = { com.porch.app.ui.components.BarTitle(p.username.ifBlank { "Profile" }) }, big = true, actions = {
@@ -713,21 +661,24 @@ fun MeScreen(
                 Box { Icon(PorchIcons.Bell, "Notifications"); if (unread > 0) com.porch.app.ui.components.CountBadge(unread, Modifier.align(Alignment.TopEnd).offset(x = 8.dp, y = (-6).dp)) }
             }
             IconButton(onClick = { switching = true }) { Icon(PorchIcons.Swap, "Switch profile or sign out") }
-            if (me.staffRole != null) IconButton(onClick = { onOpenSettings("staff") }) { Icon(PorchIcons.Admin, "Admin") }
+            if (me.staffRole != null) AdminButton { onOpenSettings("staff") }
             IconButton(onClick = { onOpenSettings(null) }) { Icon(PorchIcons.Settings, "Settings") }
         })
     }) { pad ->
         Box(Modifier.padding(pad)) {
-            val model = viewModel(key = "me-${p.id}") { PostListModel(profileId = p.id) { before -> Repo.profilePostsWithReposts(p.id, before) } }
+            val model = viewModel(key = "me-${p.id}") { PostListModel(profileId = p.id) { before -> Repo.profilePosts(p.id, before) } }
+            var reposts by rememberSaveable(p.id) { mutableStateOf(false) }
             val list = androidx.compose.foundation.lazy.rememberLazyListState()
             LaunchedEffect(Unit) {
                 com.porch.app.ui.TabReselect.events.collect { if (it == com.porch.app.ui.MeRoute) list.animateScrollToItem(0) }
             }
-            PostList(model, onOpenProfile, onOpenPost, "No posts yet", "Share your first post from the Home tab.", state = list, header = {
+            PostList(if (reposts) repostsModel(p.id) else model, onOpenProfile, onOpenPost, if (reposts) "No reposts yet" else "No posts yet",
+                if (reposts) "Posts you repost show here." else "Share your first post from the Home tab.", state = list, header = {
                 ProfileHeader(p, counts, null, onOpenProfile = onOpenProfile, mine = true,
                     onCountsChanged = { scope.launch { refreshCounts() } },
                     corner = { val context = LocalContext.current; OwnProfileButtons(onEditProfile, rememberStyle(onOpenShop)) { shareProfile(context, p) } },
                     actions = {
+                    com.porch.app.ui.settings.StatusPill(p, Modifier.padding(bottom = Space.md))
                     Row(Modifier.fillMaxWidth().padding(bottom = Space.md), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
                         ProfileButton("Groups", onOpenGroups, Modifier.weight(1f), icon = PorchIcons.People)
                         // (not in the owner's read-only view)
@@ -735,12 +686,13 @@ fun MeScreen(
                     }
                     if (p.verified == null) ProfileButton("Get verified", { onOpenSettings("verification") }, Modifier.fillMaxWidth().padding(bottom = Space.md), icon = PorchIcons.Verified)
                     // your About details, as others see them (fill them in from Edit profile)
-                    if (!p.isPage) AboutCard(p.id, onOpenProfile, onEdit = onEditAbout)
+                    if (!p.isPage) AboutCard(p.id, onOpenProfile, onEdit = onEditAbout, name = p.displayName, mine = !p.isBot && !com.porch.app.data.ViewAs.on)
                     com.porch.app.ui.home.HighlightsRow(
                         com.porch.app.data.MiniProfile(p.id, p.username, p.displayName, p.avatarUrl, p.verified, p.isBot),
                         isMe = true, onOpenProfile = onOpenProfile)
                     ComposePrompt()
                 })
+                PostsOrReposts(reposts) { reposts = it }
             })
         }
     }
@@ -835,14 +787,19 @@ fun EditProfileScreen(onBack: () -> Unit, onOpenShop: () -> Unit, atAbout: Boole
     val coverMoved = cover == null && !removeCover && coverMoves && coverPlace != com.porch.app.data.CoverPlace.of(p.coverUrl)
     val image = PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
 
-    LaunchedEffect(username) {
+    var rules by remember(p.id) { mutableStateOf(com.porch.app.data.NameRules()) }
+    LaunchedEffect(p.id) { attempt { com.porch.app.data.NameRules.mine() }.onSuccess { rules = it } }
+    val nameWait = rules.nameWait().takeIf { name.trim() != p.displayName }
+    LaunchedEffect(username, rules) {
         usernameNote = when {
             username == p.username -> null
+            rules.usernameFrom != null -> rules.usernameWait()
             !validUsername(username) -> "3–20 letters, numbers, dots, dashes or underscores. Can't end in \"bot\"."
             else -> {
                 kotlinx.coroutines.delay(400)
-                when (runCatching { Repo.usernameStatus(username) }.getOrNull()) {
-                    "taken" -> "That username is taken."
+                val state = runCatching { Repo.usernameStatus(username) }.getOrNull()
+                Errors.usernameLength(state) ?: when (state) {
+                    "taken" -> "That username isn't available."
                     "ok", "available" -> null
                     null -> null
                     else -> "That username can't be used."
@@ -887,7 +844,7 @@ fun EditProfileScreen(onBack: () -> Unit, onOpenShop: () -> Unit, atAbout: Boole
     var askDiscard by remember { mutableStateOf(false) }
     val leave = { if (changed && !busy) askDiscard = true else onBack() }
     androidx.activity.compose.BackHandler(enabled = changed && !busy) { askDiscard = true }
-    val canSave = !busy && changed && name.isNotBlank() && usernameNote == null
+    val canSave = !busy && changed && name.isNotBlank() && usernameNote == null && nameWait == null
     // "name", "username", "bio", "picture" or "cover": its sheet is open
     var part by remember { mutableStateOf<String?>(null) }
     var styling by remember { mutableStateOf(false) }
@@ -962,7 +919,7 @@ fun EditProfileScreen(onBack: () -> Unit, onOpenShop: () -> Unit, atAbout: Boole
             // still loading (only the very first time): its room is kept, so nothing below is pushed down when it comes
             else if (!p.isPage && !about.failed) Box(Modifier.alpha(0f).clearAndSetSemantics {}) { CompletionCard(profileSteps(false, false, "", about)) {} }
             com.porch.app.ui.settings.SettingsCard("Profile") {
-                ItemRow("Name", name.ifBlank { "Add your name" }, PorchIcons.IdCard, danger = name.isBlank(), onClick = { part = "name" })
+                ItemRow("Name", nameWait ?: name.ifBlank { "Add your name" }, PorchIcons.IdCard, danger = name.isBlank() || nameWait != null, onClick = { part = "name" })
                 ItemRow("Username", usernameNote ?: "@$username", PorchIcons.At, danger = usernameNote != null, onClick = { part = "username" })
                 ItemRow("Bio", bio.trim().ifEmpty { "A few words about you" }, PorchIcons.NotePen, onClick = { part = "bio" })
                 if (viewing == null) ItemRow("Your style", com.porch.app.ui.components.wornBy(p.id).values.joinToString { it.name }.ifEmpty { "Frame, font, colours and effects" }, PorchIcons.Palette, onClick = { styling = true })
@@ -984,9 +941,9 @@ fun EditProfileScreen(onBack: () -> Unit, onOpenShop: () -> Unit, atAbout: Boole
                 })
             }
         }
-        "name" -> FieldSheet("Name", name, { name = it.take(40) }, onDismiss = { part = null }, note = "${name.length}/40", capitals = true)
+        "name" -> FieldSheet("Name", name, { name = it.take(40) }, onDismiss = { part = null }, note = "${name.length}/40. ${rules.nameWait() ?: rules.nameNote}".trimEnd(' ', '.'), error = nameWait, capitals = true)
         "username" -> FieldSheet("Username", username, { username = cleanUsername(it) }, onDismiss = { part = null }, prefix = "@", error = usernameNote,
-            note = BuildConfig.SITE_URL.trimEnd('/').takeIf { it.startsWith("http") && username.isNotBlank() }?.let { "${it.substringAfter("://")}/#/u/$username" }.orEmpty())
+            note = BuildConfig.SITE_URL.trimEnd('/').takeIf { it.startsWith("http") && username.isNotBlank() }?.let { "${it.substringAfter("://")}/#/u/$username" }.orEmpty() + (rules.usernameWait() ?: rules.usernameNote).let { if (it.isEmpty()) "" else "\n$it" })
         "bio" -> FieldSheet("Bio", bio, { bio = it.take(160) }, onDismiss = { part = null }, note = "${bio.length}/160", hint = "A few words about you", lines = 4)
     }
     if (askDiscard) PorchDialog(
@@ -1424,9 +1381,12 @@ private fun shareGroup(context: android.content.Context, g: Community) {
 }
 
 /** Opens the share sheet with a link to this profile. */
-private fun profileUrl(p: Profile): String = "${BuildConfig.SITE_URL.trimEnd('/')}/#/u/${p.username}"
+private fun profileUrl(p: Profile): String = "${BuildConfig.SITE_URL.trimEnd('/')}/@${p.username}"
 
-private fun shareProfile(context: android.content.Context, p: Profile) {
+/** Their QR card, with every way to share it. */
+private fun shareProfile(context: android.content.Context, p: Profile) { if (BuildConfig.SITE_URL.startsWith("http")) QrCard.of = p else shareLink(context, p) }
+
+internal fun shareLink(context: android.content.Context, p: Profile) {
     val site = BuildConfig.SITE_URL.trimEnd('/')
     val link = if (site.startsWith("http")) profileUrl(p) else "porch://u/${p.username}"
     val send = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, link) }
@@ -1486,104 +1446,6 @@ private fun MutualLine(rows: List<MutualRow>, onOpenProfile: (String) -> Unit) {
     }
 }
 
-/**
- * "Your badges": every badge you have as a card (what it means, a switch to show it on
- * your name) and a live preview of your name. Badges are given, not chased: never list ones the
- * person doesn't have. Hiding a badge only hides it: it stays theirs, and verification is never touched.
- */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun BadgeVisibility(id: String, visible: List<com.porch.app.data.BadgeInfo>, close: () -> Unit) {
-    var shown by remember(visible) { mutableStateOf(visible.map { it.key }.toSet()) }
-    var earned by remember { mutableStateOf<List<com.porch.app.data.BadgeInfo>?>(null) }
-    var busy by remember { mutableStateOf(setOf<String>()) }
-    val scope = rememberCoroutineScope()
-    val me = AppState.me?.active
-    LaunchedEffect(id) {
-        attempt {
-            val keys = Repo.badgeKeys(id)
-            Repo.allBadges().filter { it.key in keys }
-        }.onSuccess { earned = it }.onFailure { AppState.toast(Errors.message(it)); close() }
-    }
-    fun set(badge: com.porch.app.data.BadgeInfo, show: Boolean) {
-        if (badge.key in busy || (badge.key in shown) == show) return
-        busy = busy + badge.key
-        shown = if (show) shown + badge.key else shown - badge.key   // at once; put back if it fails
-        scope.launch {
-            attempt { Repo.displayBadge(id, badge.key, show) }
-                .onSuccess { com.porch.app.ui.components.BadgeCache.refresh(id); AppState.bump() }
-                .onFailure { shown = if (show) shown - badge.key else shown + badge.key; AppState.toast(Errors.message(it)) }
-            busy = busy - badge.key
-        }
-    }
-    ModalBottomSheet(onDismissRequest = close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
-        LazyColumn(Modifier.navigationBarsPadding(), contentPadding = PaddingValues(start = Space.lg, end = Space.lg, bottom = Space.xl),
-            verticalArrangement = Arrangement.spacedBy(Space.sm)) {
-            item {
-                Text("Your badges", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
-                Text("Choose which badges show next to your name. Hidden badges stay yours.",
-                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 2.dp, bottom = Space.sm))
-            }
-            // how your name looks with these choices
-            if (me != null) item {
-                androidx.compose.material3.Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
-                    Row(Modifier.fillMaxWidth().padding(Space.md), verticalAlignment = Alignment.CenterVertically) {
-                        Avatar(me.avatarUrl, me.displayName, 44.dp, id = me.id)
-                        Spacer(Modifier.width(Space.md))
-                        Column(Modifier.weight(1f)) {
-                            Text("Preview", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(me.displayName, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                                earned.orEmpty().filter { it.key in shown }.take(4).forEach { b ->
-                                    Icon(badgeIcon(b.icon), b.name, Modifier.padding(start = 4.dp).size(15.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            when {
-                earned == null -> item { Loading(Modifier.fillMaxWidth().height(120.dp)) }
-                earned!!.isEmpty() -> item {
-                    Text("You don’t have any badges.",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = Space.md))
-                }
-                else -> {
-                    item {
-                        Row(Modifier.fillMaxWidth().padding(top = Space.sm), verticalAlignment = Alignment.CenterVertically) {
-                            Spacer(Modifier.weight(1f))
-                            val allOn = earned!!.all { it.key in shown }
-                            TextButton(onClick = { earned!!.forEach { set(it, !allOn) } }) { Text(if (allOn) "Hide all" else "Show all") }
-                        }
-                    }
-                    items(earned!!, key = { it.key }) { b -> BadgeCard(b, on = b.key in shown, enabled = b.key !in busy) { set(b, it) } }
-                }
-            }
-        }
-    }
-}
-
-/** One badge: its icon, name and meaning, and a switch. */
-@Composable
-private fun BadgeCard(b: com.porch.app.data.BadgeInfo, on: Boolean, enabled: Boolean, onToggle: (Boolean) -> Unit) {
-    androidx.compose.material3.Surface(
-        shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainer,
-        modifier = Modifier.fillMaxWidth().clickable(enabled = enabled) { onToggle(!on) },
-    ) {
-        Row(Modifier.padding(horizontal = Space.md, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            BadgeMark(b.icon)
-            Spacer(Modifier.width(Space.md))
-            Column(Modifier.weight(1f)) {
-                Text(b.name, fontWeight = FontWeight.SemiBold)
-                if (b.description.isNotBlank()) Text(b.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            androidx.compose.material3.Switch(on, onCheckedChange = { onToggle(it) }, enabled = enabled)
-        }
-    }
-}
-
 @Composable
 private fun BadgeEditor(p: Profile, onDone: () -> Unit) {
     var all by remember { mutableStateOf<List<com.porch.app.data.BadgeInfo>?>(null) }
@@ -1598,11 +1460,11 @@ private fun BadgeEditor(p: Profile, onDone: () -> Unit) {
     PorchSheet("Badges for ${p.displayName}", onDismiss = onDone) {
         val list = all
         if (list == null) Loading(Modifier.fillMaxWidth().height(120.dp))
-        else Column(Modifier.padding(horizontal = Space.sm)) {
+        else Column {
             val manual = list.filter { !it.automatic }
             if (manual.isEmpty()) com.porch.app.ui.components.SheetNote("No badges yet. Create them on the website: Admin → Badges.")
             manual.forEach { b ->
-                com.porch.app.ui.settings.ToggleRow(b.name, b.key in has, b.description.ifBlank { null }, enabled = busy == null) { give ->
+                BadgeRow(b, b.key in has, busy == null) { give ->
                     busy = b.key
                     scope.launch {
                         attempt { Repo.giveBadge(p.id, b.key, give) }
@@ -1613,7 +1475,7 @@ private fun BadgeEditor(p: Profile, onDone: () -> Unit) {
                 }
             }
             val auto = list.filter { it.automatic && it.key in has }
-            if (auto.isNotEmpty()) com.porch.app.ui.components.SheetNote("Automatic: " + auto.joinToString { it.name })
+            if (auto.isNotEmpty()) com.porch.app.ui.components.SheetNote("Given by Porch itself: " + auto.joinToString { it.name })
         }
     }
 }
@@ -1656,4 +1518,11 @@ object ProfileMemory {
     @Synchronized fun ownCounts(viewer: String) = countCache[viewer]
     @Synchronized fun putOwnCounts(viewer: String, counts: FollowCounts) { countCache[viewer] = counts }
     @Synchronized fun clear() { seen.clear(); badgeCache.clear(); countCache.clear(); postCache.clear(); justAsked.clear() }
+}
+
+/** Admin, with how much waits for this staff member. */
+@Composable
+private fun AdminButton(onClick: () -> Unit) = IconButton(onClick = onClick) {
+    val n = com.porch.app.data.StaffWaiting.all
+    Box { Icon(PorchIcons.Admin, "Admin"); if (n > 0) com.porch.app.ui.components.CountBadge(n, Modifier.align(Alignment.TopEnd).offset(x = 8.dp, y = (-6).dp)) }
 }

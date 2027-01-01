@@ -96,7 +96,7 @@ private fun DrawScope.bar(x: Float, level: Float, width: Float, color: Color) {
 /** A voice clip: play or pause, its wave (drag it to move), the time and, once started, the speed. Longer clips are a little wider. */
 @Composable
 fun VoicePlayer(
-    ref: String, ms: Long, color: Color, wave: String? = null, id: Long = 0, onLongPress: (() -> Unit)? = null,
+    ref: String, ms: Long, color: Color, wave: String? = null, id: Long = 0, onLongPress: (() -> Unit)? = null, onTwice: (() -> Unit)? = null,
     /** Not listened to yet: a blue dot. */
     unheard: Boolean = false,
     /** False: nothing is saved on this phone, and it stops when it leaves the screen (the owner's investigation). */
@@ -112,6 +112,7 @@ fun VoicePlayer(
     // asks the player each time, not "on": the time below keeps the first answer it got, and stood at 0:00 (26 Dec 2026)
     fun part() = drag ?: if (VoicePlayback.ref == ref && VoicePlayback.duration > 0) (VoicePlayback.position / VoicePlayback.duration.toFloat()).coerceIn(0f, 1f) else 0f
     val hold by rememberUpdatedState(onLongPress)
+    val two by rememberUpdatedState(onTwice)
     val time by remember(ref, ms) { derivedStateOf {
         val total = if (VoicePlayback.ref == ref && VoicePlayback.duration > 0) VoicePlayback.duration else ms
         if (VoicePlayback.ref == ref && !VoicePlayback.loading) voiceTime((part() * total).toLong()) else if (total > 0) voiceTime(total) else "–"
@@ -135,7 +136,7 @@ fun VoicePlayer(
                     if (on) { progressBarRangeInfo = ProgressBarRangeInfo(part(), 0f..1f); setProgress { VoicePlayback.seek(it); true } }
                 }
                 .pointerInput(ref) {
-                    detectTapGestures(onLongPress = { hold?.invoke() }) { if (VoicePlayback.ref == ref) VoicePlayback.seek(it.x / size.width) else VoicePlayback.toggle(ref, keep, id) }
+                    detectTapGestures(onDoubleTap = if (onTwice != null) ({ two?.invoke() }) else null, onLongPress = { hold?.invoke() }) { if (VoicePlayback.ref == ref) VoicePlayback.seek(it.x / size.width) else VoicePlayback.toggle(ref, keep, id) }
                 }
                 // Only once it has started: before that, a swipe here answers the message, like anywhere on it.
                 .then(if (!on) Modifier else Modifier.pointerInput(ref) {

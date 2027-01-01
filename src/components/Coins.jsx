@@ -1,4 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useGiftFriends } from '../lib/useGiftFriends.js';
+import { matchFriends, resultOf } from '../lib/giftRequests.js';
+import ListLoading from './ListLoading.jsx';
 import { supabase } from '../supabase.js';
 import { useApp } from '../lib/live.js';
 import { useT } from '../lib/i18n.jsx';
@@ -46,7 +49,7 @@ export default function CoinsPage() {
       <section className="card">
         <h3>{t('coinsHistory')}</h3>
         {error && !data && <LoadFailed error={error} onRetry={load} />}
-        {!error && !data && <p className="muted">{t('loading')}</p>}
+        {!error && !data && <ListLoading />}
         {data?.history.length === 0 && <p className="muted">{t('coinsNothing')}</p>}
         {data?.history.map((r) => <CoinLine key={r.id} row={r} />)}
       </section>
@@ -60,7 +63,8 @@ function CoinLine({ row }) {
   const t = useT();
   const porch = row.kind === 'given' || row.kind === 'taken' || (row.kind === 'spent' && !row.other_name);
   const name = row.other_name || t('deletedProfile');
-  const title = row.kind === 'spent' ? t(row.other_name ? 'coinsGiftFor' : 'coinsShop', { name }) : row.kind === 'given' ? t('coinsFromPorch') : row.kind === 'taken' ? t('coinsTaken') : t(row.kind === 'sent' ? 'coinsTo' : 'coinsFrom', { name });
+  const match = { match_in: 'coinsMatch', match_won: 'coinsMatchWon', match_back: 'coinsMatchBack' }[row.kind];
+  const title = match ? t(match, { name }) : row.kind === 'spent' ? t(row.other_name ? 'coinsGiftFor' : 'coinsShop', { name }) : row.kind === 'given' ? t('coinsFromPorch') : row.kind === 'taken' ? t('coinsTaken') : t(row.kind === 'sent' ? 'coinsTo' : 'coinsFrom', { name });
   const body = (
     <>
       {porch ? <span className="coin-mark"><Icon name="coins" size={22} /></span> : <Avatar profile={{ id: null, display_name: name, avatar_url: row.other_avatar }} size={42} />}
@@ -78,24 +82,14 @@ function CoinLine({ row }) {
 // From a chat: `chat` is its id and `people` who can get them; with one person there's nothing to pick.
 export function SendCoins({ balance, chat = null, people = null, onClose, onSent }) {
   const t = useT();
-  const { rel, me } = useApp();
-  const [friends, setFriends] = useState(null);
-  const [failed, setFailed] = useState(null);
+  const { me } = useApp();
+  const friends = useGiftFriends(!people, 'id, username, display_name, avatar_url, verified, is_bot');
   const [query, setQuery] = useState('');
   const [to, setTo] = useState(people?.length === 1 ? people[0] : null);
   const [text, setText] = useState('');
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const request = useRef(people?.length === 1 ? crypto.randomUUID() : null); // one per send: trying again after a lost connection can't send twice
-
-  const load = useCallback(async () => {
-    if (people) return;
-    const ids = [...rel.friends].slice(0, 1000);
-    if (ids.length === 0) return setFriends([]);
-    const { data, error } = await supabase.from('profiles').select('id, username, display_name, avatar_url, verified, is_bot').in('id', ids).order('display_name');
-    if (error) setFailed(error); else { setFailed(null); setFriends(data.filter((p) => !p.is_bot)); }
-  }, [rel.friends, people]);
-  useEffect(() => { load(); }, [load]);
 
   // Friends at once, then everyone else who matches.
   const q = query.trim().toLowerCase().replace(/^@/, '');
@@ -105,16 +99,16 @@ export function SendCoins({ balance, chat = null, people = null, onClose, onSent
     if (!q || people) return undefined;
     let alive = true;
     const timer = setTimeout(async () => {
-      const { data, error } = await supabase.rpc('search_all', { p_query: q, p_kind: 'people', p_limit: 30, p_offset: 0 });
+      const { data, error } = await resultOf(() => supabase.rpc('search_all', { p_query: q, p_kind: 'people', p_limit: 30, p_offset: 0 }));
       if (!alive) return;
-      setFailed(error);
-      if (!error) setFound({ q, rows: (data || []).filter((r) => !r.extra?.is_bot && r.id !== me.id)
+      setFound({ q, error, rows: (data || []).filter((r) => !r.extra?.is_bot && r.id !== me.id)
         .map((r) => ({ id: r.id, username: r.extra?.username || '', display_name: r.title, avatar_url: r.image_url, verified: r.verified })) });
     }, 250);
     return () => { alive = false; clearTimeout(timer); };
   }, [q, me.id, again, people]);
-  const mine = (people || friends || []).filter((p) => !q || p.display_name.toLowerCase().includes(q) || p.username.includes(q)).slice(0, 100);
-  const searching = !people && Boolean(q) && found.q !== q && !failed;
+  const mine = matchFriends(people || friends.rows || [], q);
+  const failed = q ? found.q === q && found.error : friends.error;
+  const searching = !people && Boolean(q) && found.q !== q;
   const rows = q && found.q === q ? [...mine, ...found.rows.filter((r) => !mine.some((p) => p.id === r.id))] : mine;
   const amount = Number(text) || 0;
   const most = Math.min(balance, 100000);
@@ -124,7 +118,7 @@ export function SendCoins({ balance, chat = null, people = null, onClose, onSent
     e.preventDefault();
     if (busy || amount < 1 || amount > most) return;
     setBusy(true);
-    const { error } = await supabase.rpc('send_coins', { p_to: to.id, p_amount: amount, p_note: note.trim(), p_request: request.current, ...(chat ? { p_chat: chat } : {}) });
+    const { error } = await resultOf(() => supabase.rpc('send_coins', { p_to: to.id, p_amount: amount, p_note: note.trim(), p_request: request.current, ...(chat ? { p_chat: chat } : {}) }));
     setBusy(false);
     if (error) return showError(error);
     toast(t('giftDone', { name: to.display_name, n: t.num(amount) }));
@@ -143,9 +137,9 @@ export function SendCoins({ balance, chat = null, people = null, onClose, onSent
           <>
             <input className="input" autoFocus placeholder={t('coinsSearch')} aria-label={t('coinsSearch')} value={query} onChange={(e) => setQuery(e.target.value)} />
             <div className="send-list">
-              {failed && <LoadFailed error={failed} onRetry={() => { setFailed(null); load(); setAgain((n) => n + 1); }} />}
+              {failed && <LoadFailed error={failed} onRetry={q ? () => { setFound({ q: '', rows: [] }); setAgain(n => n + 1); } : friends.retry} />}
               {!q && !people && rows.length > 0 && <p className="muted small">{t('coinsYourFriends')}</p>}
-              {!failed && rows.length === 0 && <p className="muted small">{(q ? searching : !friends && !people) ? t('loading') : t(q || people ? 'noMatch' : 'coinsNoFriends')}</p>}
+              {!failed && rows.length === 0 && <p className="muted small">{(q ? searching : !friends.rows && !people) ? t('loading') : t(q || people ? 'noMatch' : 'coinsNoFriends')}</p>}
               {rows.map((p) => (
                 <button type="button" key={p.id} className="send-row coin-pick" onClick={() => { request.current = crypto.randomUUID(); setTo(p); }}>
                   <Avatar profile={{ ...p, id: null }} size={42} />
@@ -237,7 +231,7 @@ function OwnerCoins({ onClose, onDone }) {
             <input className="input" placeholder={t('searchPeople')} aria-label={t('searchPeople')} value={query} onChange={(e) => setQuery(e.target.value)} />
             <div className="send-list">
               {failed && <LoadFailed error={failed} onRetry={() => setQuery((q) => `${q} `)} />}
-              {!failed && !found && <p className="muted small">{t('loading')}</p>}
+              {!failed && !found && <ListLoading />}
               {!failed && found?.length === 0 && <p className="muted small">{t('noMatch')}</p>}
               {!failed && found?.map((p) => (
                 <button type="button" key={p.id} className="send-row coin-pick" onClick={() => setTo(p)}>

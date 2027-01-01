@@ -37,6 +37,8 @@ data class Profile(
     @SerialName("share_tags") val shareTags: Boolean = true,
     /** Only friends and approved followers see posts, stories and details (update 012). */
     @SerialName("is_private") val isPrivate: Boolean = false,
+    /** Whether porch.bd/@name is open to people without an account; null before database update 173. */
+    @SerialName("web_page") val webPage: Boolean? = null,
 )
 
 /** Small profile shape used inside other rows. */
@@ -98,6 +100,8 @@ data class FeedPost(
     @SerialName("edited_at") val editedAt: String? = null,
     /** Database update 056: the post's poll, if it has one. */
     val poll: PollView? = null,
+    /** Database update 139: a video; [imageUrl] is its cover. */
+    val video: VideoRef? = null,
     /** Database update 098: coins people gave this post. */
     @SerialName("gift_coins") val giftCoins: Long = 0,
     /** For You (110): seen on an earlier visit; seen, with new comments since; when this visit began. */
@@ -106,6 +110,11 @@ data class FeedPost(
     @SerialName("ranked_at") val rankedAt: String? = null,
     /** It makes sense to ask "Interested?" about it (112). */
     val ask: Boolean = false,
+    /** In the feeds (183): one comment to read under the post, or else somebody you follow who liked it. */
+    val peek: CommentPeek? = null,
+    @SerialName("liked_by") val likedBy: TagRef? = null,
+    /** You follow few people (183): For You offers some a little way down. */
+    @SerialName("few_followed") val fewFollowed: Boolean = false,
     /** On a profile: shown because this person reposted it (when, and who). */
     @kotlinx.serialization.Transient val repostedBy: TagRef? = null,
     @kotlinx.serialization.Transient val repostedAt: String? = null,
@@ -120,6 +129,10 @@ data class TagRef(
     val username: String = "",
     @SerialName("display_name") val displayName: String = "",
 )
+
+/** One comment under a post in the feeds (183), cut to one line. */
+@Serializable
+data class CommentPeek(val id: Long, @SerialName("author_id") val authorId: String, val username: String = "", val name: String = "", val avatar: String? = null, val text: String = "")
 
 /** One person's reaction to a post. */
 @Serializable
@@ -245,6 +258,8 @@ data class NotificationRow(
     /** A private message from the Porch team to this person (database update 022). */
     val notice: BroadcastSnippet? = null,
     val reaction: String? = null,
+    /** The story a reaction is on (161). It may have ended since. */
+    @SerialName("story_id") val storyId: Long? = null,
 )
 
 /** A message from the Porch team: to everyone (broadcast) or to one person (notice). */
@@ -323,6 +338,10 @@ data class Message(
     val poll: ChatPoll? = null,
     /** Porch coins sent with this message (update 120): only the server can write it. */
     val coins: ChatCoins? = null,
+    /** The line a voice call leaves (update 140). */
+    val call: ChatCall? = null,
+    /** A video (update 139): [imageUrl] is its cover. */
+    val video: VideoRef? = null,
     /** Sent on from another chat (update 132). It never says which. */
     val forwarded: Boolean = false,
     // only on this phone: a message you sent that is still on its way, or didn't go
@@ -343,9 +362,25 @@ data class Message(
 
     /** Words, shared posts, voice messages, photos and stickers can be forwarded (photos and voices are copied into the other chat).
      *  Disappearing messages must not travel on (the website has the same rule: `src/lib/forward.js`). */
-    fun canBeForwarded(): Boolean = deletedAt == null && expiresAt == null && poll == null && coins == null && kind != "system" && !sending && !failed &&
+    fun canBeForwarded(): Boolean = deletedAt == null && expiresAt == null && poll == null && coins == null && call == null && video == null && kind != "system" && !sending && !failed &&
         (isVoice || audioUrl == null && (body.isNotBlank() || imageUrl != null)) && photoUrls.all { it.startsWith("chat-media/") || com.porch.app.ui.chats.Stickers.isSticker(it) }
 }
+
+@Serializable
+data class ChatCall(val result: String = "missed", val seconds: Long? = null)
+
+@Serializable
+data class CallPerson(val id: String, @SerialName("display_name") val displayName: String = "", @SerialName("avatar_url") val avatarUrl: String? = null)
+@Serializable
+data class RingingCall(val id: String, @SerialName("chat_id") val chatId: String, val ago: Int = 0, val person: CallPerson)
+
+/** One call in the list of recent calls (update 143); [id] is the call's line in the chat. */
+@Serializable
+data class RecentCall(
+    val id: Long, @SerialName("chat_id") val chatId: String, val at: String, val mine: Boolean, val answered: Boolean, val seconds: Int? = null,
+    @SerialName("person_id") val personId: String, val username: String = "", @SerialName("display_name") val displayName: String = "",
+    @SerialName("avatar_url") val avatarUrl: String? = null, val verified: String? = null,
+)
 
 /** A message request you declined (update 128). */
 @Serializable
@@ -431,6 +466,17 @@ data class ProfileDetails(
     @SerialName("relationship_status") val relationshipStatus: String? = null,
     val partner: String? = null,
     val pronouns: String = "",
+    /** "female", "male", "private" (only its owner gets that back) or empty (154). */
+    val gender: String = "",
+    /** The personality test's result, "INFP-62-75-81-56", or empty (177). Saved only by [Repo.savePersonality]. */
+    val personality: String = "",
+    /** Who sees it; only its owner gets that back. */
+    @SerialName("personality_for") val personalityFor: String? = null,
+    /** The brain test, "4-5-3-4", and the EQ test, "72-88-60-90-75", or empty (179). Saved only by [Repo.saveTest]. */
+    val brain: String = "",
+    @SerialName("brain_for") val brainFor: String? = null,
+    val feelings: String = "",
+    @SerialName("feelings_for") val feelingsFor: String? = null,
     val languages: List<String> = emptyList(),
     val links: List<String> = emptyList(),
     @SerialName("show_birth_year") val showBirthYear: Boolean = false,
@@ -501,6 +547,8 @@ data class StaffMember(
     @SerialName("avatar_url") val avatarUrl: String? = null,
     val role: String? = null,
     @SerialName("granted_by_username") val grantedBy: String? = null,
+    /** 146: everything they may do, what their role usually may, and whether the owner changed it. */
+    val permissions: List<String> = emptyList(), val usual: List<String> = emptyList(), val custom: Boolean = false,
 )
 
 /** A pending verification request, for staff who review them. */
@@ -623,6 +671,8 @@ data class NotificationPrefs(
     @SerialName("push_enabled") val pushEnabled: Boolean = true,
     @SerialName("friend_requests") val friendRequests: Boolean = true,
     val messages: Boolean = true,
+    /** May friends ring this phone (update 140). */
+    val calls: Boolean = true,
     @SerialName("group_messages") val groupMessages: Boolean = true,
     val mentions: Boolean = true,
     val comments: Boolean = true,
@@ -671,14 +721,6 @@ data class SharedActivity(
 )
 
 @Serializable
-data class BotRow(
-    @SerialName("profile_id") val profileId: String,
-    @SerialName("can_post") val canPost: String = "no",
-    @SerialName("can_read") val canRead: String = "no",
-    val profile: MiniProfile? = null,
-)
-
-@Serializable
 data class BanInfo(val reason: String = "", val until: String? = null)
 
 /** A photo or a line of text that disappears after 24 hours. */
@@ -692,6 +734,10 @@ data class Story(
     val audience: String = "friends",
     @SerialName("created_at") val createdAt: String = "",
     val author: MiniProfile? = null,
+    /** A video story (database update 144); [imageUrl] is its first moment. */
+    val video: VideoRef? = null,
+    /** The post it shows (database update 150). */
+    @SerialName("post_id") val postId: Long? = null,
 )
 
 @Serializable
@@ -743,6 +789,7 @@ data class InvestigatedMedia(
     @SerialName("audio_url") val audioUrl: String? = null,
     @SerialName("audio_ms") val audioMs: Long? = null,
     @SerialName("created_at") val createdAt: String,
+    val video: VideoRef? = null,
 )
 
 @Serializable
@@ -823,6 +870,19 @@ data class TopChatter(
     val verified: String? = null,
     val sent: Long = 0,
     val chats: Long = 0,
+)
+
+/** Who talks the most (143): only how much, never with whom. */
+@Serializable
+data class TopCaller(
+    val id: String,
+    val username: String = "",
+    @SerialName("display_name") val displayName: String = "",
+    @SerialName("avatar_url") val avatarUrl: String? = null,
+    val verified: String? = null,
+    val seconds: Long = 0,
+    val calls: Long = 0,
+    val started: Long = 0,
 )
 
 /** One person's numbers for the owner (131). Times are in seconds, by_day in minutes; the counts are of the last 30 days. */
@@ -918,6 +978,7 @@ data class AuditRow(
     @SerialName("target_profile") val targetProfile: String? = null,
     val details: kotlinx.serialization.json.JsonObject? = null,
     val result: String = "ok",
+    @SerialName("undone_at") val undoneAt: String? = null,
 )
 
 /** One of the app's rules, as staff see it in the Admin panel (database update 066). */
@@ -954,7 +1015,22 @@ data class GameMatch(
     @SerialName("hidden_by") val hiddenBy: List<String> = emptyList(),
     /** Chess moves so far, "e2e4 e7e5 ..." (update 074). */
     val history: String = "",
+    /** Found with Quick match (update 141): you may not know each other. */
+    val quick: Boolean = false,
+    val said: GameSaid? = null,
+    /** Coin match (update 142): what each player puts in, and "asked", "on", "won" or "back". */
+    val coins: Int = 0,
+    @SerialName("coins_state") val coinsState: String? = null,
+    @SerialName("coins_by") val coinsBy: String? = null,
 )
+
+/** What a Coin match may be right now (update 142): the most each puts in (0 = off), matches left today, your coins. */
+@Serializable
+data class CoinMatchInfo(val most: Int = 0, val left: Int = 0, val balance: Long = 0)
+
+/** The last ready-made line in a quick match: the apps have the words (update 141). */
+@Serializable
+data class GameSaid(val by: String = "", val say: String = "", val at: String? = null)
 
 /** A Ludo game with 2 to 4 friends (update 075). The database rolls and checks every move. */
 @Serializable
@@ -974,6 +1050,12 @@ data class LudoGame(
     @SerialName("last_move") val lastMove: String? = null,
     @SerialName("hidden_by") val hiddenBy: List<String> = emptyList(),
     @SerialName("updated_at") val updatedAt: String? = null,
+    val quick: Boolean = false,
+    val said: GameSaid? = null,
+    /** Coin match (update 142): what each player puts in, and "asked", "on", "won" or "back". */
+    val coins: Int = 0,
+    @SerialName("coins_state") val coinsState: String? = null,
+    @SerialName("coins_by") val coinsBy: String? = null,
 )
 
 /** A friendship streak in a one-to-one chat: days in a row you both wrote (update 064). */
@@ -1008,6 +1090,9 @@ data class PresenceRow(
 )
 
 /** A badge as the badges table describes it. */
+@Serializable
+data class NamedPerson(val asked: String, val username: String, @SerialName("display_name") val displayName: String = "")
+
 @Serializable
 data class BadgeInfo(val key: String, val name: String, val description: String = "", val icon: String = "star", val automatic: Boolean = false)
 

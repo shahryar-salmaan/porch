@@ -34,6 +34,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import coil3.compose.AsyncImage
 import com.porch.app.ui.components.MAX_PHOTOS
 import com.porch.app.ui.components.PhotoViewer
@@ -53,8 +56,10 @@ fun ChatPhotoTray(
 ) {
     var viewing by remember { mutableStateOf<Uri?>(null) }
     val line = MaterialTheme.colorScheme.outlineVariant
-    Column(modifier.fillMaxWidth().animateContentSize()) {
-        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+    androidx.compose.foundation.layout.BoxWithConstraints(modifier.fillMaxWidth()) {
+    val (header, tile) = trayFits(maxHeight.value)
+    Column(Modifier.fillMaxWidth().animateContentSize()) {
+        if (header) Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 if (photos.size == 1) "1 photo" else "${photos.size} photos",
                 style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold,
@@ -71,7 +76,7 @@ fun ChatPhotoTray(
                 Box(Modifier.animateItem()) {
                     AsyncImage(
                         uri, "Photo ${i + 1} of ${photos.size}, tap to look", contentScale = ContentScale.Crop,
-                        modifier = Modifier.size(112.dp).clip(RoundedCornerShape(16.dp)).clickable { viewing = uri },
+                        modifier = Modifier.size(tile.dp).clip(RoundedCornerShape(16.dp)).clickable { viewing = uri },
                     )
                     // which one it is, in the order they'll be sent
                     if (photos.size > 1) Box(
@@ -86,23 +91,48 @@ fun ChatPhotoTray(
                 }
             }
             if (photos.size < MAX_PHOTOS) {
-                item(key = "add") { AddTile(PorchIcons.AddPhoto, "Add more", line, onAddMore) }
-                item(key = "camera") { AddTile(PorchIcons.Camera, "Camera", line, onCamera) }
+                item(key = "add") { AddTile(PorchIcons.AddPhoto, "Add more", line, tile, onAddMore) }
+                item(key = "camera") { AddTile(PorchIcons.Camera, "Camera", line, tile, onCamera) }
             }
         }
+    }
     }
     viewing?.let { u -> PhotoViewer(photos.map { it.toString() }, photos.indexOf(u), onDismiss = { viewing = null }) }
 }
 
+/** What fits in [room] (dp): with the line of words above or not, and how big the pictures are. */
+internal fun trayFits(room: Float): Pair<Boolean, Float> {
+    val header = room >= 130f
+    return header to (room - 8f - (if (header) 48f else 0f)).coerceIn(44f, 112f)
+}
+
+/** What the keyboard gave: a GIF or sticker is sent at once (copied first, the keyboard only lends it), a photo waits above the box. */
+internal fun sendOrKeep(context: android.content.Context, scope: kotlinx.coroutines.CoroutineScope, uri: Uri, allowed: Boolean, keep: (Uri) -> Unit, send: (Uri) -> Unit) {
+    if (!allowed) return keep(uri)     // it tells why
+    scope.launch {
+        com.porch.app.data.attempt { withContext(Dispatchers.IO) {
+            val copy = com.porch.app.ui.components.keepKeyboardImage(context, uri)
+            copy to java.io.File(copy.path!!).inputStream().use { s -> ByteArray(12).also { s.read(it) } }
+        } }.onSuccess { (copy, head) -> if (isGifOrSticker(head)) send(copy) else keep(copy) }
+            .onFailure { com.porch.app.data.AppState.toast(it.message?.takeIf { m -> "too big" in m } ?: "Couldn't add that. Please try again.") }
+    }
+}
+
+/** GIFs, and the WebP pictures keyboards use for stickers. */
+internal fun isGifOrSticker(head: ByteArray): Boolean {
+    val s = String(head, Charsets.ISO_8859_1)
+    return s.startsWith("GIF8") || (s.startsWith("RIFF") && s.startsWith("WEBP", 8))
+}
+
 @Composable
-private fun AddTile(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, line: Color, onClick: () -> Unit) {
+private fun AddTile(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, line: Color, tile: Float, onClick: () -> Unit) {
     Column(
-        Modifier.size(width = 80.dp, height = 112.dp).clip(RoundedCornerShape(16.dp))
+        Modifier.size(width = 80.dp, height = tile.dp).clip(RoundedCornerShape(16.dp))
             .border(1.5.dp, line, RoundedCornerShape(16.dp)).clickable(onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {
-        Icon(icon, null, Modifier.size(28.dp), tint = MaterialTheme.colorScheme.primary)
-        Spacer(Modifier.size(4.dp))
-        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+        Icon(icon, if (tile >= 72) null else label, Modifier.size(28.dp), tint = MaterialTheme.colorScheme.primary)
+        if (tile >= 72) Spacer(Modifier.size(4.dp))
+        if (tile >= 72) Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
     }
 }

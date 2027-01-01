@@ -438,22 +438,23 @@ private fun RepeatChips(value: String, onPick: (String) -> Unit) =
 // Calendar ---------------------------------------------------------------------------------------
 
 /** Everything on one day, in the order it is shown. */
-internal class DayPlan(val holiday: String?, val birthdays: List<FriendBirthday>, val events: List<MiniEvent>, val tasks: List<MiniTask>) {
-    val empty get() = holiday == null && birthdays.isEmpty() && events.isEmpty() && tasks.isEmpty()
+internal class DayPlan(val holiday: String?, val birthdays: List<FriendBirthday>, val events: List<MiniEvent>, val tasks: List<MiniTask>, val money: List<com.porch.app.data.WalletPlan> = emptyList()) {
+    val empty get() = holiday == null && birthdays.isEmpty() && events.isEmpty() && tasks.isEmpty() && money.isEmpty()
     /** The dots under a day: one per colour, at most three. */
-    val dots: List<Color> get() = (events.map { eventColor(it.color) } + listOfNotNull(TaskBlue.takeIf { tasks.any { !it.done } }, BirthdayPink.takeIf { birthdays.isNotEmpty() },
+    val dots: List<Color> get() = (events.map { eventColor(it.color) } + listOfNotNull(TaskBlue.takeIf { tasks.any { !it.done } }, MoneyAmber.takeIf { money.isNotEmpty() }, BirthdayPink.takeIf { birthdays.isNotEmpty() },
         HolidayGreen.takeIf { holiday != null })).distinct().take(3)
 }
 private val HolidayGreen = Color(0xFF1FA35B)
+private val MoneyAmber = Color(0xFFD9A300)
 
 /** Looks days up without going through every task and birthday each time. */
-internal class Agenda(private val events: List<MiniEvent>, tasks: List<MiniTask>, birthdays: List<FriendBirthday>) {
+internal class Agenda(private val events: List<MiniEvent>, tasks: List<MiniTask>, birthdays: List<FriendBirthday>, private val money: Map<LocalDate, List<com.porch.app.data.WalletPlan>> = emptyMap()) {
     private val tasksOn = tasks.filter { it.dueOn != null }.groupBy { it.dueOn!!.take(10) }
     private val cakes = birthdays.groupBy { it.nextBirthday.drop(5).take(5) }   // "12-25"
     private val kept = HashMap<LocalDate, DayPlan>()
     fun on(d: LocalDate): DayPlan = kept.getOrPut(d) {
         DayPlan(holiday(d), cakes[d.toString().takeLast(5)].orEmpty(), events.filter { it.on(d) }.sortedBy { it.startTime ?: "" },
-            tasksOn[d.toString()].orEmpty().sortedWith(compareBy({ it.done }, { it.dueTime ?: "9" })))
+            tasksOn[d.toString()].orEmpty().sortedWith(compareBy({ it.done }, { it.dueTime ?: "9" })), money[d].orEmpty())
     }
 }
 
@@ -467,11 +468,15 @@ private fun weeksOf(ym: YearMonth) = (leadOf(ym) + ym.lengthOfMonth() + 6) / 7
 @Composable
 fun CalendarScreen(onBack: () -> Unit, onTasks: () -> Unit, onOpenProfile: (String) -> Unit) {
     val me = AppState.me ?: return
-    LaunchedEffect(me.id) { MiniApps.events.open(me.id); MiniApps.tasks.open(me.id); Birthdays.load(me.id) }
+    LaunchedEffect(me.id) { MiniApps.events.open(me.id); MiniApps.tasks.open(me.id); MiniApps.plans.open(me.id); Birthdays.load(me.id); com.porch.app.notify.Reminders.openCards(me.id) }
     val events by MiniApps.events.rows.collectAsState()
     val tasks by MiniApps.tasks.rows.collectAsState()
     val birthdays by Birthdays.list.collectAsState()
-    val agenda = remember(events, tasks, birthdays) { Agenda(events, tasks, birthdays) }
+    val plans by MiniApps.plans.rows.collectAsState()   // bills and debts from the Wallet, on their days
+    val accounts by MiniApps.accounts.rows.collectAsState()
+    val spending by MiniApps.entries.rows.collectAsState()
+    val cards = remember(accounts, spending) { if (accounts.none { it.dueDay != null }) emptyList() else cardsDue(accounts, balances(accounts, spending), spending, today()) }
+    val agenda = remember(events, tasks, birthdays, plans, cards) { Agenda(events, tasks, birthdays, moneyDays(plans + cards, today().plusMonths(13))) }
     val lists = remember(tasks) { tasks.map { it.list }.filter { it.isNotBlank() }.distinct().sorted() }
     var selected by rememberSaveable { mutableStateOf(today().toString()) }
     var editing by remember { mutableStateOf<MiniEvent?>(null) }
@@ -555,6 +560,11 @@ private fun androidx.compose.foundation.lazy.LazyListScope.dayRows(day: LocalDat
         val time = parseTime(e.startTime)?.let { s -> PrayerTimes.clock(s) + (parseTime(e.endTime)?.let { " – " + PrayerTimes.clock(it) } ?: "") } ?: "All day"
         AgendaRow(eventColor(e.color), PorchIcons.Calendar, e.title, listOfNotNull(time, everyLabel(e.repeat), e.notes.lines().first().takeIf { it.isNotBlank() }).joinToString(" · "),
             Modifier.animateItem(), onClick = { onEvent(e) })
+    }
+    items(p.money, key = { "m$day" + it.id }) { m ->
+        // the Wallet's amounts stay in the Wallet
+        AgendaRow(MoneyAmber, PorchIcons.Wallet, m.name.ifBlank { "Wallet" }, when { m.kind == "lent" -> "Owes you"; m.kind == "borrowed" -> "You owe"; m.flow == "income" -> "Money coming in"; cardOf(m) != null -> "Card to pay"; else -> "Bill" } + " · Wallet",
+            Modifier.animateItem(), onClick = { com.porch.app.ui.PendingLink.uri.value = android.net.Uri.parse("porch://apps/wallet") })
     }
     items(p.tasks, key = { "t$day" + it.id }) { t ->
         AgendaRow(TaskBlue, null, t.title, listOfNotNull(parseTime(t.dueTime)?.let { PrayerTimes.clock(it) } ?: "Task", everyLabel(t.repeat)).joinToString(" · "),

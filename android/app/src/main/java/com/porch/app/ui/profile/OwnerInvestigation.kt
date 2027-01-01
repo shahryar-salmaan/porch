@@ -94,6 +94,7 @@ import kotlinx.serialization.json.longOrNull
 @Composable
 fun OwnerInvestigation(p: Profile, onClose: () -> Unit) {
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        com.porch.app.ui.components.MessagesHere()
         var verified by remember { mutableStateOf(false) }
         var reason by remember { mutableStateOf<String?>(null) }
         LaunchedEffect(verified) {
@@ -159,7 +160,7 @@ internal fun TwoStepCheck(
         val id = factor ?: setup?.first
         if (id != null) {
             OutlinedTextField(code, { code = it.filter(Char::isDigit).take(6) }, label = { Text("6-digit code") }, singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword))
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
             Button(enabled = !busy && code.length == 6, onClick = {
                 busy = true
                 scope.launch {
@@ -211,7 +212,7 @@ private fun Findings(p: Profile, reason: String) {
         Text("Chats", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = Space.md))
         val list = chats
         when {
-            list == null -> Text("Loading…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            list == null -> com.porch.app.ui.settings.ListLoading(4)
             list.isEmpty() -> Text("No chats.", color = MaterialTheme.colorScheme.onSurfaceVariant)
             else -> list.forEach { c ->
                 Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceContainer)
@@ -283,12 +284,18 @@ private fun ActivitySummary(a: JsonObject) {
         TopChat(t["display_name"]?.jsonPrimitive?.contentOrNull.orEmpty(), "@" + t["username"]?.jsonPrimitive?.contentOrNull.orEmpty(), t["avatar_url"]?.jsonPrimitive?.contentOrNull,
             t["sent"]?.jsonPrimitive?.longOrNull ?: 0, t["got"]?.jsonPrimitive?.longOrNull)   // (what came back: since update 131)
     })
+    val calls = (a["top_calls"] as? JsonArray).orEmpty().map { it.jsonObject }   // (since update 143)
+    if (calls.isNotEmpty()) TopChats("Who they call with most", calls.map { t ->
+        fun n(k: String) = t[k]?.jsonPrimitive?.longOrNull ?: 0
+        TopChat(t["display_name"]?.jsonPrimitive?.contentOrNull.orEmpty(), "@" + t["username"]?.jsonPrimitive?.contentOrNull.orEmpty(), t["avatar_url"]?.jsonPrimitive?.contentOrNull,
+            n("seconds"), null, com.porch.app.ui.settings.spent(n("seconds").toInt()), "${n("calls")} calls, ${n("missed")} missed")
+    })
     if (groups.isNotEmpty()) TopChats("Groups they write in most", groups.map { t ->
         TopChat(t["name"]?.jsonPrimitive?.contentOrNull.orEmpty(), "${t["members"]?.jsonPrimitive?.contentOrNull} members", null, t["sent"]?.jsonPrimitive?.longOrNull ?: 0, null)
     })
 }
 
-internal class TopChat(val name: String, val under: String, val avatar: String?, val sent: Long, val got: Long?)
+internal class TopChat(val name: String, val under: String, val avatar: String?, val sent: Long, val got: Long?, val shown: String? = null, val note: String? = null)
 
 /** The people or groups of the last 30 days, each with a bar against the first one. */
 @Composable
@@ -307,8 +314,8 @@ internal fun TopChats(title: String, rows: List<TopChat>) {
                     Box(Modifier.padding(top = 5.dp).fillMaxWidth((r.sent.toFloat() / most).coerceIn(0.03f, 1f)).height(4.dp).clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.onSurface))
                 }
                 Column(horizontalAlignment = Alignment.End) {
-                    Text("${r.sent} sent", fontWeight = FontWeight.Bold)
-                    r.got?.let { Text("$it back", style = MaterialTheme.typography.labelMedium, color = soft) }
+                    Text(r.shown ?: "${r.sent} sent", fontWeight = FontWeight.Bold)
+                    (r.note ?: r.got?.let { "$it back" })?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = soft) }
                 }
             }
         }
@@ -342,7 +349,7 @@ private fun ChatReader(c: InvestigatedChat, reason: String, onBack: () -> Unit) 
             IconButton(onClick = onBack) { Icon(PorchIcons.Back, "Back to chats") }
             Text(if (c.kind == "group") c.name ?: "Group" else c.members.orEmpty(), fontWeight = FontWeight.SemiBold, maxLines = 1)
         }
-        com.porch.app.ui.components.PillTabs(listOf("Messages", "Photos and voice"), tab, { tab = it }, badges = listOf(0, 0))
+        com.porch.app.ui.components.PillTabs(listOf("Messages", "Photos, videos, voice"), tab, { tab = it }, badges = listOf(0, 0))
         if (tab == 1) MediaFound(media, mediaDone, onPhoto = { photo = it }, onMore = {
             scope.launch {
                 attempt { Repo.investigateMedia(c.chatId, reason, before = media?.lastOrNull()?.id) }
@@ -385,7 +392,7 @@ internal fun MessagesFound(
     messages: List<InvestigatedMessage>?, done: Boolean, reactions: List<InvestigatedReaction>,
     onPhoto: (String) -> Unit, onRemove: (InvestigatedMessage) -> Unit, onReaction: (InvestigatedReaction) -> Unit, onMore: () -> Unit,
 ) {
-    if (messages == null) { Text("Loading…", Modifier.padding(Space.lg)); return }
+    if (messages == null) { com.porch.app.ui.settings.ListLoading(); return }
     if (messages.isEmpty()) { Text("No messages.", Modifier.padding(Space.lg), color = MaterialTheme.colorScheme.onSurfaceVariant); return }
     val byMessage = remember(reactions) { reactions.groupBy { it.messageId } }
     LazyColumn(Modifier.fillMaxSize(), reverseLayout = true, contentPadding = androidx.compose.foundation.layout.PaddingValues(Space.lg), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -426,16 +433,19 @@ internal fun MessagesFound(
 /** Photos in a grid, then voice messages, newest first. */
 @Composable
 private fun MediaFound(media: List<InvestigatedMedia>?, done: Boolean, onPhoto: (String) -> Unit, onMore: () -> Unit) {
-    if (media == null) { Text("Loading…", Modifier.padding(Space.lg)); return }
-    if (media.isEmpty()) { Text("No photos or voice messages.", Modifier.padding(Space.lg), color = MaterialTheme.colorScheme.onSurfaceVariant); return }
+    if (media == null) { com.porch.app.ui.settings.ListLoading(); return }
+    if (media.isEmpty()) { Text("No photos, videos or voice messages.", Modifier.padding(Space.lg), color = MaterialTheme.colorScheme.onSurfaceVariant); return }
     val photos = media.flatMap { m -> m.photos.map { m to it } }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(Space.lg), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         items(photos.chunked(3)) { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 row.forEach { (m, ref) ->
                     val url = com.porch.app.ui.chats.attachmentUrl(ref)
-                    coil3.compose.AsyncImage(url, "Photo from ${m.senderName.orEmpty()}", contentScale = ContentScale.Crop, modifier = Modifier.weight(1f).aspectRatio(1f).clip(RoundedCornerShape(8.dp))
-                        .background(MaterialTheme.colorScheme.surfaceContainerHighest).clickable(enabled = url != null) { url?.let(onPhoto) })
+                    @Composable fun Shown(size: Modifier, onOpen: () -> Unit) = coil3.compose.AsyncImage(url, "Photo from ${m.senderName.orEmpty()}", contentScale = ContentScale.Crop, modifier = size.aspectRatio(1f).clip(RoundedCornerShape(8.dp))
+                        .background(MaterialTheme.colorScheme.surfaceContainerHighest).clickable(enabled = url != null, onClick = onOpen))
+                    val film = m.video
+                    if (film == null) Shown(Modifier.weight(1f)) { url?.let(onPhoto) }
+                    else Box(Modifier.weight(1f)) { com.porch.app.ui.components.VideoCard(film, url) { open -> Shown(Modifier.fillMaxWidth(), open) } }
                 }
                 repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
             }

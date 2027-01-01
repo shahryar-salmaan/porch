@@ -56,7 +56,16 @@ object Errors {
         if ("reason_required" in raw) return "Write the reason (at least 10 characters)."
         if ("invalid totp code" in raw || "mfa_verification_failed" in raw || "invalid_code" in raw) return "That code didn't work. Check the time on your phone and try the newest code."
         // Files (FileHost.kt)
+        if ("file_video_limit" in raw) return "You have shared all your videos for today. You can share more tomorrow."
+        if ("file_video_room" in raw) return "Porch has no room for new videos right now. Older ones make room soon, so please try again later."
+        if ("file_video_off" in raw) return "Sharing videos is switched off for now."
+        if ("video_bad" in raw) return "This video couldn't be added. Please choose it again."
+        if ("file_helper_away" in raw) return "The video couldn't be sent. Check your internet and try again."
         if ("file_too_big" in raw) return "That file is too big. Try a smaller one."
+        if ("call_way" in raw) return "The call couldn't be connected. Check your internet and try again."
+        if ("call_cant" in raw) return "You can't call this person."
+        if ("call_off" in raw && (t as? io.github.jan.supabase.postgrest.exception.PostgrestRestException)?.hint == "dnd") return "They have Do not disturb on right now. You can send a message instead."
+        if ("call_off" in raw) return "This person doesn't take calls on Porch."
         if ("file_day_limit" in raw) return "You have sent a lot of photos today. Please try again tomorrow."
         if ("file_no_room" in raw) return "Porch has no room for new photos right now. Please try again later."
         if ("file_gone" in raw) return "This file is not here any more."
@@ -97,6 +106,8 @@ object Errors {
                     "Choose a stronger password: at least 8 characters, mixing letters and numbers."
                 raw.contains("rate limit") || raw.contains("too many") || raw.contains("over_email_send_rate_limit") ->
                     "Too many tries. Please wait a few minutes and try again."
+                usernameLength(raw) != null -> usernameLength(raw).orEmpty()
+                raw.contains("username_reserved") -> "That username isn't available. Please pick another."
                 raw.contains("username_taken") || raw.contains("database error saving new user") ->
                     "That username was just taken. Please pick another."
                 raw.contains("bad_username") -> USERNAME_RULE
@@ -126,9 +137,23 @@ object Errors {
             raw.contains("cannot ban this account") || raw.contains("cannot suspend this account") -> "You can't ban or suspend this account."
             raw.contains("already banned") -> "This person is already banned for good."
             raw.contains("cannot_review_own") -> "Someone else on the team has to review your own request."
+            raw.contains("post_not_for_story") -> "Only posts everyone can see can go in a story."
+            raw.contains("undo_done") -> "This was already undone."
+            raw.contains("undo_changed") -> "It was changed again since then, so it can't be undone from here."
+            raw.contains("undo_old") -> "This was done before Porch kept what's needed to undo it."
+            raw.contains("undo_over") -> "That suspension would be over by now."
+            raw.contains("undo_gone") -> "There's nothing left to bring back. Removed things are kept for 30 days."
+            raw.contains("undo_no") -> "This can't be undone."
+            raw.contains("problem_enough") -> "You've sent a lot today. Please try again tomorrow."
+            raw.contains("bad_problem") -> "Please write a few words about it."
+            raw.contains("coin_match_no") -> "This game can't be a Coin match."
+            raw.contains("coin_match_late") -> "The game has already started."
+            raw.contains("coin_match_changed") -> "The question changed. Please look again."
+            raw.contains("coin_match_enough") -> "That was enough Coin matches for today."
             raw.contains("not_enough_coins") -> "There aren't enough coins for that."
             raw.contains("account_same") -> "You are already using that account."
             raw.contains("account_expired") -> "That sign-in has ended. Add the account again with its password."
+            raw.contains("call_goes_on") -> "You're still in your call."
             raw.contains("account_too_many") -> "You can keep up to ${Accounts.MOST} accounts here. Remove one in Settings first."
             raw.contains("account_not_kept") -> "Couldn't save your sign-in on this phone. Free up some space and try again."
             raw.contains("poll_ended") -> "This poll has ended."
@@ -147,10 +172,22 @@ object Errors {
             raw.contains("coins_friends_only") -> "You can send coins only to your friends."
             raw.contains("coins_own_post") -> "This post is yours, so you can't give it coins."
             raw.contains("bad_amount") -> "Type how many coins, from 1 up."
+            limitStopped(raw) != null -> limitStopped(raw).orEmpty()
+            raw.contains("appeal_words") -> "Please write a little more, at least 10 letters."
+            raw.contains("appeal_sent") -> "You already sent an appeal about this."
+            raw.contains("appeal_over") -> "It is already over."
+            raw.contains("appeal_own") -> "You decided this one, so someone else has to look again."
+            raw.contains("appeal_done") -> "Somebody answered this one already."
+            raw.contains("reason_needed") -> "Please write a reason. They will see it."
             raw.contains("rate_limited") -> "You're doing that too fast. Please wait a little and try again."
             raw.contains("banned") -> "Your account is restricted, so you can't do this right now."
             raw.contains("not_allowed") || raw.contains("row-level security") || code == "42501" ->
                 "You can't do that here."
+            raw.contains("username_reserved") -> "That username isn't available. Please pick another."
+            usernameLength(raw) != null -> usernameLength(raw).orEmpty()
+            raw.contains("username_too_soon") -> "You changed your username a short while ago. Please wait before you change it again."
+            raw.contains("name_too_soon") -> "You changed your name a few times already. Please wait before you change it again."
+            raw.contains("bad_word") -> "Use 2 to 20 letters or numbers, and at least 4 to find it inside longer usernames."
             raw.contains("username_taken") || raw.contains("'taken'") || raw == "taken" -> "That username is taken."
             raw.contains("bad_username") || raw.contains("profiles_username_check") -> USERNAME_RULE
             raw.contains("reason_needed") -> "Write why you are changing this."
@@ -188,6 +225,10 @@ object Errors {
     }
 
     private const val BUSY = "Porch is very busy right now. Please try again in a minute."
+
+    /** "username_length 4 20" from the server (update 157; the owner can change the numbers) in plain words, or null. */
+    fun usernameLength(raw: String?): String? = Regex("username_length (\\d+) (\\d+)").find(raw.orEmpty())?.destructured
+        ?.let { (from, to) -> if (from == to) "Usernames have $from characters." else "Usernames have $from to $to characters." }
 
     const val USERNAME_RULE =
         "Usernames are 3 to 20 lowercase letters, numbers, dots, dashes or underscores, " +

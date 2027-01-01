@@ -1,6 +1,7 @@
 package com.porch.app.notify
 
 import android.Manifest
+import android.app.AlarmManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -36,6 +37,7 @@ import com.porch.app.R
 import com.porch.app.TripRingActivity
 import com.porch.app.ui.apps.TripPlace
 import com.porch.app.ui.apps.TripRing
+import com.porch.app.ui.apps.TripState
 import com.porch.app.ui.apps.TripWatch
 import com.porch.app.ui.apps.kmText
 import com.porch.app.ui.apps.leftText
@@ -50,11 +52,15 @@ data class SavedTrip(val name: String, val area: String, val lat: Double, val ln
 
 /** The trip going on: where to, how far it still is, and whether it is ringing. */
 data class TripNow(val trip: SavedTrip, val metres: Double? = null, val seenAt: Long = 0, val alreadyThere: Boolean = false, val ringing: TripRing? = null, val test: Boolean = false, val again: Boolean = false,
-    /** The longest way it has been, and about how many minutes are left. */ val longest: Double = 0.0, val minutes: Int? = null)
+    /** The longest way it has been, and about how many minutes are left. */ val longest: Double = 0.0, val minutes: Int? = null,
+    /** Rings at this time at the latest, whatever the location says (0: not wanted). */ val latest: Long = 0)
 
 /**
  * "Wake me when I'm there": the phone watches its own GPS and rings near the chosen place. Everything stays on this
  * phone; the server is never asked or told, and it works without internet.
+ *
+ * Phones close apps to save battery. So three things watch over it: what the trip knew is written down and it goes on by
+ * itself (TripGuard's clock looks every few minutes), Android itself watches the circle, and it can ring at a set time.
  */
 object TripAlarm {
     private const val PREFS = "trip"
@@ -65,6 +71,8 @@ object TripAlarm {
 
     fun mayLocate(c: Context) = ContextCompat.checkSelfPermission(c, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
     fun locationOn(c: Context) = c.getSystemService(LocationManager::class.java)?.let { it.isProviderEnabled(LocationManager.GPS_PROVIDER) } ?: false
+    /** "Allow all the time": without it Android doesn't let the alarm go on by itself after the phone closed Porch. */
+    fun mayAlways(c: Context) = Build.VERSION.SDK_INT < 29 || ContextCompat.checkSelfPermission(c, Manifest.permission.ACCESS_BACKGROUND_LOCATION) == PackageManager.PERMISSION_GRANTED
     /** Android's battery saver stops GPS when the screen goes off, on some phones. */
     fun saverStopsGps(c: Context): Boolean {
         val p = c.getSystemService(PowerManager::class.java) ?: return false
@@ -78,17 +86,39 @@ object TripAlarm {
     private fun keep(c: Context, l: List<SavedTrip>) = prefs(c).edit().putString("recent", json.encodeToString(ListSerializer(SavedTrip.serializer()), l)).apply()
 
     internal fun going(c: Context): SavedTrip? = prefs(c).getString("going", null)?.let { runCatching { json.decodeFromString(SavedTrip.serializer(), it) }.getOrNull() }
-    internal fun setGoing(c: Context, t: SavedTrip?) = prefs(c).edit().apply { if (t == null) remove("going") else putString("going", json.encodeToString(SavedTrip.serializer(), t)) }.apply()
+    internal fun setGoing(c: Context, t: SavedTrip?) = prefs(c).edit().apply {
+        remove("state"); remove("told")
+        if (t == null) { remove("going"); remove("latest"); remove("since") } else { putString("going", json.encodeToString(SavedTrip.serializer(), t)); putLong("since", System.currentTimeMillis()) }
+    }.commit()   // written at once: the phone may close Porch any moment
+    internal fun latest(c: Context) = prefs(c).getLong("latest", 0)
+    internal fun keepState(c: Context, s: TripState) = prefs(c).edit().putString("state", json.encodeToString(TripState.serializer(), s)).putLong("stateAt", System.currentTimeMillis()).apply()
+    internal fun state(c: Context): Pair<TripState, Long>? = prefs(c).getString("state", null)?.let { runCatching { json.decodeFromString(TripState.serializer(), it) }.getOrNull() }
+        ?.let { it to (System.currentTimeMillis() - prefs(c).getLong("stateAt", 0)).coerceAtLeast(0) }
 
     /** False when Android wouldn't let it start. */
-    fun start(c: Context, t: SavedTrip): Boolean {
-        remember(c, t); setGoing(c, t)
-        cancelStopped(c)
-        now.value = TripNow(t)
+    fun start(c: Context, t: SavedTrip, latest: Long = 0): Boolean {
+        remember(c, t); setGoing(c, t); prefs(c).edit().putLong("latest", latest).commit()
+        now.value = TripNow(t, latest = latest)
         val ok = send(c, "start")
-        if (!ok) { setGoing(c, null); now.value = null }
+        if (!ok) { setGoing(c, null); now.value = null } else TripGuard.trip(c, t, latest)
         return ok
     }
+
+    /** A trip was on and the phone closed Porch: go on with it. Called when Porch opens and by [TripGuard]. */
+    fun goOn(c: Context, what: String = "back"): Boolean {
+        val t = going(c) ?: return true
+        if (now.value?.test == true) return true
+        if (System.currentTimeMillis() - prefs(c).getLong("since", 0) > 30 * 3600_000L) { stop(c); return true }   // yesterday's
+        if (TripService.running) return runCatching { c.startService(Intent(c, TripService::class.java).setAction(what)) }.isSuccess
+        // without "all the time" Android stops the whole app when it tries this from the background
+        if (what != "open" && !mayAlways(c) || !mayLocate(c)) return false
+        if (now.value == null) now.value = state(c)?.first.let { TripNow(t, metres = it?.metres, alreadyThere = it?.alreadyThere == true, longest = it?.longest ?: 0.0, latest = latest(c)) }
+        return send(c, what).also { if (!it) now.value = null }
+    }
+
+    /** Just allowed "all the time" during a trip: let Android watch the circle too. */
+    fun again(c: Context) { val n = now.value; if (n != null && !n.test && mayAlways(c)) TripGuard.trip(c, n.trip, n.latest) }
+    fun sawAutoStart(c: Context, now: Boolean = false): Boolean = c.getSharedPreferences("trip_seen", Context.MODE_PRIVATE).let { p -> if (now) p.edit().putBoolean("auto", true).apply(); p.getBoolean("auto", false) }
 
     /** Rings now, so you know how it sounds. */
     fun test(c: Context, t: SavedTrip) {
@@ -104,7 +134,7 @@ object TripAlarm {
 
     fun stop(c: Context) {
         if (now.value?.test == true) { hand.removeCallbacks(endTest); return endTest.run() }
-        setGoing(c, null); now.value = null; c.stopService(Intent(c, TripService::class.java))
+        TripGuard.off(c); setGoing(c, null); now.value = null; c.stopService(Intent(c, TripService::class.java))
     }
     /** It rang because the location was lost, and you know where you are: go on watching. */
     fun keepGoing(c: Context) { runCatching { c.startService(Intent(c, TripService::class.java).setAction("keep")) } }
@@ -133,18 +163,34 @@ object TripAlarm {
 
     internal fun openIntent(c: Context): PendingIntent = PendingIntent.getActivity(c, 4301, Intent(Intent.ACTION_VIEW, Notifier.deepLink("apps/trip"), c, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
 
-    /** The phone restarted, or ended the alarm to save memory: say so loudly, because someone may be asleep and counting on it. */
+    /** The phone ended the alarm and doesn't let it go on by itself: say so loudly, because someone may be asleep and counting on it. Opening Porch goes on with it. */
     internal fun wasStopped(c: Context) {
         val t = going(c) ?: return
-        setGoing(c, null); now.value = null
+        now.value = null
+        if (prefs(c).getBoolean("told", false)) return
+        prefs(c).edit().putBoolean("told", true).commit()
         channels(c)
         val n = NotificationCompat.Builder(c, STOPPED).setSmallIcon(R.drawable.ic_stat_porch).setContentTitle("Your trip alarm has stopped")
-            .setContentText("Your phone switched it off. Tap to start it again for ${t.name}.").setContentIntent(openIntent(c)).setAutoCancel(true)
+            .setContentText("Your phone switched it off. Tap to go on with ${stopName(t.name)}.").setContentIntent(openIntent(c)).setAutoCancel(true)
             .setCategory(NotificationCompat.CATEGORY_ALARM).setPriority(NotificationCompat.PRIORITY_MAX).build()
         n.flags = n.flags or Notification.FLAG_INSISTENT   // until it is seen
         runCatching { NotificationManagerCompat.from(c).notify("trip", 7004, n) }
     }
-    private fun cancelStopped(c: Context) = NotificationManagerCompat.from(c).cancel("trip", 7004)
+    /** It is time to wake up, but Android doesn't let the whole alarm start: a notification that rings until it is seen. */
+    internal fun stopped(c: Context, why: TripRing) {
+        val t = going(c) ?: return
+        channels(c)
+        if (why == TripRing.Time) timeRang(c)
+        prefs(c).edit().putBoolean("told", true).commit()
+        val n = NotificationCompat.Builder(c, STOPPED).setSmallIcon(R.drawable.ic_stat_porch).setContentTitle(ringTitle(why, t.name)).setContentText("Tap to open the trip alarm.")
+            .setContentIntent(openIntent(c)).setAutoCancel(true).setCategory(NotificationCompat.CATEGORY_ALARM).setPriority(NotificationCompat.PRIORITY_MAX).build()
+        n.flags = n.flags or Notification.FLAG_INSISTENT
+        runCatching { NotificationManagerCompat.from(c).notify("trip", 7004, n) }
+    }
+    internal fun told(c: Context) = prefs(c).getBoolean("told", false)
+    internal fun untell(c: Context) = prefs(c).edit().remove("told").apply()
+    internal fun timeRang(c: Context) { prefs(c).edit().putLong("latest", 0).apply() }
+    internal fun cancelStopped(c: Context) = NotificationManagerCompat.from(c).cancel("trip", 7004)
 
     /** A pin put by hand is called "Near Kuakata", which reads badly in a sentence. */
     private fun stopName(name: String) = if (name.startsWith("Near ") || name == "Pinned place") "your stop" else name
@@ -152,9 +198,11 @@ object TripAlarm {
         TripRing.Near -> "Wake up! ${stopName(name).replaceFirstChar { it.uppercase() }} is near"
         TripRing.Passed -> "Wake up! You may have passed ${stopName(name)}"
         TripRing.Lost -> "Wake up and check where you are"
+        TripRing.Time -> "Wake up! It's the time you set"
     }
     fun ringText(n: TripNow): String = when {
         n.test -> "This is only a test. It will sound like this."
+        n.ringing == TripRing.Time && n.metres != null -> "${stopName(n.trip.name).replaceFirstChar { it.uppercase() }} was ${kmText(n.metres)} away when your phone last looked."
         n.ringing == TripRing.Lost -> "Your phone lost its location, so ${stopName(n.trip.name)} could be close."
         n.metres != null -> "${kmText(n.metres)} to go"
         else -> "Get ready to get off."
@@ -181,43 +229,75 @@ class TripService : Service() {
     }
     private val tick = object : Runnable {
         override fun run() {
-            if (watch != null && TripAlarm.now.value?.ringing == null) watch?.waited(SystemClock.elapsedRealtime())?.let(::ring)
+            check()
             show()
             hand.postDelayed(this, 20_000)
         }
     }
+    private fun check() {
+        val n = TripAlarm.now.value ?: return
+        if (watch == null || n.ringing != null) return
+        if (n.latest in 1..System.currentTimeMillis()) return onTime()
+        watch?.waited(SystemClock.elapsedRealtime())?.let(::ring)
+    }
+    private fun onTime() { TripAlarm.now.value = TripAlarm.now.value?.copy(latest = 0); TripAlarm.timeRang(this); ring(TripRing.Time) }
     private val ringAgain = Runnable { TripAlarm.now.value?.ringing?.let(::ring) }
     private val quiet = Runnable { if (rounds < 3) later() else giveUp() }
+
+    companion object { @Volatile var running = false; private set }
 
     override fun onBind(intent: Intent?) = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         TripAlarm.channels(this)
-        val what = intent?.action
+        val what = intent?.action ?: "back"   // Android closed Porch and brought this back
         val t = TripAlarm.now.value?.trip ?: TripAlarm.going(this)
         if (what == "later") { later(); return START_STICKY }
         if (what == "keep") { keep(); return START_STICKY }
+        val fresh = what == "start"
+        if (!fresh && t != null && watch != null) {
+            // still running: Android wants to see it in front again after such a start, and it is a good moment to look
+            runCatching { front() }
+            every = 0; look()
+            if (what == "near") nearNow() else check()
+            return START_STICKY
+        }
+        if (!fresh && TripAlarm.now.value == null && t != null) TripAlarm.now.value = TripNow(t, latest = TripAlarm.latest(this))
         trip = t
-        if (what == null) {
-            // Android ended Porch and brought this back: it may not look for the location from here (Android 12+)
-            TripAlarm.wasStopped(this)
+        val ok = runCatching { front() }.isSuccess
+        if (!fresh && t != null && (!ok || what != "open" && !TripAlarm.mayAlways(this))) {
+            // it may not look for the location from here
+            if (what == "latest") { TripAlarm.now.value = null; TripAlarm.stopped(this, TripRing.Time) } else TripAlarm.wasStopped(this)
             stopSelf(); return START_NOT_STICKY
         }
-        val ok = runCatching { ServiceCompat.startForeground(this, 7002, watching(), if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION else 0) }.isSuccess
         if (!ok || t == null) {
             if (!ok) com.porch.app.data.AppState.toast("Your phone didn't let the alarm start. Check that Porch may use your location.")
             TripAlarm.stop(this); stopSelf(); return START_NOT_STICKY
         }
+        TripAlarm.cancelStopped(this); TripAlarm.untell(this); running = true
         hand.removeCallbacksAndMessages(null)
         ringer?.stop(); ringer = null; rounds = 0
         NotificationManagerCompat.from(this).cancel(7003)
         if (awake == null) awake = getSystemService(PowerManager::class.java)?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "porch:trip")?.apply { setReferenceCounted(false) }
         runCatching { awake?.acquire(24 * 3600_000L) }
-        watch = TripWatch(t.lat, t.lng, t.radius, SystemClock.elapsedRealtime())
+        watch = TripWatch(t.lat, t.lng, t.radius, SystemClock.elapsedRealtime()).also { w ->
+            if (!fresh) TripAlarm.state(this)?.let { (s, ago) -> w.goOn(s, ago, SystemClock.elapsedRealtime()) }
+            TripAlarm.keepState(this, w.save(SystemClock.elapsedRealtime()))
+        }
+        if (!fresh) TripGuard.trip(this, t, TripAlarm.latest(this).takeIf { it > System.currentTimeMillis() } ?: 0)
         every = 0; look()
         hand.post(tick)
+        if (what == "near") nearNow()
         return START_STICKY
     }
+
+    private fun front() = ServiceCompat.startForeground(this, 7002, watching(), if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION else 0)
+
+    /** Android itself says you came into the circle. */
+    private fun nearNow() { if (watch?.alreadyThere == false && watch?.metres != null && TripAlarm.now.value?.ringing == null) ring(TripRing.Near) }
+
+    /** Swiped away from the recent apps: many phones end the app right after this, so the clock looks after it in a moment. */
+    override fun onTaskRemoved(rootIntent: Intent?) { if (watch != null) TripGuard.soon(this) }
 
     /** Asks for the location as often as the distance needs. */
     private fun look() {
@@ -234,6 +314,7 @@ class TripService : Service() {
         val now = SystemClock.elapsedRealtime()
         if (now - l.elapsedRealtimeNanos / 1_000_000 > 60_000) return   // where the phone was some time ago
         val r = w.found(l.latitude, l.longitude, if (l.hasAccuracy()) l.accuracy else 100f, now)
+        TripAlarm.keepState(this, w.save(now))
         val n = TripAlarm.now.value ?: return
         TripAlarm.now.value = n.copy(metres = w.metres, seenAt = System.currentTimeMillis(), alreadyThere = w.alreadyThere, longest = w.longest, minutes = w.minutes)
         if (r != null && n.ringing == null) ring(r) else { look(); show() }
@@ -268,7 +349,7 @@ class TripService : Service() {
             .setCategory(NotificationCompat.CATEGORY_ALARM).setPriority(NotificationCompat.PRIORITY_MAX).setVisibility(NotificationCompat.VISIBILITY_PUBLIC).setOngoing(true)
             .setFullScreenIntent(PendingIntent.getActivity(this, 4302, screen, PendingIntent.FLAG_IMMUTABLE), true)
             .setContentIntent(PendingIntent.getActivity(this, 4302, screen, PendingIntent.FLAG_IMMUTABLE))
-            .addAction(0, "I'm awake", tap(if (why == TripRing.Lost) "keep" else "stop")).addAction(0, "Again in 2 minutes", tap("later")).build()
+            .addAction(0, "I'm awake", tap(if (why == TripRing.Lost || why == TripRing.Time) "keep" else "stop")).addAction(0, "Again in 2 minutes", tap("later")).build()
         runCatching { NotificationManagerCompat.from(this).notify(7003, note) }
         // Allowed when Porch is open or may draw over other apps; otherwise the notification opens it.
         runCatching { startActivity(screen) }
@@ -299,12 +380,14 @@ class TripService : Service() {
     /** Nobody stopped it after ringing three times: leave a note and save the battery. */
     private fun giveUp() {
         val n = TripAlarm.now.value
+        if (n?.ringing == TripRing.Time) return keep()   // the stop is still to come
         TripAlarm.stop(this)
         if (n != null) runCatching { NotificationManagerCompat.from(this).notify("trip", 7005, NotificationCompat.Builder(this, TripAlarm.WATCH).setSmallIcon(R.drawable.ic_stat_porch)
             .setContentTitle("Your trip alarm rang for ${n.trip.name}").setContentText("Nobody stopped it, so it went quiet.").setContentIntent(TripAlarm.openIntent(this)).setAutoCancel(true).build()) }
     }
 
     override fun onDestroy() {
+        running = false
         hand.removeCallbacksAndMessages(null)
         ringer?.stop(); ringer = null
         watch = null
@@ -347,6 +430,37 @@ private class Ringer(private val c: Context) {
     }
 }
 
+/** Looks after the trip alarm from outside it, with Android's own clock and Android's own watch on the circle: both go on when the phone has closed Porch. */
+internal object TripGuard {
+    private fun tap(c: Context, what: String, flag: Int = PendingIntent.FLAG_IMMUTABLE) = PendingIntent.getBroadcast(c, what.hashCode(), Intent(c, TripReceiver::class.java).setAction(what), flag or PendingIntent.FLAG_UPDATE_CURRENT)
+    /** Android adds "coming in or going out" to this one, so it must be able to change it. */
+    private fun near(c: Context) = tap(c, "near", if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
+
+    fun trip(c: Context, t: SavedTrip, latest: Long) {
+        again(c)
+        val am = c.getSystemService(AlarmManager::class.java) ?: return
+        // like the phone's own alarm clock: shown at the top of the screen, and never late
+        if (latest > 0) runCatching { am.setAlarmClock(AlarmManager.AlarmClockInfo(latest, TripAlarm.openIntent(c)), tap(c, "latest")) }.onFailure { at(c, latest - System.currentTimeMillis(), "latest") }
+        if (TripAlarm.mayAlways(c)) try { c.getSystemService(LocationManager::class.java)?.addProximityAlert(t.lat, t.lng, t.radius.toFloat(), 30 * 3600_000L, near(c)) } catch (_: SecurityException) { } catch (_: RuntimeException) { }
+    }
+    /** Looks again: soon near the stop, every few minutes far away. */
+    fun again(c: Context) = at(c, if ((TripAlarm.state(c)?.first?.metres ?: 0.0) < 20_000) 2 * 60_000L else 4 * 60_000L)
+    fun soon(c: Context) = at(c, 3_000)
+
+    private fun at(c: Context, wait: Long, what: String = "guard") {
+        val am = c.getSystemService(AlarmManager::class.java) ?: return
+        val time = SystemClock.elapsedRealtime() + maxOf(0, wait)
+        val exact = Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()
+        runCatching { if (exact) am.setExactAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, time, tap(c, what)) else am.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, time, tap(c, what)) }
+    }
+
+    fun off(c: Context) {
+        val am = c.getSystemService(AlarmManager::class.java)
+        am?.cancel(tap(c, "guard")); am?.cancel(tap(c, "latest"))
+        try { c.getSystemService(LocationManager::class.java)?.removeProximityAlert(near(c)) } catch (_: RuntimeException) { }
+    }
+}
+
 /** The buttons on the notifications, and a phone that restarted in the middle of a trip. */
 class TripReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -354,7 +468,13 @@ class TripReceiver : BroadcastReceiver() {
             "stop" -> TripAlarm.stop(context)
             "later" -> TripAlarm.later(context)
             "keep" -> TripAlarm.keepGoing(context)
-            Intent.ACTION_BOOT_COMPLETED -> TripAlarm.wasStopped(context)
+            // the phone restarted, or the clock looks whether the alarm is still there
+            Intent.ACTION_BOOT_COMPLETED, "guard" -> if (TripAlarm.going(context) != null && !TripAlarm.told(context)) {
+                TripGuard.again(context)
+                if (!TripAlarm.goOn(context)) TripAlarm.wasStopped(context)
+            }
+            "near" -> if (intent.getBooleanExtra(LocationManager.KEY_PROXIMITY_ENTERING, false) && TripAlarm.going(context) != null && !TripAlarm.goOn(context, "near")) TripAlarm.stopped(context, TripRing.Near)
+            "latest" -> if (TripAlarm.going(context) != null && !TripAlarm.goOn(context, "latest")) TripAlarm.stopped(context, TripRing.Time)
         }
     }
 }

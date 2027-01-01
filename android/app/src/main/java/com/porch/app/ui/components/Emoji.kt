@@ -36,7 +36,6 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.TextUnit
 import coil3.compose.AsyncImage
-import com.porch.app.BuildConfig
 
 /**
  * Emoji drawn as smooth 3D pictures (Microsoft Fluent Emoji, free to use), the same as on
@@ -75,7 +74,8 @@ object EmojiImages {
         return withVs.takeIf { it in set }
     }
 
-    fun url(code: String) = "${BuildConfig.SITE_URL.trimEnd('/')}/emoji/$code.webp"
+    // the first address on purpose: phones keep these pictures by address, and a new one would mean downloading them all again
+    fun url(code: String) = "https://porch-alpha.vercel.app/emoji/$code.webp"
 
     /** Splits text into characters as people see them (an emoji with skin tone counts as one). */
     fun graphemes(text: String): List<String> {
@@ -100,6 +100,14 @@ object EmojiImages {
     }
 }
 
+/** True once the picture of an emoji took a while: until it is here the phone's own is shown, never an empty place. */
+@Composable
+private fun isSlow(key: Any): Boolean {
+    var slow by remember(key) { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(key) { kotlinx.coroutines.delay(350); slow = true }
+    return slow
+}
+
 /** One emoji as a picture, [size] across. */
 @Composable
 fun Emoji(e: String, size: Dp, modifier: Modifier = Modifier) {
@@ -110,7 +118,11 @@ fun Emoji(e: String, size: Dp, modifier: Modifier = Modifier) {
         val px = with(LocalDensity.current) { (size * 0.82f).toSp() }
         Box(modifier.size(size), contentAlignment = Alignment.Center) { PlainText(e, fontSize = px, lineHeight = px) }
     } else {
-        AsyncImage(EmojiImages.url(code), e, modifier.size(size), onError = { failed = true })
+        var here by remember(e) { mutableStateOf(false) }
+        Box(modifier.size(size), contentAlignment = Alignment.Center) {
+            if (!here && isSlow(e)) { val px = with(LocalDensity.current) { (size * 0.82f).toSp() }; PlainText(e, fontSize = px, lineHeight = px) }
+            AsyncImage(EmojiImages.url(code), e, Modifier.size(size), onError = { failed = true }, onSuccess = { here = true })
+        }
     }
 }
 
@@ -143,11 +155,12 @@ fun rememberEmojiText(text: AnnotatedString): Pair<AnnotatedString, Map<String, 
         out to codes.mapValues { (code, g) ->
             InlineTextContent(Placeholder(1.25.em, 1.25.em, PlaceholderVerticalAlign.TextCenter)) {
                 var failed by remember { mutableStateOf(false) }
-                if (failed) androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                var here by remember { mutableStateOf(false) }
+                if (failed || !here && isSlow(code)) androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     val px = with(LocalDensity.current) { (maxHeight * 0.8f).toSp() }   // as big as the words around it
                     PlainText(g, fontSize = px, lineHeight = px, softWrap = false)
                 }
-                else AsyncImage(EmojiImages.url(code), g, Modifier.fillMaxSize(), onError = { failed = true })
+                if (!failed) AsyncImage(EmojiImages.url(code), g, Modifier.fillMaxSize(), onError = { failed = true }, onSuccess = { here = true })
             }
         }
     }

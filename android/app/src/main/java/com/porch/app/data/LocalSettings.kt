@@ -19,7 +19,6 @@ data class DeviceSettings(
     val dynamicColor: Boolean = false,        // use wallpaper colours (Android 12+)
     val askedNotifications: Boolean = false,
     val lastUpdateCheck: Long = 0,
-    val searchHistory: List<String> = emptyList(),
     // Experimental activity sharing (all off by default)
     val activityEnabled: Boolean = false,
     val activityMedia: Boolean = false,
@@ -28,6 +27,8 @@ data class DeviceSettings(
     val activityAllowed: Set<String> = emptySet(),   // app package names the person ticked
     val activityProfile: String = "",                // which profile shares it
     val dataSaver: Boolean = false,                  // feed photos wait for a tap on mobile data
+    /** Videos on posts that play by themselves: always, wifi or never. */
+    val autoPlay: String = "wifi",
 )
 
 class LocalSettings(private val context: Context) {
@@ -36,7 +37,6 @@ class LocalSettings(private val context: Context) {
         val dynamic = booleanPreferencesKey("dynamic_color")
         val asked = booleanPreferencesKey("asked_notifications")
         val lastUpdate = longPreferencesKey("last_update_check")
-        val history = stringPreferencesKey("search_history")
         val actOn = booleanPreferencesKey("activity_enabled")
         val actMedia = booleanPreferencesKey("activity_media")
         val actApps = booleanPreferencesKey("activity_apps")
@@ -44,6 +44,7 @@ class LocalSettings(private val context: Context) {
         val actAllowed = stringSetPreferencesKey("activity_allowed")
         val actProfile = stringPreferencesKey("activity_profile")
         val dataSaver = booleanPreferencesKey("data_saver")
+        val autoPlay = stringPreferencesKey("auto_play")
     }
 
     val flow: Flow<DeviceSettings> = context.store.data.map { p ->
@@ -52,7 +53,6 @@ class LocalSettings(private val context: Context) {
             dynamicColor = p[K.dynamic] ?: false,
             askedNotifications = p[K.asked] ?: false,
             lastUpdateCheck = p[K.lastUpdate] ?: 0,
-            searchHistory = (p[K.history] ?: "").split('\n').filter { it.isNotBlank() },
             activityEnabled = p[K.actOn] ?: false,
             activityMedia = p[K.actMedia] ?: false,
             activityApps = p[K.actApps] ?: false,
@@ -60,6 +60,7 @@ class LocalSettings(private val context: Context) {
             activityAllowed = p[K.actAllowed] ?: emptySet(),
             activityProfile = p[K.actProfile] ?: "",
             dataSaver = p[K.dataSaver] ?: false,
+            autoPlay = p[K.autoPlay] ?: if (SlowPhone.yes) "never" else "wifi",
         )
     }
 
@@ -68,17 +69,29 @@ class LocalSettings(private val context: Context) {
     suspend fun setTheme(v: String) = context.store.edit { it[K.theme] = v }
     suspend fun setDynamicColor(v: Boolean) = context.store.edit { it[K.dynamic] = v }
     suspend fun setDataSaver(v: Boolean) = context.store.edit { it[K.dataSaver] = v }
+    suspend fun setAutoPlay(v: String) = context.store.edit { it[K.autoPlay] = v }
     suspend fun setAskedNotifications() = context.store.edit { it[K.asked] = true }
     suspend fun setLastUpdateCheck(v: Long) = context.store.edit { it[K.lastUpdate] = v }
 
-    suspend fun addSearch(q: String) = context.store.edit { p ->
-        if (ViewAs.on) return@edit
-        val list = (listOf(q.trim()) + (p[K.history] ?: "").split('\n')).filter { it.isNotBlank() }.distinct().take(10)
-        p[K.history] = list.joinToString("\n")
+    // The old device-wide history has no owner. Never assign it to the first profile to sign in.
+    fun searches(profile: String): Flow<List<String>> = context.store.data.map { p ->
+        if (ViewAs.on) emptyList() else readSearches(p[stringPreferencesKey(searchKey(profile))])
     }
-    suspend fun clearSearchHistory() = context.store.edit { it.remove(K.history) }
-    suspend fun removeSearch(q: String) = context.store.edit { p ->
-        p[K.history] = (p[K.history] ?: "").split('\n').filter { it.isNotBlank() && it != q }.joinToString("\n")
+
+    suspend fun addSearch(profile: String, q: String) = context.store.edit { p ->
+        if (ViewAs.on || q.isBlank()) return@edit
+        val key = stringPreferencesKey(searchKey(profile))
+        p[key] = (listOf(q.trim()) + readSearches(p[key])).distinct().take(10).joinToString("\n")
+    }
+
+    suspend fun clearSearchHistory(profile: String) = context.store.edit { p ->
+        if (!ViewAs.on) p.remove(stringPreferencesKey(searchKey(profile)))
+    }
+
+    suspend fun removeSearch(profile: String, q: String) = context.store.edit { p ->
+        if (ViewAs.on) return@edit
+        val key = stringPreferencesKey(searchKey(profile))
+        p[key] = readSearches(p[key]).filterNot { it == q }.joinToString("\n")
     }
 
     suspend fun setActivity(
@@ -98,3 +111,6 @@ class LocalSettings(private val context: Context) {
         p.remove(K.actAllowed); p.remove(K.actProfile)
     }
 }
+
+internal fun searchKey(profile: String) = "search_history.$profile"
+internal fun readSearches(raw: String?) = raw.orEmpty().lines().filter { it.isNotBlank() }.distinct().take(10)

@@ -174,7 +174,7 @@ fun PorchRoot() {
                 // the owner's read-only view: the same app, started fresh as the other person
                 val view by com.porch.app.data.ViewAs.now.collectAsState()
                 androidx.compose.runtime.key(view?.session, s.me.accountId) {   // another account starts fresh too: "Starting" can pass too quickly to be drawn, and its open menu stayed (Dec 2026)
-                    view?.let { v -> com.porch.app.ui.profile.ViewFrame(v.profile) { MainScreen() } } ?: MainScreen()
+                    view?.let { v -> com.porch.app.ui.profile.ViewFrame(v.profile) { MainScreen() } } ?: com.porch.app.ui.home.WelcomeFirst { MainScreen() }
                 }
                 // "Add another account": over the app, which waits underneath
                 val adding by com.porch.app.data.Accounts.adding.collectAsState()
@@ -222,7 +222,7 @@ fun MainScreen() {
     val context = LocalContext.current
     val snackbar = remember { SnackbarHostState() }
     fun write(to: ComposeRoute) { if (com.porch.app.data.ViewAs.on) AppState.toast("This is a read-only view: you can't post here.") else nav.navigate(to) }
-    com.porch.app.notify.BackgroundRunPrompt()
+    if (!com.porch.app.ui.home.Welcome.isNew(AppState.me, days = 1)) com.porch.app.notify.BackgroundRunPrompt()   // the first day asks for nothing more
     val entry by nav.currentBackStackEntryAsState()
     val dest = entry?.destination
     val onTab = dest == null || dest.hasRoute(HomeRoute::class)
@@ -234,7 +234,9 @@ fun MainScreen() {
     val meId = AppState.me?.id
     LaunchedEffect(meId) {
         if (meId != null) { com.porch.app.data.MiniApps.tasks.open(meId, com.porch.app.data.MiniTable.AWHILE); com.porch.app.data.MiniApps.events.open(meId, com.porch.app.data.MiniTable.AWHILE); com.porch.app.data.MiniApps.notes.open(meId, com.porch.app.data.MiniTable.AWHILE)
-            com.porch.app.data.MiniApps.streaks.open(meId, com.porch.app.data.MiniTable.AWHILE); com.porch.app.data.MiniApps.streakLogs.open(meId, com.porch.app.data.MiniTable.AWHILE) }
+            com.porch.app.data.MiniApps.plans.open(meId, com.porch.app.data.MiniTable.AWHILE)
+            com.porch.app.data.MiniApps.streaks.open(meId, com.porch.app.data.MiniTable.AWHILE); com.porch.app.data.MiniApps.streakLogs.open(meId, com.porch.app.data.MiniTable.AWHILE)
+            com.porch.app.notify.Reminders.openCards(meId) }
     }
     val scope = rememberCoroutineScope()
     val pager = androidx.compose.foundation.pager.rememberPagerState { tabs.size }
@@ -250,7 +252,7 @@ fun MainScreen() {
     }
     var askNotifications by remember { mutableStateOf(false) }
 
-    LaunchedEffect(Unit) { AppState.messages.collect { snackbar.showSnackbar(it) } }
+    LaunchedEffect(Unit) { AppState.messages.collect { if (com.porch.app.ui.components.MessagePlaces.none) snackbar.showSnackbar(it) } }
     LaunchedEffect(Unit) {
         AppState.actions.collect { a ->
             launch {
@@ -262,11 +264,15 @@ fun MainScreen() {
     // Came back from "Display over other apps" after allowing it: chat heads go on.
     androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
         if (com.porch.app.ui.components.Setup.finishPending(context)) AppState.toast("Chat heads are on")
-        AppState.recheck()
+        AppState.recheck(); AppState.recheckBan(soon = true)
         AppState.bumpChats()   // catch up on messages that came while away
         checkForUpdate()       // each time the app opens, at most once an hour
     }
     LaunchedEffect(Unit) { AppState.quoteRequests.collect { write(ComposeRoute(quoteOf = it)) } }
+    com.porch.app.ui.home.PostToStory()
+    com.porch.app.ui.settings.StatusClock()
+    com.porch.app.ui.components.ShareIntoPorch(onPost = { write(ComposeRoute()) })
+    com.porch.app.ui.profile.QrCardHere()
     LaunchedEffect(Unit) { AppState.composeRequests.collect { write(ComposeRoute()) } }
 
     // Push: save this phone's address, and ask for permission once, after sign-in (not at first launch).
@@ -278,7 +284,7 @@ fun MainScreen() {
         val s = PorchApp.settings.current()
         // Notifications and chat heads: offered together, only while one is off (a few times at most).
         kotlinx.coroutines.delay(1500)
-        if (!com.porch.app.data.ViewAs.on && com.porch.app.ui.components.Setup.shouldShow(context)) {
+        if (!com.porch.app.data.ViewAs.on && !com.porch.app.ui.home.Welcome.isNew(AppState.me, days = 1) && com.porch.app.ui.components.Setup.shouldShow(context)) {
             com.porch.app.ui.components.Setup.markShown(context)
             askNotifications = true
         }
@@ -298,9 +304,10 @@ fun MainScreen() {
             "game" -> id?.let { nav.navigate(GameRoute(it)) }
             "g" -> id?.let { nav.navigate(GroupRoute(it)) }
             "tag" -> id?.let { nav.navigate(TagRoute(it)) }
-            "apps" -> id?.takeIf { it in setOf("notes", "tasks", "calendar", "wallet", "prayer", "games", "streaks", "coins", "shop", "trip") }?.let { nav.navigate(MiniAppRoute(it)) { launchSingleTop = true } }
+            "apps" -> id?.takeIf { it in setOf("notes", "tasks", "calendar", "wallet", "prayer", "games", "streaks", "coins", "shop", "trip", "browser") }?.let { if (it == "browser") com.porch.app.ui.apps.browser.PorchLinks.fromHome(context, uri.getQueryParameter("open")); nav.navigate(MiniAppRoute(it)) { launchSingleTop = true } }
             "notifications" -> nav.navigate(NotificationsRoute) { launchSingleTop = true }
             "friends" -> goTab(FriendsRoute)
+            "chats" -> goTab(ChatsRoute)
             "update" -> update = runCatching { UpdateChecker.check() }.getOrNull().also { if (it == null) AppState.toast("You have the newest version.") }
         }
     }
@@ -338,7 +345,12 @@ fun MainScreen() {
                         }
                     }
                 }
-                SnackbarHost(snackbar)
+                SnackbarHost(snackbar, when {
+                    dest?.hasRoute(ChatRoute::class) == true -> Modifier.imePadding().padding(bottom = com.porch.app.ui.components.ABOVE_BOX)
+                    // over the round button on Home and Chats, not on top of it
+                    onTab && tabs[pager.currentPage].route.let { it == HomeRoute || it == ChatsRoute } -> Modifier.padding(bottom = 76.dp)
+                    else -> Modifier
+                })
             }
         },
         bottomBar = {
@@ -375,6 +387,7 @@ fun MainScreen() {
         val group: (String) -> Unit = { nav.navigate(GroupRoute(it)) }
         // The bottom bar's space is kept by each tab screen itself, so opening a screen
         // on top never makes the page underneath jump while the bar slides away.
+        com.porch.app.ui.apps.browser.LinksInBrowser { nav.navigate(MiniAppRoute("browser")) { launchSingleTop = true } }
         val tabPad = TabBarHeight + 0.5.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
         NavHost(
             nav, startDestination = HomeRoute,
@@ -409,7 +422,10 @@ fun MainScreen() {
                     })
                 }
                 FriendsRoute -> FriendsScreen(profile, onFindPeople = { nav.navigate(SearchRoute) })
-                ChatsRoute -> ChatsScreen(chat, onNewChat = { nav.navigate(NewChatRoute) }, onNotificationSettings = { nav.navigate(SettingsSectionRoute("notifications")) })
+                ChatsRoute -> {
+                    com.porch.app.ui.chats.ChatBell.Looked(here = pager.settledPage == n)
+                    ChatsScreen(chat, onNewChat = { nav.navigate(NewChatRoute) }, onNotificationSettings = { nav.navigate(SettingsSectionRoute("notifications")) }, onOpenProfile = profile)
+                }
                 AppsRoute -> {
                     com.porch.app.ui.apps.AppsScreen(onOpen = { app ->
                         if (app == com.porch.app.ui.apps.MiniApp.Notes) nav.navigate(MiniAppRoute("notes"))
@@ -436,6 +452,7 @@ fun MainScreen() {
                     "wallet" -> com.porch.app.ui.profile.ViewedApp("wallet", back) { com.porch.app.ui.apps.WalletScreen(back) }
                     "coins" -> com.porch.app.ui.apps.CoinsScreen(back, onOpenPost = { id -> nav.navigate(PostRoute(id)) }, onShop = { nav.navigate(MiniAppRoute("shop")) { launchSingleTop = true } })
                     "shop" -> com.porch.app.ui.apps.ShopScreen(back, onCoins = { nav.navigate(MiniAppRoute("coins")) { launchSingleTop = true } })
+                    "browser" -> com.porch.app.ui.apps.browser.BrowserScreen(back)
                     "trip" -> com.porch.app.ui.apps.TripScreen(back)
                     "prayer" -> com.porch.app.ui.apps.PrayerScreen(back)
                     "streaks" -> com.porch.app.ui.apps.StreaksScreen(back, onOpenChats = { goTab(ChatsRoute) })
@@ -446,7 +463,11 @@ fun MainScreen() {
             }
             page<GameRoute> { entry ->
                 com.porch.app.ui.apps.GameScreen(entry.toRoute<GameRoute>().id, back, onOpenProfile = profile,
-                    onOpenGame = { id -> nav.navigate(GameRoute(id)) { popUpTo<GameRoute> { inclusive = true } } })
+                    onOpenGame = { id -> nav.navigate(GameRoute(id)) {
+                        // a game opened from the Coin match page goes back there; any other takes the place of the one before
+                        if (!com.porch.app.ui.apps.isCoinsPage(entry.toRoute<GameRoute>().id)) popUpTo<GameRoute> { inclusive = true }
+                        launchSingleTop = id == com.porch.app.ui.apps.COINS_PAGE
+                    } })
             }
             page<NoteRoute> { com.porch.app.ui.apps.NoteEditor(it.toRoute<NoteRoute>().id, onBack = back) }
             page<ProfileRoute> {
@@ -457,8 +478,8 @@ fun MainScreen() {
             page<ProfilePreviewRoute> { com.porch.app.ui.profile.ProfilePreviewScreen(back) }
             page<SavedPostsRoute> { SavedPostsScreen(back, profile, post) }
             page<TagRoute> { com.porch.app.ui.home.TagScreen(it.toRoute<TagRoute>().tag, back, profile, post) }
-            page<PostRoute> { PostScreen(it.toRoute<PostRoute>().id, back, profile) }
-            page<ChatRoute> { ChatScreen(it.toRoute<ChatRoute>().chatId, back, profile, onOpenPost = post, onOpenSettings = { s -> nav.navigate(SettingsSectionRoute(s)) }) }
+            page<PostRoute> { PostScreen(it.toRoute<PostRoute>().id, back, profile, post) }
+            page<ChatRoute> { ChatScreen(it.toRoute<ChatRoute>().chatId, back, profile, onOpenPost = post, onOpenSettings = { s -> nav.navigate(SettingsSectionRoute(s)) }, onOpenChat = { id -> nav.navigate(ChatRoute(id)) }) }
             page<GroupRoute> { GroupScreen(it.toRoute<GroupRoute>().slug, back, profile, post, onCompose = { id -> write(ComposeRoute(id)) }) }
             page<ComposeRoute> { val r = it.toRoute<ComposeRoute>(); ComposeScreen(r.communityId, onDone = back, quoteOf = r.quoteOf) }
             page<NewChatRoute> {
@@ -481,6 +502,8 @@ fun MainScreen() {
         }
     }
 
+    com.porch.app.ui.apps.browser.BrowserBubble { nav.navigate(MiniAppRoute("browser")) { launchSingleTop = true } }
+    com.porch.app.ui.apps.GameSearchBubble { nav.navigate(GameRoute(it)) }
     update?.let { u -> UpdateDialog(u, onDismiss = { skipped = u.versionCode; update = null }) }
     if (askNotifications) com.porch.app.ui.components.SetupSheet(onDismiss = {
         askNotifications = false

@@ -57,7 +57,7 @@ android {
 
         buildConfigField("String", "SUPABASE_URL", quoted(setting("SUPABASE_URL", "VITE_SUPABASE_URL")))
         buildConfigField("String", "SUPABASE_ANON_KEY", quoted(setting("SUPABASE_ANON_KEY", "VITE_SUPABASE_ANON_KEY")))
-        buildConfigField("String", "SITE_URL", quoted(setting("SITE_URL", "VITE_SITE_URL", default = "https://porch-alpha.vercel.app")))
+        buildConfigField("String", "SITE_URL", quoted(setting("SITE_URL", "VITE_SITE_URL", default = "https://porch.bd")))
         // Porch's photo helper at Cloudflare (cloudflare/README.md); the website has the same address in src/config.js
         buildConfigField("String", "PHOTOS_URL", quoted(setting("PHOTOS_URL", "VITE_PHOTOS_URL", default = "https://porch-photos.porch-bd.workers.dev")))
         buildConfigField("String", "UPDATE_MANIFEST_URL", quoted(setting("UPDATE_MANIFEST_URL")))
@@ -105,11 +105,14 @@ android {
     }
     packaging {
         resources.excludes += setOf("/META-INF/{AL2.0,LGPL2.1}", "/META-INF/versions/9/previous-compilation-data.bin")
+        // Calls need WebRTC, which is big: only for real phones (arm), and packed tight so the download stays small.
+        jniLibs.useLegacyPackaging = true
+        jniLibs.excludes += setOf("lib/x86/libjingle_peerconnection_so.so", "lib/x86_64/libjingle_peerconnection_so.so")
     }
     // Screenshot tests draw screens on the computer (no phone needed).
     testOptions {
         unitTests.isIncludeAndroidResources = true
-        unitTests.all { it.systemProperty("roborazzi.test.record", "true") }
+        unitTests.all { it.systemProperty("roborazzi.test.record", "true"); it.maxHeapSize = "2g" }   // half a GB, the usual, was too little (Dec 2026)
     }
     lint {
         // Only one question, and it must pass: does Porch use anything that older phones (Android 8 and up) don't have?
@@ -162,6 +165,8 @@ dependencies {
     implementation(libs.androidx.work)
     implementation(libs.androidx.datastore)
     implementation(libs.androidx.splashscreen)
+    // the Browser: private tabs and dark pages, on phones that can do them
+    implementation(libs.androidx.webkit)
 
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)
@@ -177,6 +182,17 @@ dependencies {
     implementation(libs.supabase.storage)
     implementation(libs.ktor.okhttp)
 
+    // voice calls: Google's WebRTC
+    implementation(libs.webrtc)
+
+    // videos: playing them, and shrinking and cutting them on the phone
+    implementation(libs.media3.player)
+    implementation(libs.media3.transformer)
+    implementation(libs.media3.effect)
+
+    // QR cards: zxing makes the code and reads one from a photo; Google's scanner reads with the camera, so Porch needs no camera permission.
+    implementation(libs.zxing)
+    implementation(libs.code.scanner)
     implementation(libs.coil.compose)
     implementation(libs.coil.network)
     implementation(libs.coil.gif)

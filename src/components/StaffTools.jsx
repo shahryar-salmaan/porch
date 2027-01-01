@@ -9,6 +9,7 @@ import { showError, toast, ask } from '../lib/feedback.jsx';
 import { loadBadgeCatalog } from '../lib/util.js';
 import { BADGE_ICONS } from '../config.js';
 import { Icon } from './Icons.jsx';
+import { BadgeArt } from './Bits.jsx';
 
 // Stop someone sending messages, comments or posts (for a few days or until lifted).
 export function RestrictTools({ profile }) {
@@ -26,7 +27,7 @@ export function RestrictTools({ profile }) {
       no_comments: !!active?.no_comments,
       no_posts: !!active?.no_posts,
       days: '',
-      reason: active?.reason || '',
+      reason: active?.told || '',
     });
   }, [profile.id]);
   useEffect(() => { load(); }, [load]);
@@ -34,7 +35,7 @@ export function RestrictTools({ profile }) {
   async function save() {
     setBusy(true);
     const days = parseInt(form.days, 10);
-    const { error } = await supabase.rpc('set_restrictions', {
+    const { error } = await supabase.rpc('limit_person', {
       p_profile: profile.id,
       p_messages: form.no_messages,
       p_comments: form.no_comments,
@@ -79,6 +80,7 @@ export function RestrictTools({ profile }) {
           onChange={(e) => setForm({ ...form, reason: e.target.value })} style={{ flex: 1, minWidth: 180 }} />
         <button className="btn small" disabled={busy} onClick={save}>{t('saveRestrictions')}</button>
       </div>
+      <p className="muted small">{t('restrictBan')}</p>
     </div>
   );
 }
@@ -137,7 +139,7 @@ export function BadgeTools({ profile, badges, onChanged }) {
           const has = (earned || badges).includes(b.key);
           return (
             <button key={b.key} className={`btn small ${has ? 'primary' : ''}`} onClick={() => toggle(b.key, !has)} title={b.description}>
-              <Icon name={b.icon} size={15} /> {b.name}{has ? ' ✓' : ''}
+              <BadgeArt name={b.icon} size={18} /> {b.name}{has ? ' ✓' : ''}
             </button>
           );
         })}
@@ -182,7 +184,7 @@ export function BadgeManager() {
       <p className="small muted">{t('badgeManagerHint')}</p>
       {Object.values(catalog).map((b) => (
         <div key={b.key} className="row between badge-row">
-          <span className="badge-chip"><Icon name={b.icon} size={15} /> {b.name}</span>
+          <span className="badge-chip"><BadgeArt name={b.icon} size={18} /> {b.name}</span>
           <span className="small muted grow">{b.description}</span>
           {!b.automatic && (
             <>
@@ -203,7 +205,7 @@ export function BadgeManager() {
           <div className="row wrap icon-pick">
             {BADGE_ICONS.map((i) => (
               <button type="button" key={i} className={`btn icon-only ${form.icon === i ? 'primary' : ''}`} onClick={() => setForm({ ...form, icon: i })} aria-label={i}>
-                <Icon name={i} size={18} />
+                <BadgeArt name={i} size={26} />
               </button>
             ))}
           </div>
@@ -211,38 +213,6 @@ export function BadgeManager() {
         <div className="row"><button className="btn primary">{t('saveBadge')}</button></div>
       </form>
     </section>
-  );
-}
-
-// Write to one person as "Porch" (a private notice in their notifications, plus a phone push).
-export function NoticeTool({ profile }) {
-  const t = useT();
-  const [open, setOpen] = useState(false);
-  const [title, setTitle] = useState('');
-  const [body, setBody] = useState('');
-  const [busy, setBusy] = useState(false);
-  async function send() {
-    setBusy(true);
-    const { error } = await supabase.rpc('send_notice', { p_profile: profile.id, p_title: title.trim(), p_body: body.trim() });
-    setBusy(false);
-    if (error) return showError(error, /send_notice|function/i.test(error.message) ? t('needUpdate022') : null);
-    toast(t('noticeSent'));
-    setTitle(''); setBody(''); setOpen(false);
-  }
-  if (!open) {
-    return <button className="btn small" onClick={() => setOpen(true)}><Icon name="send" size={16} /> {t('sendNotice')}</button>;
-  }
-  return (
-    <div className="staff-block">
-      <h4><Icon name="send" size={16} /> {t('sendNotice')}</h4>
-      <p className="muted small">{t('sendNoticeHelp')}</p>
-      <input className="input" maxLength={120} placeholder={t('noticeTitle')} value={title} onChange={(e) => setTitle(e.target.value)} />
-      <textarea className="input" rows={4} maxLength={2000} placeholder={t('noticeBody')} value={body} onChange={(e) => setBody(e.target.value)} />
-      <div className="row gap">
-        <button className="btn small primary" disabled={busy || !title.trim() || !body.trim()} onClick={send}>{t('send')}</button>
-        <button className="btn small ghost" onClick={() => setOpen(false)}>{t('cancel')}</button>
-      </div>
-    </div>
   );
 }
 

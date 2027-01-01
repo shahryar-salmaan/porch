@@ -132,7 +132,7 @@ fun ChatInfoScreen(
                     LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                         items(members.sortedByDescending { it.role == "admin" }, key = { it.profileId }) { m ->
                             val p = m.profile
-                            Column(Modifier.width(68.dp).clip(RoundedCornerShape(12.dp)).clickable(enabled = p != null) { p?.let { actions.onOpenMember(it.username) } },
+                            Column(Modifier.width(68.dp).clip(RoundedCornerShape(12.dp)).clickable(enabled = p != null) { actions.onOpenMember(m.profileId) },
                                 horizontalAlignment = Alignment.CenterHorizontally) {
                                 Avatar(p?.avatarUrl, p?.displayName ?: "?", 56.dp)
                                 Spacer(Modifier.height(4.dp))
@@ -193,7 +193,7 @@ fun ChatInfoScreen(
     }
 
     viewing?.let { m ->
-        val all = remember(m) { photos.orEmpty().flatMap { x -> x.photoUrls.map { it to x.id } } }
+        val all = remember(m) { photos.orEmpty().filter { it.video == null }.flatMap { x -> x.photoUrls.map { it to x.id } } }
         val start = all.indexOfFirst { it.second == m.id }
         if (start >= 0) com.porch.app.ui.components.PhotoViewer(all.map { it.first }, start, onDismiss = { viewing = null }, link = { attachmentUrl(it) }) { at ->
             TextButton(onClick = { viewing = null; actions.onJump(all[at].second) }) { Text("Go to message") }

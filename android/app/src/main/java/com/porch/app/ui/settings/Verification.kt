@@ -307,7 +307,7 @@ private fun IdPicture(bytes: ByteArray, title: String, modifier: Modifier, own: 
 @Composable
 internal fun VerificationTab(onOpenProfile: (String) -> Unit) {
     var part by rememberSaveable { mutableStateOf(0) }
-    PillTabs(listOf("Requests", "Everyone with a badge"), part, { part = it })
+    PillTabs(listOf("Requests", "Everyone verified"), part, { part = it })
     if (part == 0) VerificationQueue(onOpenProfile) else Recheck(onOpenProfile)
 }
 
@@ -319,6 +319,8 @@ private fun VerificationQueue(onOpenProfile: (String) -> Unit) {
     var reload by remember { mutableStateOf(0) }
     var declining by remember { mutableStateOf<VerifyQueueItem?>(null) }
     var opening by remember { mutableStateOf<VerifyQueueItem?>(null) }
+    var writing by remember { mutableStateOf<VerifyQueueItem?>(null) }
+    val asPorch = AppState.me?.can("notice.send") == true
     var busy by remember { mutableStateOf(false) }
     LaunchedEffect(reload) {
         attempt { Repo.verificationQueue() }
@@ -351,14 +353,15 @@ private fun VerificationQueue(onOpenProfile: (String) -> Unit) {
     when {
         list == null -> Loading(Modifier.fillMaxWidth().height(160.dp))
         list.isEmpty() -> Note("No verification requests right now.")
-        else -> list.forEach { r -> RequestCard(r, owner, busy, { onOpenProfile(r.username) }, { review(r, true) }, { declining = r }, { opening = r }, { message(r) }) }
+        else -> list.forEach { r -> RequestCard(r, owner, busy, { onOpenProfile(r.username) }, { review(r, true) }, { declining = r }, { opening = r }, { message(r) }, onAsPorch = if (asPorch) ({ writing = r }) else null) }
     }
     declining?.let { r -> ReasonDialog("Decline ${r.displayName}?", "They'll be told it was declined. A short reason helps them try again.", "Decline", busy, { declining = null }) { review(r, false, it) } }
+    writing?.let { r -> MessageAsPorch(r.profileId, r.displayName, r.username, badge = true) { writing = null } }
     opening?.let { r -> IdCheck(r, onClose = { opening = null }, onDone = { opening = null; reload++ }) }
 }
 
 @Composable
-internal fun RequestCard(r: VerifyQueueItem, owner: Boolean, busy: Boolean, onProfile: () -> Unit, onApprove: () -> Unit, onDecline: () -> Unit, onOpenId: () -> Unit, onMessage: () -> Unit = {}) {
+internal fun RequestCard(r: VerifyQueueItem, owner: Boolean, busy: Boolean, onProfile: () -> Unit, onApprove: () -> Unit, onDecline: () -> Unit, onOpenId: () -> Unit, onMessage: () -> Unit = {}, onAsPorch: (() -> Unit)? = null) {
     StaffCard {
         PersonLine(r.avatarUrl, r.displayName, null, "@${r.username} · ${wants(r.kind)} · ${timeAgo(r.createdAt)}", onProfile)
         Soft("${r.followers} followers · ${r.posts} posts · joined ${dateText(r.profileCreatedAt)}" + (if (r.previousDeclines > 0) " · declined ${r.previousDeclines}× before" else ""))
@@ -373,6 +376,7 @@ internal fun RequestCard(r: VerifyQueueItem, owner: Boolean, busy: Boolean, onPr
                 Button(enabled = !busy, onClick = onApprove, contentPadding = Slim) { Text("Approve") }
                 if (!r.isMine && !r.isPage) OutlinedButton(enabled = !busy, onClick = onMessage, contentPadding = Slim) { Text("Message") }
                 OutlinedButton(enabled = !busy, onClick = onDecline, contentPadding = Slim) { Text("Decline") }
+                if (!r.isMine && onAsPorch != null) OutlinedButton(enabled = !busy, onClick = onAsPorch, contentPadding = Slim) { Text("Message as Porch") }
             }
             owner -> { Soft("Opening it needs a code from your authenticator app and is recorded."); Buttons { Button(onClick = onOpenId) { Text("Open the ID") } } }
             else -> Soft("They sent an official ID. Only the owner can open it and decide.")
@@ -410,6 +414,7 @@ private fun IdCheck(r: VerifyQueueItem, onClose: () -> Unit, onDone: () -> Unit)
     }
     LaunchedEffect(Unit) { open() }
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, securePolicy = SecureFlagPolicy.SecureOn)) {
+        com.porch.app.ui.components.MessagesHere()
         Scaffold(topBar = {
             TopAppBar(navigationIcon = { IconButton(onClick = onClose) { Icon(PorchIcons.Close, "Close") } }, title = { Text("Check ID", maxLines = 1) })
         }) { pad ->
@@ -444,7 +449,7 @@ internal fun IdLook(r: VerifyQueueItem, pictures: List<ByteArray>, busy: Boolean
 private fun Recheck(onOpenProfile: (String) -> Unit) {
     val scope = rememberCoroutineScope()
     var rows by remember { mutableStateOf(StaffCache.badges) }
-    var all by rememberSaveable { mutableStateOf(false) }
+    var all by rememberSaveable { mutableStateOf(true) }   // everyone who has one (the owner's wish)
     var removing by remember { mutableStateOf<VerifiedProfile?>(null) }
     var busy by remember { mutableStateOf<String?>(null) }
     fun put(list: List<VerifiedProfile>) { rows = list; StaffCache.badges = list }
@@ -468,11 +473,11 @@ private fun Recheck(onOpenProfile: (String) -> Unit) {
 internal fun RecheckBody(rows: List<VerifiedProfile>, all: Boolean, busy: String?, owner: Boolean, onAll: () -> Unit, onOpenProfile: (String) -> Unit, onKeep: (VerifiedProfile) -> Unit, onRemove: (VerifiedProfile) -> Unit) {
     val left = rows.filter { it.checkedAt == null }
     Row(Modifier.fillMaxWidth().padding(start = Space.lg, end = Space.sm), verticalAlignment = Alignment.CenterVertically) {
-        Text("${left.size} left to check of ${rows.size}", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        TextButton(onClick = onAll) { Text(if (all) "Only the ones left" else "Show all") }
+        Text("${rows.size} verified" + if (left.isEmpty()) "" else " · ${left.size} to check", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (left.isNotEmpty() || !all) TextButton(onClick = onAll) { Text(if (all) "Only to check" else "Show all") }
     }
     val list = if (all) rows else left
-    if (list.isEmpty()) Note("Everyone has been checked.")
+    if (list.isEmpty()) Note(if (all) "Nobody is verified yet." else "Everyone has been checked.")
     list.forEach { p ->
         StaffCard {
             PersonLine(p.avatarUrl, p.displayName, p.verified, "@${p.username} · ${if (p.verified == "person") "Old blue badge" else verifiedWords(p.verified)}") { onOpenProfile(p.username) }

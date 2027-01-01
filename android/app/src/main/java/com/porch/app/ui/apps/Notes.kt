@@ -115,6 +115,8 @@ private fun noteBg(name: String): Color {
 private fun Color.luminance() = 0.2126f * red + 0.7152f * green + 0.0722f * blue
 
 internal fun MiniNote.isEmpty() = title.isBlank() && body.isBlank() && checklist.orEmpty().all { it.t.isBlank() }
+/** What "All notes" shows: a note opened and left empty is hidden there, so it is not counted anywhere either. */
+internal fun inNotes(n: MiniNote) = !n.archived && !n.isEmpty()
 
 /** Where a note stands when arranged by hand: its own place, or when it was made (so new ones come first). */
 internal fun placeOf(n: MiniNote): Double = n.position ?: com.porch.app.data.parseInstant(n.createdAt)?.let { it.toEpochMilli() / 1000.0 } ?: 1e12
@@ -383,16 +385,16 @@ fun NotesScreen(onBack: () -> Unit) {
     fun count(n: Int) = n.takeIf { it > 0 }?.toString()
     when (sheet) {
         "menu" -> com.porch.app.ui.components.PorchSheet("Notes", onDismiss = { sheet = null }) { close ->
-            Pick(PorchIcons.Note, "All notes", section == "notes" && label == null, count(all.count { !it.archived && !it.isEmpty() })) { close { go("notes") } }
+            Pick(PorchIcons.Note, "All notes", section == "notes" && label == null, count(all.count(::inNotes))) { close { go("notes") } }
             Pick(PorchIcons.Bell, "Reminders", section == "reminders", count(all.count { it.reminderAt != null })) { close { go("reminders") } }
-            Pick(PorchIcons.Archive, "Archive", section == "archive", count(all.count { it.archived })) { close { go("archive") } }
+            Pick(PorchIcons.Archive, "Archive", section == "archive", count(all.count { it.archived && !it.isEmpty() })) { close { go("archive") } }
             if (!looking) Pick(PorchIcons.Trash, "Trash", trash) { close { go("trash") } }
             if (labels.isNotEmpty()) {
                 Row(Modifier.padding(start = Space.xl, end = Space.md, top = Space.sm), verticalAlignment = Alignment.CenterVertically) {
                     Text("Labels", Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (!looking) TextButton(onClick = { close { sheet = "labels" } }) { Text("Edit") }
                 }
-                labels.forEach { l -> Pick(PorchIcons.Tag, l, section == "notes" && label == l, count(all.count { l in it.labels && !it.archived })) { close { go("notes"); label = l } } }
+                labels.forEach { l -> Pick(PorchIcons.Tag, l, section == "notes" && label == l, count(all.count { l in it.labels && inNotes(it) })) { close { go("notes"); label = l } } }
             }
         }
         "sort" -> com.porch.app.ui.components.PorchSheet("Sort by", onDismiss = { sheet = null }) { close ->
@@ -750,6 +752,13 @@ fun NoteEditor(id: String?, kind: String = "note", label: String? = null, still:
                                     context.startActivity(android.content.Intent.createChooser(
                                         android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, noteText(note)), "Share note"))
                                 }, leadingIcon = { Icon(PorchIcons.Share, null) })
+                                taskFrom(note, "")?.let {
+                                    DropdownMenuItem({ Text("Make a task") }, {
+                                        menu = false
+                                        MiniApps.tasks.put(taskFrom(note, MiniApps.newId())!!)
+                                        AppState.toast("Added to your tasks", "Open") { com.porch.app.ui.PendingLink.uri.value = android.net.Uri.parse("porch://apps/tasks") }
+                                    }, leadingIcon = { Icon(PorchIcons.Done, null) })
+                                }
                                 if (!note.isEmpty()) DropdownMenuItem({ Text("Make a copy") }, {
                                     menu = false
                                     MiniApps.notes.put(note.copy(id = MiniApps.newId(), title = if (note.title.isBlank()) "" else (note.title.take(190) + " (copy)"), pinned = false, reminderAt = null, position = null, createdAt = java.time.Instant.now().toString(), updatedAt = null))

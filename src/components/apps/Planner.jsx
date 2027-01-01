@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useMemo } from 'react';
 import { supabase } from '../../supabase.js';
 import { useApp } from '../../lib/live.js';
 import { useT } from '../../lib/i18n.jsx';
 import { ask, toastAction } from '../../lib/feedback.jsx';
 import { viewAs } from '../../lib/viewAs.js';
 import { newId, save, useRows } from '../../lib/apps/store.js';
+import { balance, cardsDue, moneyDays } from '../../lib/apps/wallet.js';
 import { EVENT_COLORS, REPEATS, TASK_GROUPS, birthdaysOn, eventColor, happensOn, holiday, parseQuick, sameDayIn, taskGroup, taskOrder, ticked } from '../../lib/apps/planner.js';
 import { addDays, clock, dayLabel, isoDay, isoTime, monthGrid, showDay } from '../../lib/apps/dates.js';
 import { startsHere } from '../../lib/apps/start.js';
@@ -13,6 +14,7 @@ import { AppHead, Chips, Empty, MonthBar, Sheet, Waiting } from './Shared.jsx';
 
 export const TASK_BLUE = '#2f80ed', BIRTHDAY_PINK = '#e5489f';
 const HOLIDAY_GREEN = '#1fa35b';
+const MONEY_AMBER = '#d9a300';
 const FLAG = ['', '#f5a623', '#e5484d'];
 /** Ticks a task, with a way back. A repeating one says when it comes again. */
 export function tick(task, t) {
@@ -98,13 +100,14 @@ function QuickAdd({ list }) {
     setText(''); setPlain(false);
   }
   return (
-    <form className="ma-quick" onSubmit={add}>
+    <form className={`ma-quick ${text || due ? 'open' : ''}`} onSubmit={add}>
       <div className="row">
         <input className="input grow" maxLength={300} placeholder={t('ma_addTask')} aria-label={t('ma_addTask')} ref={field} value={text} onChange={(e) => setText(e.target.value)} />
         <button className="btn primary" disabled={!text.trim()}><Icon name="plus" size={18} /> {t('ma_add')}</button>
       </div>
       {bits.length > 0 && <div className="ma-read"><Icon name="sparkles" size={16} /> <strong>{bits.join(' · ')}</strong> <button type="button" className="link small" onClick={() => setPlain(true)}>{t('ma_keepWords')}</button></div>}
-      <div className="chip-row ma-chips">
+      <div className="chip-row ma-chips quick-when">
+        <span className="muted small">{t('ma_when')}</span>
         <button type="button" className={`chip ${due === today ? 'on' : ''}`} onClick={() => setDue(due === today ? '' : today)}>{t('ma_today')}</button>
         <button type="button" className={`chip ${due === tomorrow ? 'on' : ''}`} onClick={() => setDue(due === tomorrow ? '' : tomorrow)}>{t('ma_tomorrow')}</button>
         <input type="date" className="ma-date" aria-label={t('ma_date')} value={due} onChange={(e) => setDue(e.target.value)} />
@@ -173,6 +176,13 @@ function TaskSheet({ start, lists, onClose }) {
   );
 }
 
+/** Cards to pay, for the Calendar. On the page only when a card has its day, so nobody else loads every entry. */
+function CardDays({ accounts, who, onCards }) {
+  const { rows, ready } = useRows('wallet_entries', who), today = isoDay();
+  useEffect(() => { if (ready) onCards(cardsDue(accounts, Object.fromEntries(accounts.map((a) => [a.id, balance(a, rows)])), rows, today)); }, [accounts, rows, ready, today, onCards]);
+  return null;
+}
+
 /** A month at a glance: your events, tasks with a date and friends' birthdays, and the chosen day's plan. */
 export function Calendar() {
   const t = useT();
@@ -180,6 +190,11 @@ export function Calendar() {
   const events = useRows('mini_events', me.id), tasks = useRows('mini_tasks', me.id);
   const birthdays = useBirthdays();
   const today = isoDay();
+  // bills and debts from the Wallet, on their days; the amounts stay there
+  const plans = useRows('wallet_plans', me.id).rows;
+  const accounts = useRows('wallet_accounts', me.id).rows, [cards, setCards] = useState([]);
+  const money = useMemo(() => moneyDays([...plans, ...cards], addDays(today, 395)), [plans, cards, today]);
+  const moneyKind = (p) => t(p.kind === 'lent' ? 'ma_owesYou' : p.kind === 'borrowed' ? 'ma_youOwe' : p.flow === 'income' ? 'ma_incomeDay' : p.card ? 'ma_cardDay' : 'ma_billDay');
   const [day, setDay] = useState(today);
   const [event, setEvent] = useState(null);
   const [task, setTask] = useState(null);
@@ -190,17 +205,18 @@ export function Calendar() {
   const dayEvents = events.rows.filter((e) => happensOn(e, day)).sort((a, b) => ((a.start_time || '') < (b.start_time || '') ? -1 : 1));
   const dayTasks = tasks.rows.filter((x) => x.due_on === day).sort((a, b) => a.done - b.done || taskOrder(a, b));
   const special = holiday(day);
-  const marks = (d) => [...new Set([...events.rows.filter((e) => happensOn(e, d)).map((e) => eventColor(e.color)), tasks.rows.some((x) => !x.done && x.due_on === d) && TASK_BLUE, birthdaysOn(birthdays, d).length > 0 && BIRTHDAY_PINK, holiday(d) && HOLIDAY_GREEN].filter(Boolean))].slice(0, 3);
+  const marks = (d) => [...new Set([...events.rows.filter((e) => happensOn(e, d)).map((e) => eventColor(e.color)), tasks.rows.some((x) => !x.done && x.due_on === d) && TASK_BLUE, money[d] && MONEY_AMBER, birthdaysOn(birthdays, d).length > 0 && BIRTHDAY_PINK, holiday(d) && HOLIDAY_GREEN].filter(Boolean))].slice(0, 3);
   const coming = [];
   for (let i = 1; i <= 45 && coming.length < 5; i++) {
     const d = addDays(day, i);
-    const names = [holiday(d), ...birthdaysOn(birthdays, d).map((b) => t('ma_birthday', { name: b.display_name })), ...events.rows.filter((e) => happensOn(e, d)).map((e) => e.title), ...tasks.rows.filter((x) => !x.done && x.due_on === d).map((x) => x.title)].filter(Boolean);
+    const names = [holiday(d), ...birthdaysOn(birthdays, d).map((b) => t('ma_birthday', { name: b.display_name })), ...events.rows.filter((e) => happensOn(e, d)).map((e) => e.title), ...tasks.rows.filter((x) => !x.done && x.due_on === d).map((x) => x.title), ...(money[d] || []).map((p) => p.name)].filter(Boolean);
     if (names.length) coming.push([d, names, marks(d)[0]]);
   }
   const closeEvent = useCallback(() => setEvent(null), []), closeTask = useCallback(() => setTask(null), []);
   const lists = [...new Set(tasks.rows.map((x) => x.list).filter(Boolean))].sort();
   return (
     <>
+      {accounts.some((a) => a.kind === 'card' && a.due_day && !a.archived) && <CardDays accounts={accounts} who={me.id} onCards={setCards} />}
       <AppHead title={t('ma_calendar')}>
         <button type="button" className="btn small" onClick={() => setDay(today)}>{t('ma_today')}</button>
         <a className="icon-btn" href="#/apps/tasks" aria-label={t('ma_tasks')} title={t('ma_tasks')}><Icon name="circleCheck" size={22} /></a>
@@ -220,7 +236,7 @@ export function Calendar() {
       </div>
       <h3 className="cal-title">{showDay(day, { weekday: 'long', day: 'numeric', month: 'long' }, t.lang)}</h3>
       <Waiting of={[events, tasks]} />
-      {events.ready && tasks.ready && !special && !cakes.length && !dayEvents.length && !dayTasks.length && <p className="muted">{t('ma_dayEmpty')}</p>}
+      {events.ready && tasks.ready && !special && !cakes.length && !dayEvents.length && !dayTasks.length && !money[day] && <p className="muted">{t('ma_dayEmpty')}</p>}
       {special && <div className="ma-line" style={{ '--tint': HOLIDAY_GREEN }}><span className="grow"><strong>{special}</strong><span className="muted small">{t('ma_bangladesh')}</span></span><Icon name="flag" size={20} /></div>}
       {cakes.map((b) => <a key={b.profile_id} className="ma-line" style={{ '--tint': BIRTHDAY_PINK }} href={`#/u/${encodeURIComponent(b.username)}`}><span className="grow"><strong>{t('ma_birthday', { name: b.display_name })}</strong><span className="muted small">{t('ma_friend')}</span></span><Icon name="cake" size={20} /></a>)}
       {dayEvents.map((e) => (
@@ -229,6 +245,7 @@ export function Calendar() {
           <Icon name="calendar" size={20} />
         </button>
       ))}
+      {(money[day] || []).map((p) => <a key={p.id} className="ma-line" style={{ '--tint': MONEY_AMBER }} href="#/apps/wallet"><span className="grow"><strong>{p.name}</strong><span className="muted small">{moneyKind(p)} · {t('ma_wallet')}</span></span><Icon name="wallet" size={20} /></a>)}
       {dayTasks.map((x) => <TaskRow key={x.id} task={x} onOpen={() => setTask(x)} />)}
       {events.ready && tasks.ready && coming.length > 0 && (
         <section>

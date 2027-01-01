@@ -107,26 +107,26 @@ private val PorchShapes = Shapes(
     extraLarge = RoundedCornerShape(32.dp),
 )
 
-// The font (Inter) is in PorchFont.kt.
+// The font is in PorchFont.kt.
 // Spacing is a little tighter, like iOS. Headlines are a little bolder.
 private val base = Typography()
-private fun TextStyle.inter(spacing: Double) = copy(fontFamily = Inter, letterSpacing = spacing.sp)
+private fun TextStyle.porch(spacing: Double) = copy(fontFamily = PorchFont, letterSpacing = spacing.sp)
 private val PorchType = Typography(
-    displayLarge = base.displayLarge.inter(-1.0),
-    displayMedium = base.displayMedium.inter(-0.8),
-    displaySmall = base.displaySmall.inter(-0.6),
-    headlineLarge = base.headlineLarge.copy(fontWeight = FontWeight.Bold).inter(-0.6),
-    headlineMedium = base.headlineMedium.copy(fontWeight = FontWeight.SemiBold).inter(-0.5),
-    headlineSmall = base.headlineSmall.copy(fontWeight = FontWeight.SemiBold).inter(-0.4),
-    titleLarge = base.titleLarge.copy(fontWeight = FontWeight.Bold).inter(-0.4),
-    titleMedium = base.titleMedium.copy(fontWeight = FontWeight.SemiBold).inter(-0.2),
-    titleSmall = base.titleSmall.inter(-0.1),
-    bodyLarge = TextStyle(fontSize = 15.sp, lineHeight = 21.sp).inter(-0.15),
-    bodyMedium = TextStyle(fontSize = 14.sp, lineHeight = 20.sp).inter(-0.1),
-    bodySmall = base.bodySmall.inter(0.0),
-    labelLarge = base.labelLarge.inter(-0.1),
-    labelMedium = base.labelMedium.inter(0.0),
-    labelSmall = base.labelSmall.inter(0.1),
+    displayLarge = base.displayLarge.porch(-0.4),
+    displayMedium = base.displayMedium.porch(-0.3),
+    displaySmall = base.displaySmall.porch(-0.2),
+    headlineLarge = base.headlineLarge.copy(fontWeight = FontWeight.Bold).porch(-0.2),
+    headlineMedium = base.headlineMedium.copy(fontWeight = FontWeight.SemiBold).porch(-0.15),
+    headlineSmall = base.headlineSmall.copy(fontWeight = FontWeight.SemiBold).porch(-0.1),
+    titleLarge = base.titleLarge.copy(fontWeight = FontWeight.Bold).porch(-0.1),
+    titleMedium = base.titleMedium.copy(fontWeight = FontWeight.SemiBold).porch(0.0),
+    titleSmall = base.titleSmall.porch(0.0),
+    bodyLarge = TextStyle(fontSize = 15.sp, lineHeight = 21.sp).porch(0.0),
+    bodyMedium = TextStyle(fontSize = 14.sp, lineHeight = 20.sp).porch(0.0),
+    bodySmall = base.bodySmall.porch(0.0),
+    labelLarge = base.labelLarge.porch(0.0),
+    labelMedium = base.labelMedium.porch(0.0),
+    labelSmall = base.labelSmall.porch(0.1),
 )
 
 @Composable

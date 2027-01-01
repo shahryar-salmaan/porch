@@ -89,6 +89,7 @@ internal val AUDIT_KINDS: Map<String, AuditKind> = mapOf(
     "post.boost" to AuditKind("content", PorchIcons.Rocket, "Changed the reach of a post by {who}"),
     "report.remove" to AuditKind("content", PorchIcons.Flag, "Handled a report: removed what {who} shared"),
     "report.dismiss" to AuditKind("content", PorchIcons.Flag, "Dismissed a report about {who}"),
+    "report.deleted" to AuditKind("content", PorchIcons.Trash, "Deleted a resolved report about {who} for good"),
     "user.banned" to AuditKind("people", PorchIcons.Block, "Banned {who}"),
     "user.suspended" to AuditKind("people", PorchIcons.Block, "Suspended {who}"),
     "user.unbanned" to AuditKind("people", PorchIcons.Check, "Lifted the ban on {who}"),
@@ -96,8 +97,11 @@ internal val AUDIT_KINDS: Map<String, AuditKind> = mapOf(
     "profile.edited" to AuditKind("people", PorchIcons.Edit, "Edited {who}'s profile"),
     "profile.reach" to AuditKind("people", PorchIcons.Rocket, "Changed how far {who}'s posts reach"),
     "staff.role_changed" to AuditKind("people", PorchIcons.Shield, "Changed {who}'s staff role"),
+    "staff.powers_changed" to AuditKind("people", PorchIcons.Shield, "Changed what {who} may do as staff"),
     "account.recovery_requested" to AuditKind("people", PorchIcons.Key, "Started account recovery for {who}"),
     "notice.sent" to AuditKind("people", PorchIcons.Mail, "Sent a notice to {who}"),
+    "bot.paused" to AuditKind("people", PorchIcons.Bot, "Paused the bot {who}"),
+    "bot.resumed" to AuditKind("people", PorchIcons.Bot, "Let the bot {who} go on"),
     "bot.access_reviewed" to AuditKind("people", PorchIcons.Bot, "Reviewed what the bot {who} can do"),
     "verification.approved" to AuditKind("badges", PorchIcons.Verified, "Verified {who}"),
     "verification.declined" to AuditKind("badges", PorchIcons.Verified, "Declined {who}'s verification request"),
@@ -116,7 +120,15 @@ internal val AUDIT_KINDS: Map<String, AuditKind> = mapOf(
     "announcement.set" to AuditKind("app", PorchIcons.Bell, "Put up the banner"),
     "announcement.cleared" to AuditKind("app", PorchIcons.Bell, "Took the banner down"),
     "broadcast.sent" to AuditKind("app", PorchIcons.Bell, "Sent a message to everyone"),
+    "appeal.accepted" to AuditKind("people", PorchIcons.Undo, "Looked again and lifted what held for {who}"),
+    "appeal.declined" to AuditKind("people", PorchIcons.Undo, "Looked again and kept what holds for {who}"),
+    "problem.new" to AuditKind("people", PorchIcons.Mail, "Opened {who}'s problem report again"),
+    "problem.doing" to AuditKind("people", PorchIcons.Mail, "Is looking into {who}'s problem report"),
+    "problem.done" to AuditKind("people", PorchIcons.Mail, "Finished {who}'s problem report"),
+    "problem.deleted" to AuditKind("people", PorchIcons.Trash, "Deleted {who}'s problem report"),
     "rule.set" to AuditKind("app", PorchIcons.Settings, "Changed a rule"),
+    "username.reserved" to AuditKind("app", PorchIcons.At, "Added a username nobody can take"),
+    "username.released" to AuditKind("app", PorchIcons.At, "Took a word off the usernames nobody can take"),
 )
 private val GROUPS = listOf("all" to "All", "look" to "Investigations", "people" to "People", "content" to "Posts and chats", "badges" to "Verification and badges", "app" to "App")
 
@@ -131,7 +143,7 @@ private fun plain(v: JsonElement?): String = when (v) {
     null, JsonNull -> ""
     is JsonPrimitive -> when (v.content) { "true" -> "yes"; "false" -> "no"; else -> v.content.replace("\\n", "\n") }
     is JsonObject -> v.entries.filter { plain(it.value).isNotBlank() }.joinToString("\n") { (k, x) -> "${label(k)}: ${plain(x)}" }
-    else -> v.toString()
+    is kotlinx.serialization.json.JsonArray -> v.joinToString(", ") { plain(it).replace('.', ' ') }
 }
 private fun label(key: String) = when (key) {
     "post_id", "post" -> "Post number"; "comment_id" -> "Comment number"; "message_id" -> "Message number"; "request_id" -> "Request number"
@@ -151,7 +163,10 @@ internal fun auditDetail(r: AuditRow): String {
         "coins.given", "coins.taken" -> "${s("amount")} coins"
         "broadcast.sent" -> listOf(s("title"), s("recipients").let { if (it.isBlank()) "" else "to $it people" }).filter { it.isNotBlank() }.joinToString(" · ")
         "profile.edited" -> s("changed")
+        "username.reserved", "username.released" -> return s("word")   // as it is, no capital
+        "bot.paused" -> s("reason") + if (s("hours").isBlank()) " · until resumed" else " · ${s("hours")} h"
         "bot.access_reviewed" -> s("what") + if (s("approved") == "yes") " · approved" else " · declined"
+        "verification.approved", "verification.declined", "verification.kept", "verification.removed" -> s("kind").let { if (it.isBlank()) "" else if (it == "identity") "ID badge" else "$it badge" }
         else -> listOf("kind", "name", "group", "title", "body", "key", "boost", "reach").firstNotNullOfOrNull { k -> s(k).ifBlank { null } }.orEmpty()
     }.replaceFirstChar { it.uppercase() }
 }
@@ -162,7 +177,7 @@ internal fun auditFold(rows: List<AuditRow>): List<List<AuditRow>> {
     val out = mutableListOf<MutableList<AuditRow>>()
     rows.forEach { r ->
         val last = out.lastOrNull()?.first()
-        if (last != null && last.action == r.action && last.actorProfile == r.actorProfile && last.targetProfile == r.targetProfile && last.result == r.result &&
+        if (last != null && last.action == r.action && last.actorProfile == r.actorProfile && last.targetProfile == r.targetProfile && last.result == r.result && (last.undoneAt == null) == (r.undoneAt == null) &&
             auditReason(last) == auditReason(r) && auditDetail(last) == auditDetail(r) && localTime(last.createdAt)?.toLocalDate() == localTime(r.createdAt)?.toLocalDate()) out.last() += r
         else out += mutableListOf(r)
     }
@@ -178,9 +193,9 @@ private fun dayName(d: LocalDate?): String = when (d) {
 
 /** Admin → Audit log: who did what, newest first. */
 @Composable
-fun AdminAudit(onOpenProfile: (String) -> Unit) {
+fun AdminAudit(onOpenProfile: (String) -> Unit, actor: String? = null) {
     val scope = rememberCoroutineScope()
-    var rows by rememberLast<List<AuditRow>?>("audit-rows", null)
+    var rows by rememberLast<List<AuditRow>?>("audit-rows${actor.orEmpty()}", null)
     var names by rememberLast<Map<String, String>>("audit-names", emptyMap())
     var error by remember { mutableStateOf<String?>(null) }
     var end by remember { mutableStateOf(false) }
@@ -189,8 +204,9 @@ fun AdminAudit(onOpenProfile: (String) -> Unit) {
     var q by rememberSaveable { mutableStateOf("") }
     var group by rememberSaveable { mutableStateOf("all") }
     var open by remember { mutableStateOf<List<AuditRow>?>(null) }
-    LaunchedEffect(Unit) {
-        attempt { Repo.auditLog() }.onSuccess { (r, n) -> rows = r; names = names + n; end = r.size < Repo.AUDIT_PAGE; error = null }.onFailure { error = Errors.message(it) }
+    var reload by remember { mutableStateOf(0) }
+    LaunchedEffect(reload) {
+        attempt { Repo.auditLog(actor = actor) }.onSuccess { (r, n) -> rows = r; names = names + n; end = r.size < Repo.AUDIT_PAGE; error = null }.onFailure { error = Errors.message(it) }
     }
     fun more(lines: Int) {
         if (lines > show) { show += PAGE; return }
@@ -198,15 +214,16 @@ fun AdminAudit(onOpenProfile: (String) -> Unit) {
         if (loading) return
         loading = true
         scope.launch {
-            attempt { Repo.auditLog(before = last) }
+            attempt { Repo.auditLog(before = last, actor = actor) }
                 .onSuccess { (r, n) -> rows = rows.orEmpty() + r; names = names + n; end = r.size < Repo.AUDIT_PAGE; show += PAGE }.onFailure { AppState.toast(Errors.message(it)) }
             loading = false
         }
     }
-    AuditBody(rows, names, error, end, loading, show, q, { q = it; show = PAGE }, group, { group = it; show = PAGE }, onOpen = { open = it }, onMore = ::more)
+    val owner = AppState.me?.staffRole == "owner"
+    AuditBody(rows, names, error, end, loading, show, q, { q = it; show = PAGE }, group, { group = it; show = PAGE }, onOpen = { open = it }, onMore = ::more, onUndone = if (owner) ({ reload++ }) else null)
     open?.let { fold ->
         PorchSheet("Log details", onDismiss = { open = null }) { close ->
-            AuditDetails(fold, names) { user -> close { onOpenProfile(user) } }
+            AuditDetails(fold, names, if (owner) { { close { reload++ } } } else null) { user -> close { onOpenProfile(user) } }
         }
     }
 }
@@ -215,7 +232,7 @@ private const val PAGE = 40
 @Composable
 internal fun AuditBody(
     rows: List<AuditRow>?, names: Map<String, String>, error: String?, end: Boolean, loading: Boolean, show: Int, q: String, onQ: (String) -> Unit,
-    group: String, onGroup: (String) -> Unit, onOpen: (List<AuditRow>) -> Unit, onMore: (Int) -> Unit,
+    group: String, onGroup: (String) -> Unit, onOpen: (List<AuditRow>) -> Unit, onMore: (Int) -> Unit, onUndone: (() -> Unit)? = null,
 ) {
     val quiet = MaterialTheme.colorScheme.onSurfaceVariant
     val lines = remember(rows, names, q, group) {
@@ -229,12 +246,18 @@ internal fun AuditBody(
         SearchBox(q, onQ, "Search the log")
         PillTabs(GROUPS.map { it.second }, GROUPS.indexOfFirst { it.first == group }.coerceAtLeast(0), { onGroup(GROUPS[it].first) })
         when {
-            rows == null -> Text(error ?: "Loading…", Modifier.padding(Space.lg), color = quiet)
+            rows == null && error == null -> ListLoading()
+            rows == null -> Text(error.orEmpty(), Modifier.padding(Space.lg), color = quiet)
             lines.isEmpty() -> Text(if (q.isBlank()) "Nothing here yet." else "Nothing found.", Modifier.padding(Space.lg), color = quiet)
         }
         lines.take(show).groupBy { localTime(it.first().createdAt)?.toLocalDate() }.forEach { (day, list) ->
-            Text(dayName(day), Modifier.padding(horizontal = Space.lg).padding(top = Space.md, bottom = 4.dp), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-            list.forEach { AuditLine(it, names) { onOpen(it) } }
+            Text(dayName(day), Modifier.padding(horizontal = Space.lg).padding(top = Space.md, bottom = Space.sm), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+            Column(Modifier.fillMaxWidth().padding(horizontal = Space.lg).clip(RoundedCornerShape(18.dp)).background(MaterialTheme.colorScheme.surfaceContainerLow)) {
+                list.forEachIndexed { i, it ->
+                    if (i > 0) androidx.compose.material3.HorizontalDivider(Modifier.padding(start = 66.dp), thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+                    AuditLine(it, names, onUndone) { onOpen(it) }
+                }
+            }
         }
         if (rows != null && (lines.size > show || !end)) TextButton(onClick = { onMore(lines.size) }, enabled = !loading, modifier = Modifier.fillMaxWidth()) {
             Text(if (loading) "Loading…" else "Show older")
@@ -254,33 +277,68 @@ private fun AuditTitle(r: AuditRow, names: Map<String, String>, modifier: Modifi
     }, modifier, style = MaterialTheme.typography.bodyLarge)
 }
 
+/** Red for what was taken away, green for what was given or allowed, quiet for the rest. */
 @Composable
-private fun AuditLine(fold: List<AuditRow>, names: Map<String, String>, onClick: () -> Unit) {
+private fun auditInk(action: String) = when (action) {
+    in TOOK -> MaterialTheme.colorScheme.error
+    in GAVE -> androidx.compose.ui.graphics.Color(0xFF31A24C)
+    else -> MaterialTheme.colorScheme.onSurface
+}
+private val TOOK = AUDIT_KINDS.filterValues { k -> listOf("Removed", "Banned", "Suspended", "Deleted", "Took", "Declined", "Paused").any { k.words.startsWith(it) } }.keys
+private val GAVE = AUDIT_KINDS.filterValues { k -> listOf("Verified", "Lifted", "Gave", "Rechecked", "Let ").any { k.words.startsWith(it) } }.keys
+
+@Composable
+private fun AuditLine(fold: List<AuditRow>, names: Map<String, String>, onUndone: (() -> Unit)?, onClick: () -> Unit) {
     val r = fold.first()
     val quiet = MaterialTheme.colorScheme.onSurfaceVariant
     val bad = r.result != "ok"
-    Row(Modifier.fillMaxWidth().clickable(onClickLabel = "See details", onClick = onClick).heightIn(min = 56.dp).padding(horizontal = Space.lg, vertical = 10.dp)) {
-        Box(Modifier.size(40.dp).background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape), contentAlignment = Alignment.Center) {
-            Icon(auditKind(r.action).icon, null, Modifier.size(20.dp), tint = if (bad) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
+    val ink = auditInk(r.action)
+    Row(Modifier.fillMaxWidth().clickable(onClickLabel = "See details", onClick = onClick).padding(horizontal = 14.dp, vertical = 12.dp)) {
+        Box(Modifier.size(38.dp).background(ink.copy(alpha = 0.12f), CircleShape), contentAlignment = Alignment.Center) {
+            Icon(auditKind(r.action).icon, null, Modifier.size(19.dp), tint = ink)
         }
-        Spacer(Modifier.width(Space.md))
+        Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            AuditTitle(r, names)
+            Row {
+                AuditTitle(r, names, Modifier.weight(1f))
+                Text(localTime(r.createdAt)?.format(CLOCK).orEmpty(), Modifier.padding(start = Space.sm, top = 3.dp), style = MaterialTheme.typography.labelSmall, color = quiet)
+            }
             val detail = auditDetail(r)
             if (detail.isNotBlank()) Text(detail, style = MaterialTheme.typography.bodyMedium, color = quiet, maxLines = 2, overflow = TextOverflow.Ellipsis)
             val reason = auditReason(r)
             if (reason.isNotBlank()) Text("“$reason”", style = MaterialTheme.typography.bodyMedium, color = quiet, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(listOfNotNull(if (r.actorProfile == null) "System" else who(r.actorProfile, names), if (fold.size > 1) "${fold.size} times" else null, if (bad) "Didn't go through" else null)
-                .joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = if (bad) MaterialTheme.colorScheme.error else quiet)
+            Row(Modifier.heightIn(min = 32.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(listOfNotNull(if (r.actorProfile == null) "By the system" else "By ${who(r.actorProfile, names)}", if (fold.size > 1) "${fold.size} times" else null, if (bad) "Didn't go through" else null)
+                    .joinToString(" · "), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = if (bad) MaterialTheme.colorScheme.error else quiet, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (r.undoneAt != null) Text("Undone", style = MaterialTheme.typography.labelMedium, color = quiet, fontWeight = FontWeight.SemiBold)
+                else if (onUndone != null && fold.size == 1 && canUndo(r)) UndoButton(r, onUndone) { busy, ask ->
+                    Text(if (busy) "Undoing…" else "Undo", Modifier.clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                        .clickable(enabled = !busy, onClick = ask).padding(horizontal = 14.dp, vertical = 7.dp), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                }
+            }
         }
-        Spacer(Modifier.width(Space.sm))
-        Text(localTime(r.createdAt)?.format(CLOCK).orEmpty(), Modifier.padding(top = 3.dp), style = MaterialTheme.typography.labelSmall, color = quiet)
     }
+}
+
+/** Asks first, then the database turns it back, or says why it can't. */
+@Composable
+private fun UndoButton(r: AuditRow, onUndone: () -> Unit, button: @Composable (Boolean, () -> Unit) -> Unit) {
+    val scope = rememberCoroutineScope()
+    var asking by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    button(busy) { asking = true }
+    if (asking) com.porch.app.ui.components.ConfirmDialog("Undo this?", undoWords(r), "Undo", danger = false, onConfirm = {
+        asking = false; busy = true
+        scope.launch {
+            attempt { com.porch.app.data.OwnerTools.undo(r.id) }.onSuccess { AppState.toast("Undone."); onUndone() }.onFailure { AppState.toast(Errors.message(it)) }
+            busy = false
+        }
+    }, onDismiss = { asking = false })
 }
 
 /** Everything the log holds about a line, with each exact time. */
 @Composable
-internal fun AuditDetails(fold: List<AuditRow>, names: Map<String, String>, onOpenProfile: (String) -> Unit) {
+internal fun AuditDetails(fold: List<AuditRow>, names: Map<String, String>, onUndone: (() -> Unit)? = null, onOpenProfile: (String) -> Unit) {
     val r = fold.first()
     val quiet = MaterialTheme.colorScheme.onSurfaceVariant
     @Composable fun field(name: String, value: String) = Column {
@@ -296,8 +354,44 @@ internal fun AuditDetails(fold: List<AuditRow>, names: Map<String, String>, onOp
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(Space.lg), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
                 Text(localTime(x.createdAt)?.let { "${dayName(it.toLocalDate())}, ${it.format(CLOCK)}" }.orEmpty(), style = MaterialTheme.typography.titleSmall)
                 shown.forEach { (k, v) -> field(k, v) }
+                if (onUndone != null) OwnerOnLine(x, onUndone) else if (x.undoneAt != null) UndoneNote(x)
             }
         }
         r.targetProfile?.let { names[it] }?.let { user -> DialogConfirm({ onOpenProfile(user) }, Modifier.fillMaxWidth()) { Text("Open @$user") } }
     }
+}
+
+/** Lines the owner can turn back; the database decides (`owner_undo`), and says why when it can't. */
+private val CAN_UNDO = setOf("user.suspended", "user.banned", "user.unbanned", "user.restrict", "verification.set", "verification.removed", "verification.approved", "staff.role_changed", "staff.powers_changed", "coins.given", "coins.taken",
+    "badge.give", "badge.take", "rule.set", "post.boost", "profile.reach", "content.post_removed", "content.comment_removed", "bot.paused", "bot.resumed")
+internal fun canUndo(r: AuditRow): Boolean = r.result == "ok" && r.undoneAt == null &&
+    (r.action in CAN_UNDO || r.action == "report.remove" && (plain(r.details?.get("post_id")).isNotBlank() || plain(r.details?.get("comment_id")).isNotBlank()))
+
+@Composable
+private fun UndoneNote(r: AuditRow) = Text("Undone ${r.undoneAt?.let(::localTime)?.let { "${dayName(it.toLocalDate()).lowercase()}, ${it.format(CLOCK)}" }.orEmpty()}",
+    style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+
+/** For the owner: undo, and the words of a message sent as Porch. */
+@Composable
+private fun OwnerOnLine(r: AuditRow, onUndone: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    val notice = remember(r) { plain(r.details?.get("notice_id")).toLongOrNull() }
+    if (notice != null) {
+        var words by remember { mutableStateOf<String?>(null) }
+        if (words == null) TextButton(onClick = { scope.launch { attempt { com.porch.app.data.OwnerTools.noticeText(notice) }.onSuccess { words = it.ifBlank { "It was deleted." } }.onFailure { AppState.toast(Errors.message(it)) } } }) { Text("Read the message") }
+        else Text(words.orEmpty(), style = MaterialTheme.typography.bodyLarge)
+    }
+    if (r.undoneAt != null) UndoneNote(r)
+    if (canUndo(r)) UndoButton(r, onUndone) { busy, ask -> CardButton(if (busy) "Undoing…" else "Undo this", Modifier.padding(top = Space.sm).fillMaxWidth(), enabled = !busy, onClick = ask) }
+}
+
+internal fun undoWords(r: AuditRow): String = when (r.action) {
+    "content.post_removed", "content.comment_removed", "report.remove" -> "It comes back where it was, and the person is told. Its reactions and comments don't come back."
+    "verification.removed" -> "The badge comes back, and the person is told."
+    "verification.approved" -> "The badge is taken away."
+    "user.suspended", "user.banned" -> "They can use Porch again at once."
+    "user.unbanned" -> "They are locked out again, the way they were."
+    "coins.given" -> "The coins are taken back, if they still have them."
+    "coins.taken" -> "They get the coins back."
+    else -> "It goes back to how it was before."
 }

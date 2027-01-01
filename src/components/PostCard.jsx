@@ -1,19 +1,25 @@
+import { useHoverOpen } from '../lib/hoverOpen.js';
+import ListLoading from './ListLoading.jsx';
 import { usePin } from '../lib/pins.js';
 import { LinkCard } from './LinkCard.jsx';
 import { Fragment, useCallback, useEffect, useRef, useState, Suspense } from 'react';
 import { useDismiss } from '../lib/useDismiss.js';
+import { noteFollow } from '../lib/friends.js';
 import { supabase } from '../supabase.js';
 import { useApp } from '../lib/live.js';
 import { viewAs } from '../lib/viewAs.js';
 import { ownerRemove } from '../lib/ownerRemove.js';
 import { useT } from '../lib/i18n.jsx';
 import { pastedPictures } from '../lib/pasted.js';
-import { deletePhotos, fetchBadges, uploadPhoto } from '../lib/util.js';
+import { deletePhotos, uploadPhoto } from '../lib/util.js';
 import { PhotoViewer } from './PhotoViewer.jsx';
-import { Avatar, BadgeIcons, NameBadges, ProfileLink } from './Bits.jsx';
+import { VideoCard } from './Video.jsx';
+import { files } from '../lib/files.js';
+import { Avatar, NameBadges, ProfileLink } from './Bits.jsx';
 import { ask, askText, showError, toast, toastAction } from '../lib/feedback.jsx';
 import { MentionInput, MentionText } from './Mentions.jsx';
 import { Icon } from './Icons.jsx';
+import { PostTalk } from './FeedCards.jsx';
 import { SendPostSheet } from './SendPost.jsx';
 import { GiftSheet } from './GiftSheet.jsx';
 import { CollectionSheet } from './Saved.jsx';
@@ -29,7 +35,7 @@ import { watchPost } from '../lib/views.js';
 
 const EmojiPicker = lazyPage(() => import('./EmojiPicker.jsx'), 'EmojiPicker'); // all the emoji: only when opened
 
-export default function PostCard({ post, pinned, onPin, badges, onChanged, startOpen = false, repostedBy = null, canModerate = false, group = null, canFollow = false, followsMe = false, onFollowed, onHide = null, onSnooze = null, onInterest = null, preview = false }) {
+export default function PostCard({ post, pinned, onPin, onChanged, startOpen = false, repostedBy = null, canModerate = false, group = null, canFollow = false, followsMe = false, onFollowed, onHide = null, onSnooze = null, onInterest = null, preview = false }) {
   const { me, can, staff } = useApp();
   const isOwner = staff?.role === 'owner';
   const t = useT();
@@ -42,6 +48,7 @@ export default function PostCard({ post, pinned, onPin, badges, onChanged, start
   const [edited, setEdited] = useState(null); // the saved edit, until the feed reloads
   const [busy, setBusy] = useState(false);
   const [picker, setPicker] = useState(false);
+  const hoverPicker = useHoverOpen(setPicker);
   const [gifting, setGifting] = useState(false);
   const [gifts, setGifts] = useState(post.giftCoins || 0);
   useEffect(() => setGifts(post.giftCoins || 0), [post.giftCoins]);
@@ -181,6 +188,7 @@ export default function PostCard({ post, pinned, onPin, badges, onChanged, start
       ? await supabase.rpc('mod_remove_post', { p_post: post.id, p_reason: reason })
       : await supabase.from('posts').delete().eq('id', post.id);
     if (error) return showError(error);
+    if (post.video) files.videosEnded([post.video.name]);
     if (mine && post.image_url) await deletePhotos(me.id, [post.image_url, ...(post.additional_image_urls || [])]);
     onChanged({ removed: post.id });
   }
@@ -262,13 +270,14 @@ export default function PostCard({ post, pinned, onPin, badges, onChanged, start
     const { error } = await supabase.from('follows').insert({ follower: me.id, followee: post.author_id });
     setFollowing(false);
     if (error) { showError(error.code === '42501' ? t('cantFollow') : error); return; }
+    noteFollow(post.author_id, 'following');
     toast(t('nowFollowing', { name: post.author.display_name }));
     onFollowed?.();
   }
 
   return (
     <article className="card post" ref={cardRef}>
-      {pinned && <div className="small muted pinned-line"><Icon name="pushpin" size={14} /> {t('pinnedPost')}</div>}
+      {pinned && <div className="repost-line"><Icon name="pushpin" size={14} /> {t('pinnedPost')}</div>}
       {repostedBy && (
         <div className="repost-line">
           <Icon name="repost" size={14} /> {repostedBy.id === me.id ? t('youReposted') : t('nameReposted', { name: repostedBy.display_name })}
@@ -286,7 +295,6 @@ export default function PostCard({ post, pinned, onPin, badges, onChanged, start
                   <strong>{post.author.display_name}</strong>
                 </ProfileLink>
                 <NameBadges profile={post.author} />
-                <BadgeIcons badges={badges} />
                 {group && (
                   <>
                     <Icon name="chevron" size={14} className="in-group-arrow" />
@@ -313,7 +321,7 @@ export default function PostCard({ post, pinned, onPin, badges, onChanged, start
               {menu && (
                 <div className="menu">
                   <button onClick={shareLink}><Icon name="link" size={18} /> {t('shareLink')}</button>
-                  <button onClick={toggleSave}><Icon name={mark.id ? 'bookmarkFilled' : 'bookmark'} size={18} /> {t(mark.id ? 'unsavePost' : 'savePost')}</button>
+                  {!mine && !post.author?.is_bot && <button onClick={() => { setMenu(false); setGifting(true); }}><Icon name="coins" size={18} /> {t('giftCoins')}</button>}
                   {mark.id && <button onClick={() => { setMenu(false); setCollecting(true); }}><Icon name="plus" size={18} /> {t(mark.collection ? 'moveCollection' : 'addToCollection')}</button>}
                   {mine && !post.community_id && (
                     <>
@@ -383,7 +391,8 @@ export default function PostCard({ post, pinned, onPin, badges, onChanged, start
               <span>{post.additional_image_urls?.length ? t('loadPhotos', { n: post.additional_image_urls.length + 1 }) : t('loadPhoto')}</span>
             </button>
           )}
-          {post.image_url && !held && (
+          {post.video && !held && <VideoCard video={post.video} cover={post.image_url} until auto />}
+          {post.image_url && !post.video && !held && (
             // double-tap (or double-click) a photo to love it, like the app
             <div className="post-img-wrap" onPointerUp={photoTap}>
               <div className={post.additional_image_urls?.length ? 'post-photo-gallery' : undefined}
@@ -400,8 +409,12 @@ export default function PostCard({ post, pinned, onPin, badges, onChanged, start
           )}
           {viewing !== null && post.image_url && <PhotoViewer list={[post.image_url, ...(post.additional_image_urls || [])]} start={viewing} onClose={() => setViewing(null)} />}
           {post.quoteOf && <QuotedPost id={post.quoteOf} />}
+          {/* giving is in the menu; what a post got stands here, once somebody gave some */}
+          {gifts > 0 && (
+            <button className="post-coins" onClick={() => setGifting(true)} title={t(mine ? 'giftYours' : 'giftCoins')}><Icon name="coins" size={17} /> {t(gifts === 1 ? 'giftOne' : 'giftMany', { n: t.num(gifts) })}</button>
+          )}
           <div className="post-actions">
-            <div className="react-wrap" ref={pickerRef} onMouseEnter={() => window.matchMedia('(hover: hover)').matches && setPicker(true)} onMouseLeave={() => setPicker(false)}>
+            <div className="react-wrap" ref={pickerRef} {...hoverPicker}>
               {picker && (
                 <div className="react-picker" role="menu">
                   {reactSet.map(({ kind: k, emoji: e }) => (
@@ -425,7 +438,7 @@ export default function PostCard({ post, pinned, onPin, badges, onChanged, start
                 aria-pressed={Boolean(reaction)}
               >
                 {reaction && reaction !== 'love' ? <span className="r-emoji"><Emoji e={reactionEmoji(reaction)} /></span>
-                  : <Icon name={reaction ? 'heartFilled' : 'heart'} size={20} /> /* always the heart: your quick reaction is for chats */}
+                  : <Icon name={reaction ? 'heartFilled' : 'heart'} size={22} /> /* always the heart: your quick reaction is for chats */}
               </button>
               {/* the count sits right next to the heart, as in the app */}
               {likeCount > 0 && (
@@ -435,7 +448,7 @@ export default function PostCard({ post, pinned, onPin, badges, onChanged, start
               )}
             </div>
             <button className="action" onClick={() => setOpen(!open)} aria-expanded={open} aria-label={t('comments')}>
-              <Icon name="comment" size={20} /> {post.commentCount > 0 && t.short(post.commentCount)}
+              <Icon name="comment" size={22} /> {post.commentCount > 0 && t.short(post.commentCount)}
             </button>
             <div className="menu-wrap action-menu" ref={repostRef}>
               <button
@@ -446,7 +459,7 @@ export default function PostCard({ post, pinned, onPin, badges, onChanged, start
                 disabled={!canRepost}
                 title={canRepost ? t('repost') : t('cantRepostFriends')}
               >
-                <Icon name="repost" size={20} /> {post.repostCount > 0 && t.short(post.repostCount)}
+                <Icon name="repost" size={22} /> {post.repostCount > 0 && t.short(post.repostCount)}
               </button>
               {repostMenu && (
                 <div className="menu menu-left">
@@ -458,14 +471,12 @@ export default function PostCard({ post, pinned, onPin, badges, onChanged, start
               )}
             </div>
             <button className="action" onClick={() => setSending(true)} aria-label={t('sendPost')} title={t('sendPost')}>
-              <Icon name="send" size={20} />
+              <Icon name="send" size={22} />
             </button>
             {sending && <SendPostSheet post={post} onClose={() => setSending(false)} />}
-            {(mine ? gifts > 0 : !post.author?.is_bot) && (
-              <button className={`action ${gifts > 0 ? 'gifted' : ''}`} onClick={() => setGifting(true)} aria-label={t(mine ? 'giftYours' : 'giftCoins')} title={t(mine ? 'giftYours' : 'giftCoins')}>
-                <Icon name="coins" size={20} /> {gifts > 0 && t.short(gifts)}
-              </button>
-            )}
+            <button className="action" onClick={toggleSave} aria-pressed={Boolean(mark.id)} aria-label={t(mark.id ? 'unsavePost' : 'savePost')} title={t(mark.id ? 'unsavePost' : 'savePost')}>
+              <Icon name={mark.id ? 'bookmarkFilled' : 'bookmark'} size={22} />
+            </button>
             {gifting && <GiftSheet post={post} mine={mine} onTotal={setGifts} onClose={() => setGifting(false)} />}
             {/* other reactions (haha, wow…) as small emojis at the far right */}
             {likeCount > 0 && top.some((k) => k !== 'love') && (
@@ -478,6 +489,7 @@ export default function PostCard({ post, pinned, onPin, badges, onChanged, start
               </div>
             )}
           </div>
+          {!open && <PostTalk post={post} likes={likeCount} onLikes={() => setWhoReacted(true)} onComments={() => setOpen(true)} />}
           {open && <Comments postId={post.id} postAuthor={post.author_id || post.author?.id} authorName={post.author?.display_name} onChanged={onChanged} />}
         </div>
       </div>
@@ -592,7 +604,7 @@ function ReactionsList({ postId, given, onClose }) {
             <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}><Emoji e={reactionEmoji(k)} /> {rows.filter((r) => r.kind === k).length}</button>
           ))}
         </div>
-        {!rows && <p className="muted center">{t('loading')}</p>}
+        {!rows && <ListLoading />}
         {shown.map((r) => (
           <a key={r.profile_id} className="person" href={`#/u/${encodeURIComponent(r.username)}`} onClick={onClose}>
             <span className="avatar-react">
@@ -626,7 +638,7 @@ function EditHistory({ postId, current, onClose }) {
           <h3>{t('editHistory')}</h3>
           <button className="icon-btn" onClick={onClose} aria-label={t('cancel')}><Icon name="close" size={20} /></button>
         </div>
-        {!rows && <p className="muted center">{t('loading')}</p>}
+        {!rows && <ListLoading />}
         {rows && (
           <div className="edit-history">
             <div className="edit-version now"><span className="muted small">{t('editNow')}</span><p>{current || t('editNoText')}</p></div>
@@ -655,7 +667,6 @@ function Comments({ postId, postAuthor, authorName, onChanged }) {
   const { me, version, can } = useApp();
   const t = useT();
   const [items, setItems] = useState(null);
-  const [badges, setBadges] = useState({});
   const [text, setText] = useState('');
   // a photo to go with the comment you're writing: { file, url }
   const [photo, setPhoto] = useState(null);
@@ -696,7 +707,6 @@ function Comments({ postId, postAuthor, authorName, onChanged }) {
     const rows = (data || []).filter((c) => c.author);
     setItems(rows);
     if (saved) setPending((list) => list.filter((x) => x.id !== saved));
-    setBadges(await fetchBadges(rows.map((c) => c.author_id)));
     if (rows.length) {
       const { data: rs } = await supabase.from('comment_reactions').select('comment_id, profile_id, emoji').in('comment_id', rows.map((c) => c.id));
       const map = {};
@@ -840,7 +850,6 @@ function Comments({ postId, postAuthor, authorName, onChanged }) {
       pinned={pin.id === c.id}
       onPin={me.id === postAuthor && !c.reply_to && c.id > 0 ? () => pin.toggle(c.id) : null}
       isReply={isReply}
-      badges={badges[c.author_id]}
       reactions={reactions[c.id] || []}
       canDelete={c.author_id === me.id || postAuthor === me.id || can('content.remove') || Boolean(viewAs)}
       onReact={(e) => react(c, e)}
@@ -854,7 +863,7 @@ function Comments({ postId, postAuthor, authorName, onChanged }) {
 
   return (
     <div className="comments">
-      {items === null && <p className="muted small">{t('loading')}</p>}
+      {items === null && <ListLoading />}
       {(items?.length || 0) > 2 && (
         <div className="comment-order" role="group" aria-label={t('commentOrder')}>
           {['top', 'newest', 'oldest'].map((k) => (
@@ -951,12 +960,13 @@ function CommentPhoto({ src }) {
 }
 
 // One comment: name, text, then "Love · Reply · Edit" and a small count of reactions.
-function CommentRow({ c, pinned, onPin, isReply, badges, reactions, canDelete, onReact, onReply, onEdit, onDelete, onRetry, onDrop }) {
+function CommentRow({ c, pinned, onPin, isReply, reactions, canDelete, onReact, onReply, onEdit, onDelete, onRetry, onDrop }) {
   const { me, staff } = useApp();
   const isOwner = staff?.role === 'owner';
   const t = useT();
   const reactSet = useReactionSet(me.id);
   const [pick, setPick] = useState(false);
+  const hoverPick = useHoverOpen(setPick);
   const [allEmojis, setAllEmojis] = useState(false);
   const [who, setWho] = useState(false); // who reacted
   const closeAllEmojis = useCallback(() => setAllEmojis(false), []);
@@ -985,7 +995,6 @@ function CommentRow({ c, pinned, onPin, isReply, badges, reactions, canDelete, o
           <strong className="small">{c.author.display_name}</strong>
         </ProfileLink>
         <NameBadges profile={c.author} />
-        <BadgeIcons badges={badges} />
         {!c.failed && <span className="muted small"> · {c.pending ? t('posting') : t.ago(c.created_at)}{c.edited_at ? ` · ${t('edited')}` : ''}</span>}
         {mutedBy
           ? <p className="comment-body muted small">{t('mutedHidden', { word: mutedBy })} <button type="button" className="link-btn" onClick={() => setReveal(true)}>{t('showAnyway')}</button></p>
@@ -1002,7 +1011,7 @@ function CommentRow({ c, pinned, onPin, isReply, badges, reactions, canDelete, o
         )}
         {live && (
           <div className="comment-actions small" style={{ flexWrap: 'wrap', rowGap: 2 }}>
-            <span className="comment-react" ref={pickRef} onMouseEnter={() => window.matchMedia('(hover: hover)').matches && setPick(true)} onMouseLeave={() => setPick(false)}>
+            <span className="comment-react" ref={pickRef} {...hoverPick}>
               {pick && (
                 <span className="react-picker comment-picker" role="menu">
                   {reactSet.map(({ kind: k, emoji: e }) => (

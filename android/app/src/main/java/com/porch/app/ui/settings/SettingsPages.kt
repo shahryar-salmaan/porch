@@ -1,5 +1,7 @@
 package com.porch.app.ui.settings
 
+import com.porch.app.ui.components.title
+import com.porch.app.ui.components.whenOver
 import com.porch.app.ui.components.PorchDialog
 import com.porch.app.ui.components.DialogConfirm
 import com.porch.app.ui.components.DialogCancel
@@ -60,7 +62,6 @@ import com.porch.app.BuildConfig
 import com.porch.app.PorchApp
 import com.porch.app.data.AppState
 import com.porch.app.data.BlockedRow
-import com.porch.app.data.BotRow
 import com.porch.app.data.DeviceSession
 import com.porch.app.data.DeviceSettings
 import com.porch.app.data.Errors
@@ -144,7 +145,7 @@ internal fun AccountSection() {
     }
     me.ban?.let {
         SettingsCard("Account status") {
-            ItemRow("Your account is restricted" + (it.until?.let { u -> " until ${dateText(u)}" } ?: ""), it.reason.ifBlank { null }, PorchIcons.Alert)
+            ItemRow(it.title(), listOfNotNull(it.whenOver(), it.reason.trim().ifBlank { null }).joinToString("\n").ifBlank { null }, PorchIcons.Alert)
         }
     }
     SettingsCard("Your data", footer = "One file with everything your profiles posted, sent, saved and reacted to, and your follows, stories and settings.") {
@@ -172,7 +173,7 @@ internal fun AccountSection() {
                 scope.launch {
                     PushTokens.unregister(context)
                     attempt { Repo.deleteMyAccount(me.profiles.map { it.id }) }
-                        .onSuccess { AppState.signOut() }
+                        .onSuccess { AppState.signOut(gone = true) }
                         .onFailure { AppState.toast(Errors.message(it)) }
                 }
             }) { Text("Delete") }
@@ -296,11 +297,9 @@ internal fun PrivacySection() {
                         "friends_list_visibility" -> p.copy(friendsListVisibility = value)
                         "follows_list_visibility" -> p.copy(followsListVisibility = value)
                         "default_audience" -> p.copy(defaultAudience = value)
-                        "status" -> p.copy(status = value)
                         else -> p.copy(statusVisibility = value)
                     }
                     AppState.reload()
-                    if (field == "status") runCatching { Repo.savePresence(p) }
                 }.onFailure { AppState.toast(Errors.message(it)) }
         }
     }
@@ -311,28 +310,29 @@ internal fun PrivacySection() {
                     p = when (field) {
                         "review_tags" -> p.copy(reviewTags = value)
                         "is_private" -> p.copy(isPrivate = value)
+                        "web_page" -> p.copy(webPage = value)
                         else -> p.copy(shareTags = value)
                     }
                     AppState.reload()
                 }.onFailure { AppState.toast(Errors.message(it)) }
         }
     }
-    val status = if (p.status == "playing") "auto" else p.status
     var sheet by remember { mutableStateOf<String?>(null) }
     val words by com.porch.app.data.MutedWords.words.collectAsState()
     LaunchedEffect(me.id) { com.porch.app.data.MutedWords.load(me.id) }
 
+    if (sheet == "status") StatusSheet(AppState.me?.active ?: p) { sheet = null }
     if (!p.isPage) SettingsCard {
         if (!p.isBot) ToggleRow("Private profile", p.isPrivate, "Only friends and followers you approve see your posts, stories and details", PorchIcons.Lock) { saveFlag("is_private", it) }
-        PickRow("Your status", PorchIcons.Circle, listOf(
-            Pick("auto", "Automatic", "Online while you use Porch"),
-            Pick("away", "Idle", "You look away from your phone"),
-            Pick("dnd", "Do not disturb", "Shows friends you're busy"),
-            Pick("invisible", "Invisible", "You look offline to other people"),
-        ), status) { save("status", it) }
+        ItemRow("Your status", "Online, Do not disturb, Idle or Invisible", PorchIcons.Circle, value = statusLook((AppState.me?.active ?: p).status).second, onClick = { sheet = "status" })
         // Online status is only ever shown to friends.
         PickRow("Who sees you online", PorchIcons.Eye, listOf(Pick("friends", "Friends"), Pick("nobody", "Nobody")),
             if (p.statusVisibility == "everyone") "friends" else p.statusVisibility) { save("status_visibility", it) }
+    }
+    p.webPage?.takeIf { !p.isPrivate }?.let { open ->
+        SettingsCard {
+            ToggleRow("Public page", open, "Anyone can open porch.bd/@${p.username}, also without an account. It shows only what you share with everyone.", PorchIcons.Globe) { saveFlag("web_page", it) }
+        }
     }
     SettingsCard("Who can reach you") {
         PickRow("Start a chat with you", PorchIcons.Message, listOf(Pick("everyone", "Everyone"), Pick("friends", "Friends"), Pick("nobody", "Nobody")), p.messagePrivacy,
@@ -472,6 +472,7 @@ internal fun NotificationsSection() {
         ToggleRow("Push notifications", on, "Turn off to stop them all for this profile", PorchIcons.BellRing) { update(p.copy(pushEnabled = it)) }
         ToggleRow("Messages", p.messages, null, PorchIcons.Message, on) { update(p.copy(messages = it)) }
         ToggleRow("Group messages", p.groupMessages, null, PorchIcons.People, on) { update(p.copy(groupMessages = it)) }
+        ToggleRow("Voice calls", p.calls, if (p.calls) null else "Nobody can call you", PorchIcons.Call) { update(p.copy(calls = it)) }
         ToggleRow("Friend requests", p.friendRequests, null, PorchIcons.AddPeople, on) { update(p.copy(friendRequests = it)) }
         ToggleRow("New followers", p.follows, null, PorchIcons.PersonCheck, on) { update(p.copy(follows = it)) }
         ToggleRow("Mentions", p.mentions, null, PorchIcons.At, on) { update(p.copy(mentions = it)) }
@@ -495,10 +496,12 @@ internal fun AppearanceSection() {
             scope.launch { PorchApp.settings.setDynamicColor(it) }
         }
     }
-    SettingsCard("Mobile data") {
+    SettingsCard("Videos and mobile data") {
         ToggleRow("Data saver", settings.dataSaver, "On mobile data, feed photos load only when you tap them", PorchIcons.Wifi) {
             scope.launch { PorchApp.settings.setDataSaver(it) }
         }
+        PickRow("Auto-play videos", PorchIcons.Play, listOf(Pick("always", "Always"), Pick("wifi", "On Wi-Fi only"), Pick("never", "Never")), settings.autoPlay,
+            "Videos on posts play by themselves, without sound. Tap one to hear it.") { scope.launch { PorchApp.settings.setAutoPlay(it) } }
     }
 }
 
@@ -596,8 +599,6 @@ internal fun DeveloperSection() {
     val me = AppState.me ?: return
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
-    var bots by remember { mutableStateOf<List<BotRow>>(emptyList()) }
-    LaunchedEffect(Unit) { bots = runCatching { Repo.myBots(me.accountId) }.getOrDefault(emptyList()) }
     SettingsCard("This app", footer = "Tap a line to copy it.") {
         listOf(
         "Version" to "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
@@ -611,15 +612,9 @@ internal fun DeveloperSection() {
                 onClick = { clipboard.setText(AnnotatedString(v)); AppState.toast("Copied") })
         }
     }
-    SettingsCard("Your bots") {
-        if (bots.isEmpty()) ItemRow("No bots yet", "BOTS.md in the Porch code shows how to make one", PorchIcons.Bot)
-        bots.forEach { b ->
-            ItemRow(b.profile?.displayName ?: "Bot", "Posting: ${b.canPost} · Reading the feed: ${b.canRead}",
-                leading = { Avatar(b.profile?.avatarUrl, b.profile?.displayName ?: "Bot", 40.dp) })
-        }
-    }
+    MyBots()
     me.staffRole?.let { role ->
-        SettingsCard("Staff", footer = "Your tools are in Settings, under Admin.") { ItemRow("Your role", icon = PorchIcons.Admin, value = role.replaceFirstChar { it.uppercase() }) }
+        SettingsCard("Staff", footer = "Your tools are in Settings, under Admin.") { ItemRow("Your role", icon = PorchIcons.Admin, value = roleLabel(role)) }
     }
 }
 

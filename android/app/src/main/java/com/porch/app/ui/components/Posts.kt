@@ -111,6 +111,7 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import coil3.compose.AsyncImage
+import coil3.request.crossfade
 import com.porch.app.data.AppState
 import com.porch.app.data.Errors
 import com.porch.app.data.FeedPost
@@ -147,7 +148,10 @@ fun RichText(
     val uri = LocalUriHandler.current
     val openProfile by androidx.compose.runtime.rememberUpdatedState(onMention)
     val openPost by androidx.compose.runtime.rememberUpdatedState(onPostLink)
-    val annotated: AnnotatedString = remember(text, linkColor, mentionColor, shortLinks, style.fontWeight) {
+    // an @username shows the person's name; the username stays in the text itself
+    val who = remember(text) { tokenRegex.findAll(text).mapNotNull { it.groups[1]?.value }.distinct().toList() }
+    val called = if (who.isEmpty()) emptyMap() else who.associateWith { com.porch.app.data.MentionNames.of(it) }
+    val annotated: AnnotatedString = remember(text, linkColor, mentionColor, shortLinks, style.fontWeight, called) {
         // a little heavier than the words around it, never lighter (short posts are already bold)
         val weight = FontWeight(maxOf(FontWeight.SemiBold.weight, style.fontWeight?.weight ?: 0))
         val accent = SpanStyle(color = mentionColor, fontWeight = weight)
@@ -158,11 +162,12 @@ fun RichText(
                 append(text.substring(last, m.range.first))
                 val mention = m.groups[1]?.value
                 if (mention != null) {
+                    val shown = called[mention] ?: m.value
                     if (text.getOrNull(m.range.first - 1) == ' ') spaces += length - 1
-                    if (text.getOrNull(m.range.last + 1) == ' ') spaces += length + m.value.length
+                    if (text.getOrNull(m.range.last + 1) == ' ') spaces += length + shown.length
                     if (mention.equals(EVERYONE, ignoreCase = true)) {   // nobody's profile
                         pushStringAnnotation(EVERYONE, ""); pushStyle(accent); append(m.value); pop(); pop()
-                    } else withLink(LinkAnnotation.Clickable("m:$mention", TextLinkStyles(accent)) { openProfile(mention.lowercase()) }) { append(m.value) }
+                    } else withLink(LinkAnnotation.Clickable("m:$mention", TextLinkStyles(accent)) { openProfile(mention.lowercase()) }) { append(shown) }
                 } else if (m.groups[3] != null) {
                     // #hashtag: every post with it (a number alone, like #1, is not a tag)
                     val tag = m.groups[3]!!.value
@@ -496,6 +501,23 @@ fun PostCard(
     var bookmarking by remember(post.id) { mutableStateOf(false) }
     var bookmarkId by remember(post.id, post.bookmarkId) { mutableStateOf(post.bookmarkId) }
     var collectionOpen by remember(post.id) { mutableStateOf(false) }
+    val toggleSave: () -> Unit = {
+        if (!bookmarking) {
+            bookmarking = true
+            scope.launch {
+                attempt { Repo.setPostSaved(post.id, me.id, bookmarkId == null) }
+                    .onSuccess {
+                        bookmarkId = it
+                        com.porch.app.data.PostMemory.saved(me.id, post.id, it)
+                        onChanged(post.copy(bookmarkId = it))
+                        if (it == null) AppState.toast("Removed from saved posts")
+                        else AppState.toast("Post saved", "Add to collection") { collectionOpen = true }
+                    }
+                    .onFailure { AppState.toast(Errors.message(it)) }
+                bookmarking = false
+            }
+        }
+    }
     if (collectionOpen) CollectionDialog(post.collection, onDismiss = { collectionOpen = false }) { name ->
         collectionOpen = false
         scope.launch {
@@ -555,16 +577,8 @@ fun PostCard(
 
     Column(modifier.fillMaxWidth().clickable { onOpenPost(post.id) }) {
         Column(Modifier.padding(start = Space.lg, end = Space.lg, top = Space.md, bottom = Space.xs)) {
-            if (pinned) Text("Pinned post", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-            post.repostedBy?.let { who ->
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 28.dp, bottom = Space.xs)) {
-                    Icon(PorchIcons.Repost, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Spacer(Modifier.width(6.dp))
-                    Text(if (who.id == me.id) "You reposted" else "${who.displayName} reposted",
-                        style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-            }
+            if (pinned) WhyHere(PorchIcons.Pin, "Pinned post")
+            post.repostedBy?.let { who -> WhyHere(PorchIcons.Repost, if (who.id == me.id) "You reposted" else "${who.displayName} reposted") }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Avatar(post.authorAvatar, post.authorName, 42.dp, Modifier.pictureTap(42.dp) { onOpenProfile(post.authorUsername) }, id = post.authorId)
                 Spacer(Modifier.width(Space.md))
@@ -574,7 +588,6 @@ fun PostCard(
                         Box(Modifier.weight(1f, fill = false).clickable { onOpenProfile(post.authorUsername) }) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 NameLine(post.authorName, post.authorVerified, post.authorIsBot)
-                                BadgeIcons(post.authorId)
                             }
                         }
                         if (group != null) {
@@ -649,24 +662,8 @@ fun PostCard(
                     IconButton(onClick = { menu = true }) {
                         Icon(PorchIcons.MoreRow, contentDescription = "More options", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    if (menu) PostMenuSheet(post, saved = bookmarkId != null, pinned = pinned, onDismiss = { menu = false }, actions = PostMenuActions(
-                        onSave = {
-                            if (!bookmarking) {
-                                bookmarking = true
-                                scope.launch {
-                                    attempt { Repo.setPostSaved(post.id, me.id, bookmarkId == null) }
-                                        .onSuccess {
-                                            bookmarkId = it
-                                            com.porch.app.data.PostMemory.saved(me.id, post.id, it)
-                                            onChanged(post.copy(bookmarkId = it))
-                                            if (it == null) AppState.toast("Removed from saved posts")
-                                            else AppState.toast("Post saved", "Add to collection") { collectionOpen = true }
-                                        }
-                                        .onFailure { AppState.toast(Errors.message(it)) }
-                                    bookmarking = false
-                                }
-                            }
-                        },
+                    if (menu) PostMenuSheet(post, pinned = pinned, onDismiss = { menu = false }, actions = PostMenuActions(
+                        onCoins = { gifting = true }.takeIf { if (mine) gifts > 0 else !post.authorIsBot },
                         onCollection = { collectionOpen = true }.takeIf { bookmarkId != null },
                         onReactions = { showReactions = true }.takeIf { likes > 0 },
                         onPin = onPin.takeIf { mine && post.communityId == null && !post.hiddenFromProfile },
@@ -715,7 +712,7 @@ fun PostCard(
             PostExtras(post, onOpenProfile)
             if (post.imageUrl != null) {
                 Spacer(Modifier.height(Space.sm))
-                PostPhotos(post.id, post.photoUrls, post.authorName, reaction, likes, onLove = {
+                PostPhotos(post.id, post.photoUrls, post.video, post.authorName, reaction, likes, onLove = {
                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                     if (reaction == null) { pop++; react("love") }
                 }, onReact = {
@@ -729,6 +726,7 @@ fun PostCard(
                 QuotedPost(q, onOpenPost)
             }
             Spacer(Modifier.height(Space.xs))
+            if (gifts > 0) PostCoins(gifts) { gifting = true }
             // Threads-style row: each action is one round touch area with its count beside it.
             Row(Modifier.offset(x = (-10).dp), verticalAlignment = Alignment.CenterVertically) {
                 // Tap: love (or take your reaction away). Hold: choose another reaction.
@@ -794,7 +792,7 @@ fun PostCard(
                     onDismiss = { allEmojis = false },
                 )
                 ActionPill(onClick = { if (expanded) { com.porch.app.ui.home.CommentFocus.postId = post.id; onOpenPost(post.id) } else commentsOpen = true }, label = "Comments", count = post.commentCount) {
-                    Icon(PorchIcons.Message, null, Modifier.size(21.dp))
+                    Icon(PorchIcons.Comment, null, Modifier.size(22.dp))
                 }
                 if (canRepost) {
                     Box {
@@ -829,18 +827,16 @@ fun PostCard(
                                 leadingIcon = { Icon(PorchIcons.NotePen, null) },
                                 onClick = { repostMenu = false; AppState.quote(post.id) },
                             )
+                            com.porch.app.ui.home.AddToStoryItem(post) { repostMenu = false }
                         }
                     }
                 }
                 var sending by remember { mutableStateOf(false) }
                 ActionPill(onClick = { sending = true }, label = "Send to a friend", count = 0) {
-                    Icon(PorchIcons.Send, null, Modifier.size(20.dp))
+                    Icon(PorchIcons.Send, null, Modifier.size(22.dp))
                 }
                 if (sending) SendPostSheet(post, onDismiss = { sending = false })
-                // Coins: give some to the author; on your own post it shows once someone gave.
-                if (if (mine) gifts > 0 else !post.authorIsBot) ActionPill(onClick = { gifting = true }, label = if (mine) "See who gave coins" else "Give coins", count = gifts) {
-                    Icon(PorchIcons.Coins, null, Modifier.size(21.dp), tint = if (gifts > 0) com.porch.app.ui.apps.CoinGold else MaterialTheme.colorScheme.onSurface)
-                }
+                SavePill(bookmarkId != null, toggleSave)
                 if (gifting) GiftSheet(post, onTotal = { gifts = it; com.porch.app.data.PostMemory.gifted(me.id, post.id, it) }, onOpenProfile = onOpenProfile, onDismiss = { gifting = false })
                 // Other reactions than hearts: tap the little faces to see who reacted.
                 val tops = post.topReactions.map { if (it == "like") "love" else it }.distinct().filter { it != "love" }
@@ -858,6 +854,7 @@ fun PostCard(
                 }
             }
         }
+        if (!expanded) com.porch.app.ui.home.PostTalk(post, likes, { showReactions = true }) { commentsOpen = true }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, thickness = 0.5.dp)
     }
 
@@ -928,7 +925,7 @@ fun PostCard(
             danger = true,
             onConfirm = {
                 scope.launch {
-                    attempt { Repo.deletePost(post.id) }
+                    attempt { Repo.deletePost(post.id); post.video?.let { com.porch.app.data.FileHost.videosEnded(listOf(it.name)) } }
                         .onSuccess {
                             // its pictures go too, not only the words
                             if (post.authorId == me.id) AppState.finish { Repo.deleteMyPhotos(me.id, listOfNotNull(post.imageUrl) + post.additionalImageUrls) }
@@ -975,7 +972,7 @@ fun SaverImage(
     val held = hold && !allowed
     val model = remember(url, held) {
         coil3.request.ImageRequest.Builder(context).data(url)
-            .apply { if (held) networkCachePolicy(coil3.request.CachePolicy.DISABLED) }
+            .apply { if (held) networkCachePolicy(coil3.request.CachePolicy.DISABLED); if (ShownPhotos.had(url)) crossfade(false) }
             .build()
     }
     Box(modifier.combinedClickable(
@@ -985,7 +982,7 @@ fun SaverImage(
     ), contentAlignment = Alignment.Center) {
         AsyncImage(
             model = model, contentDescription = contentDescription, contentScale = contentScale,
-            onSuccess = { missing = false; onSuccess?.invoke(it) },
+            onSuccess = { missing = false; ShownPhotos.add(url); onSuccess?.invoke(it) },
             onError = { if (held) missing = true },
             modifier = Modifier.matchParentSize(),
         )
@@ -998,9 +995,16 @@ fun SaverImage(
 
 /** The photos of a post, and the same ones full screen. Kept out of [PostCard]: that one is big enough (see the note there). */
 @Composable
-private fun PostPhotos(post: Long, photos: List<String>, author: String, reaction: String?, likes: Long, onLove: () -> Unit, onReact: () -> Unit) {
+private fun PostPhotos(post: Long, photos: List<String>, video: com.porch.app.data.VideoRef?, author: String, reaction: String?, likes: Long, onLove: () -> Unit, onReact: () -> Unit) {
     var heart by remember(post) { mutableStateOf(0) }
     var viewing by remember(post) { mutableStateOf<String?>(null) }
+    if (video != null) {
+        Box(contentAlignment = Alignment.Center) {
+            VideoCard(video, cover = photos.first(), until = true, shape = MaterialTheme.shapes.medium, auto = !LocalAsOthersSee.current) { open -> PostPhoto(photos.first(), onOpen = open, onLove = { heart++; onLove() }) }
+            BigHeart(heart)
+        }
+        return
+    }
     if (photos.size == 1) {
         Box(contentAlignment = Alignment.Center) {
             PostPhoto(photos.first(), onOpen = { viewing = photos.first() }, onLove = { heart++; onLove() })
@@ -1011,10 +1015,11 @@ private fun PostPhotos(post: Long, photos: List<String>, author: String, reactio
     }
     val pager = rememberPagerState { photos.size }
     val scope = rememberCoroutineScope()
+    var first by remember(photos.first()) { mutableStateOf(com.porch.app.ui.chats.PhotoShapes.of(photos.first())) }
     Box {
         HorizontalPager(pager, key = { photos[it] }) { index ->
             Box(contentAlignment = Alignment.Center) {
-                PostPhoto(photos[index], fixedRatio = 1f, onOpen = { viewing = photos[index] }, onLove = { heart++; onLove() })
+                PostPhoto(photos[index], fixedRatio = postPhotoShape(first, several = true), onShape = { if (index == 0) first = it }, onOpen = { viewing = photos[index] }, onLove = { heart++; onLove() })
                 if (pager.currentPage == index) BigHeart(heart)
             }
         }
@@ -1046,8 +1051,15 @@ private fun FullPhotos(photos: List<String>, first: String, author: String, reac
     }
 }
 
+/**
+ * The shape a photo has in a post (its width for a height of 1). One photo shows whole up to 2:3, so 3:4 drawings and photos
+ * aren't cut; longer ones (screenshots) are, until they are opened. Several stand in one frame, in the shape of the first.
+ */
+internal fun postPhotoShape(own: Float?, several: Boolean): Float =
+    if (several) (own ?: 1f).coerceIn(0.75f, 1.5f) else (own ?: 1.33f).coerceIn(0.66f, 2.4f)
+
 @Composable
-private fun PostPhoto(url: String, fixedRatio: Float? = null, onOpen: () -> Unit, onLove: () -> Unit) {
+private fun PostPhoto(url: String, fixedRatio: Float? = null, onShape: (Float) -> Unit = {}, onOpen: () -> Unit, onLove: () -> Unit) {
     var shape by remember(url) { mutableStateOf(com.porch.app.ui.chats.PhotoShapes.of(url)) }
     SaverImage(
         url = url,
@@ -1055,13 +1067,14 @@ private fun PostPhoto(url: String, fixedRatio: Float? = null, onOpen: () -> Unit
         contentScale = ContentScale.Crop,
         onSuccess = { state ->
             val size = state.painter.intrinsicSize
-            if (fixedRatio == null && size.width > 0f && size.height > 0f) {
+            if (size.width > 0f && size.height > 0f) {
                 val ratio = size.width / size.height
                 com.porch.app.ui.chats.PhotoShapes.remember(url, ratio)
                 shape = ratio
+                onShape(ratio)
             }
         },
-        modifier = Modifier.fillMaxWidth().aspectRatio(fixedRatio ?: (shape ?: 1.33f).coerceIn(0.8f, 2.4f))
+        modifier = Modifier.fillMaxWidth().aspectRatio(fixedRatio ?: postPhotoShape(shape, several = false))
             .clip(MaterialTheme.shapes.medium)
             .background(MaterialTheme.colorScheme.surfaceContainerHigh),
         onOpen = onOpen,
@@ -1296,5 +1309,15 @@ fun CollectionDialog(current: String?, onDismiss: () -> Unit, onPick: (String?) 
             Spacer(Modifier.width(Space.sm))
             DialogConfirm({ close { onPick(newName.trim()) } }, enabled = newName.isNotBlank()) { Text("Create") }
         }
+    }
+}
+
+/** The small grey line above a post: pinned, or who reposted it. The sign ends where the picture ends and the words start under the name's edge. */
+@Composable
+internal fun WhyHere(sign: androidx.compose.ui.graphics.vector.ImageVector, words: String) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = Space.sm)) {
+        Box(Modifier.width(42.dp), contentAlignment = Alignment.CenterEnd) { Icon(sign, null, Modifier.size(15.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+        Spacer(Modifier.width(Space.md))
+        Text(words, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }

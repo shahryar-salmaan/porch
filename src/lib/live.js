@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState } from 
 import { supabase } from '../supabase.js';
 import { changesFeed, hasNewerPost, inFilter, LIVE_CHAT_LIMIT, NEW_POST_CHECK_MS } from './feedRefresh.js';
 import { viewAs } from './viewAs.js';
+import { inboxMemberChanges } from './inboxMemberChanges.js';
 import { watchPresenceVisibility } from './presenceSchedule.js';
 
 export const AppContext = createContext(null);
@@ -28,6 +29,13 @@ const memberListeners = new Set();
 export function onLiveMember(listener) {
   memberListeners.add(listener);
   return () => memberListeners.delete(listener);
+}
+
+// Called when somebody calls you, or that call is answered or ends (update 140).
+const callListeners = new Set();
+export function onLiveCall(listener) {
+  callListeners.add(listener);
+  return () => callListeners.delete(listener);
 }
 
 export function useLiveVersion(profileId) {
@@ -80,6 +88,8 @@ export function useLiveVersion(profileId) {
       chatKey = key;
       if (channel) supabase.removeChannel(channel);
       // A unique name per connection avoids clashing with a channel that is still closing.
+      const ownChanges = inboxMemberChanges();
+      const peerChanges = inboxMemberChanges();
       const next = supabase.channel(`porch-live-${Math.random().toString(36).slice(2)}`);
       const on = (table, filter, handler) =>
         next.on('postgres_changes', { event: '*', schema: 'public', table, filter }, handler);
@@ -87,9 +97,10 @@ export function useLiveVersion(profileId) {
       for (const column of ['requester', 'addressee']) {
         on('friendships', `${column}=eq.${profileId}`, () => { bump(); if (changesFeed('friendships')) bumpFeed(); });
       }
+      if (!viewAs) on('calls', `callee=eq.${profileId}`, (payload) => callListeners.forEach((l) => l(payload)));
       // Joining or leaving a chat changes which chats to follow.
       on('chat_members', `profile_id=eq.${profileId}`, (payload) => {
-        bumpChat();
+        if (ownChanges(payload)) bumpChat();
         if (payload.eventType === 'UPDATE') return; // only read markers and settings
         clearTimeout(rebuildTimer);
         rebuildTimer = setTimeout(connect, 1000);
@@ -104,8 +115,9 @@ export function useLiveVersion(profileId) {
         on('chat_members', chats, (payload) => {
           // Others reading your messages: the open chat takes it from here. The list only shows a small
           // "seen" mark, so it may come a moment later, together with what else happens.
+          const changed = peerChanges(payload);
           if (payload.eventType !== 'UPDATE') bumpChat();
-          else if (payload.new?.profile_id !== profileId && !seenTimer) {
+          else if (changed && payload.new?.profile_id !== profileId && !seenTimer) {
             seenTimer = setTimeout(() => { seenTimer = null; bumpChat(); }, 3000);
           }
           for (const listener of memberListeners) {

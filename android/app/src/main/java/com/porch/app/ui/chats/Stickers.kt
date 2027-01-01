@@ -35,7 +35,10 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import com.porch.app.ui.components.PorchIcons
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -210,6 +213,10 @@ object Stickers {
     /** One name per sticker, whoever sent it: ours by name ("mishti-hi"), any other by its address. */
     fun nameOf(url: String): String = porchFile.find(url)?.groupValues?.get(1)?.takeIf(::isPorch) ?: url
 
+    private val porchNow = Regex("/stickers/porch2-([a-z]+-[a-z0-9]+)\\.webp$")
+    /** What to draw in a chat: today's Porch stickers from the app itself, so one never blinks away once it is sent and costs no internet. */
+    fun shown(url: String): String = porchNow.find(url)?.groupValues?.get(1)?.takeIf(::isPorch)?.let(::assetUrl) ?: url
+
     /** Porch stickers matching every word typed. */
     fun find(query: String): List<String> {
         val wanted = query.trim().lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
@@ -226,9 +233,13 @@ object Stickers {
         if (!isPorch(sticker)) return sticker
         val key = "$profileId/$sticker"
         sent[key]?.let { return it }
+        // copied there on an earlier day: known on this phone, so it goes as fast as words
+        val before = prefs(context).getStringSet("copied:$profileId", null).orEmpty()
+        if (sticker in before) return Repo.porchStickerUrl(profileId, sticker).also { sent[key] = it }
         val bytes = withContext(Dispatchers.IO) { context.assets.open("stickers/$sticker.webp").use { it.readBytes() } }
         val url = Repo.uploadPorchSticker(profileId, sticker, bytes)
         sent[key] = url
+        prefs(context).edit().putStringSet("copied:$profileId", before + sticker).apply()
         return url
     }
 }
@@ -284,79 +295,114 @@ internal fun StickerBoard(
 ) {
     val firstPack = 3
     val emojiTab = firstPack + Stickers.packs.size
-    var tab by remember { mutableIntStateOf(if (recent.isEmpty()) firstPack else 0) }
     var query by remember { mutableStateOf("") }
-    val haptics = LocalHapticFeedback.current
-    Column(modifier.fillMaxWidth().padding(horizontal = Space.lg)) {
-        com.porch.app.ui.components.SearchField(query, { query = it.take(40) }, "Search: love, sorry, eid…",
-            Modifier.fillMaxWidth().padding(top = Space.sm).onFocusChanged { onSearching(it.isFocused) })
-        val searching = query.isNotBlank()
-        Row(Modifier.fillMaxWidth().padding(vertical = Space.sm), horizontalArrangement = Arrangement.SpaceBetween) {
+    var finding by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val pages = androidx.compose.foundation.pager.rememberPagerState(if (recent.isEmpty()) firstPack else 0) { emojiTab + if (onEmoji != null) 1 else 0 }
+    val tab = pages.currentPage
+    fun stopFinding() { finding = false; query = ""; onSearching(false) }
+    Column(modifier.fillMaxWidth()) {
+        // One slim row: the stickers get the room. The search box takes its place only while you search.
+        Row(Modifier.fillMaxWidth().height(50.dp).padding(horizontal = Space.md), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            if (finding) {
+                val focus = remember { androidx.compose.ui.focus.FocusRequester() }
+                LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+                com.porch.app.ui.components.SearchField(query, { query = it.take(40) }, "Search: love, sorry, eid…",
+                    Modifier.weight(1f).focusRequester(focus).onFocusChanged { onSearching(it.isFocused) })
+                IconButton(::stopFinding) { Icon(PorchIcons.Close, "Stop searching") }
+                return@Row
+            }
             @Composable fun tabButton(i: Int, label: String, content: @Composable (androidx.compose.ui.graphics.Color) -> Unit) {
-                val on = !searching && i == tab
-                Box(Modifier.size(48.dp).clip(RoundedCornerShape(14.dp))
+                val on = i == tab
+                Box(Modifier.size(46.dp).clip(RoundedCornerShape(14.dp))
                     .background(if (on) MaterialTheme.colorScheme.surfaceContainerHighest else androidx.compose.ui.graphics.Color.Transparent)
-                    .clickable(role = Role.Tab) { tab = i; query = "" }
+                    .clickable(role = Role.Tab) { scope.launch { pages.animateScrollToPage(i) } }
                     .semantics { selected = on; contentDescription = label }, contentAlignment = Alignment.Center) {
                     content(if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
                 }
+            }
+            Box(Modifier.size(46.dp).clip(RoundedCornerShape(14.dp)).clickable(role = Role.Button) { finding = true }
+                .semantics { contentDescription = "Search stickers" }, contentAlignment = Alignment.Center) {
+                Icon(PorchIcons.Search, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             tabButton(0, "Recent") { Icon(PorchIcons.Clock, null, tint = it) }
             tabButton(1, "Favourites") { Icon(PorchIcons.Star, null, tint = it) }
             tabButton(2, "My stickers") { Icon(PorchIcons.AddPhoto, null, tint = it) }
             Stickers.packs.forEachIndexed { i, (name, list) ->
-                tabButton(firstPack + i, name) { coil3.compose.AsyncImage(Stickers.assetUrl(list.first().name), null, Modifier.size(40.dp)) }
+                tabButton(firstPack + i, name) { coil3.compose.AsyncImage(Stickers.assetUrl(list.first().name), null, Modifier.size(38.dp)) }
             }
             if (onEmoji != null) tabButton(emojiTab, "Big emoji") { com.porch.app.ui.components.Emoji("😂", 28.dp) }
         }
-        if (!searching && tab == emojiTab && onEmoji != null) {
-            LazyVerticalGrid(GridCells.Fixed(6), Modifier.weight(1f), contentPadding = PaddingValues(bottom = Space.xl)) {
+        if (query.isNotBlank()) StickerPage(-1, Stickers.find(query), favourites, making, onSend, onHold, onMake)
+        // slide from one pack to the next, or tap it above
+        else androidx.compose.foundation.pager.HorizontalPager(pages, Modifier.weight(1f)) { page ->
+            if (page == emojiTab && onEmoji != null) LazyVerticalGrid(GridCells.Fixed(6), Modifier.fillMaxSize(), contentPadding = PaddingValues(start = Space.lg, end = Space.lg, bottom = Space.xl)) {
                 items(emojiStickers) { e ->
                     Box(Modifier.aspectRatio(1f).clip(RoundedCornerShape(12.dp)).clickable { onEmoji(e) }, contentAlignment = Alignment.Center) {
                         com.porch.app.ui.components.Emoji(e, 40.dp)
                     }
                 }
-            }
-            return@Column
-        }
-        val list = if (searching) Stickers.find(query) else when (tab) {
-            0 -> recent; 1 -> favourites; 2 -> mine
-            else -> Stickers.packs[tab - firstPack].second.map { it.name }
-        }
-        val canMake = !searching && tab == 2
-        if (list == null) Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-        else if (list.isEmpty() && !canMake) StickerHint(if (searching) "No sticker for that. Try another word." else if (tab == 0) "Stickers you send show up here."
-            else "No favourites yet. Hold any sticker and tap “Add to favourites”.", Modifier.weight(1f))
-        else {
-            LazyVerticalGrid(GridCells.Fixed(4), Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp), contentPadding = PaddingValues(bottom = Space.md)) {
-                if (canMake) item(key = "add") {
-                    Column(Modifier.aspectRatio(1f).padding(4.dp).clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                        .clickable(enabled = !making, onClick = onMake), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                        if (making) CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
-                        else {
-                            Icon(PorchIcons.Plus, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text("From a photo", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
-                }
-                items(list, key = { it }) { s ->
-                    Box(Modifier.aspectRatio(1f).clip(RoundedCornerShape(14.dp)).combinedClickable(
-                        onClick = { onSend(s) }, onLongClickLabel = "See it bigger",
-                        onLongClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onHold(s) })) {
-                        coil3.compose.AsyncImage(Stickers.picture(s), if (Stickers.isPorch(s)) s.replace('-', ' ') else "Sticker",
-                            contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().padding(3.dp))
-                        if (tab != 1 && favourites?.contains(s) == true) Icon(PorchIcons.StarFull, "Favourite", tint = StarGold,
-                            modifier = Modifier.align(Alignment.TopEnd).padding(3.dp).size(14.dp))
-                    }
-                }
-                item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) { Text(if (canMake && list.isEmpty()) "Make a sticker from any photo, or tap a sticker someone sent you to save it."
-                else "Tap to send. Hold one to add it to your favourites.",
-                Modifier.fillMaxWidth().padding(vertical = Space.sm), textAlign = TextAlign.Center,
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            }
+            } else StickerPage(page, when (page) {
+                0 -> recent; 1 -> favourites; 2 -> mine
+                else -> Stickers.packs[page - firstPack].second.map { it.name }
+            }, favourites, making, onSend, onHold, onMake)
         }
     }
+}
+
+/** One page of the sheet: 0 recent, 1 favourites, 2 your own, then Porch's packs; -1 what a search found. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun StickerPage(page: Int, list: List<String>?, favourites: List<String>?, making: Boolean, onSend: (String) -> Unit, onHold: (String) -> Unit, onMake: () -> Unit) {
+    val haptics = LocalHapticFeedback.current
+    val canMake = page == 2
+    if (list == null) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+    else if (list.isEmpty() && !canMake) StickerHint(if (page < 0) "No sticker for that. Try another word." else if (page == 0) "Stickers you send show up here."
+        else "No favourites yet. Hold any sticker and tap “Add to favourites”.", Modifier.fillMaxSize())
+    else LazyVerticalGrid(GridCells.Fixed(4), Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp), contentPadding = PaddingValues(start = Space.md, end = Space.md, bottom = Space.md)) {
+        if (canMake) item(key = "add") {
+            Column(Modifier.aspectRatio(1f).padding(4.dp).clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                .clickable(enabled = !making, onClick = onMake), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                if (making) CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
+                else {
+                    Icon(PorchIcons.Plus, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("From a photo", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+        items(list, key = { it }) { s ->
+            val touch = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+            Box(Modifier.aspectRatio(1f).pressedSmall(touch).combinedClickable(touch, null,
+                onClick = { haptics.performHapticFeedback(HapticFeedbackType.ContextClick); onSend(s) }, onLongClickLabel = "See it bigger",
+                onLongClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onHold(s) })) {
+                coil3.compose.AsyncImage(Stickers.picture(s), if (Stickers.isPorch(s)) s.replace('-', ' ') else "Sticker",
+                    contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().padding(3.dp))
+                if (page != 1 && favourites?.contains(s) == true) Icon(PorchIcons.StarFull, "Favourite", tint = StarGold,
+                    modifier = Modifier.align(Alignment.TopEnd).padding(3.dp).size(14.dp))
+            }
+        }
+        item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) { Text(if (canMake && list.isEmpty()) "Make a sticker from any photo, or tap a sticker someone sent you to save it."
+        else "Tap to send. Hold one to add it to your favourites.",
+        Modifier.fillMaxWidth().padding(vertical = Space.sm), textAlign = TextAlign.Center,
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+    }
+}
+
+/** A sticker gives way under the finger and springs back. */
+@Composable
+private fun Modifier.pressedSmall(touch: androidx.compose.foundation.interaction.MutableInteractionSource): Modifier {
+    val down by touch.collectIsPressedAsState()
+    val size by androidx.compose.animation.core.animateFloatAsState(if (down) 0.86f else 1f, androidx.compose.animation.core.spring(0.5f, 700f), label = "sticker")
+    return graphicsLayer { scaleX = size; scaleY = size }
+}
+
+/** A sticker you just sent pops up out of the corner it came from. [sending]: only one being sent now, not old ones scrolled into view. */
+@Composable
+internal fun Modifier.popSent(sending: Boolean): Modifier {
+    val size = remember { androidx.compose.animation.core.Animatable(if (sending) 0.4f else 1f) }
+    LaunchedEffect(Unit) { if (size.value < 1f) size.animateTo(1f, androidx.compose.animation.core.spring(0.55f, 420f)) }
+    return graphicsLayer { scaleX = size.value; scaleY = size.value; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(1f, 1f) }
 }
 
 private val StarGold = androidx.compose.ui.graphics.Color(0xFFF5A524)

@@ -1,135 +1,77 @@
 package com.porch.app.ui.components
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AutoAwesome
-import androidx.compose.material.icons.outlined.Bolt
-import androidx.compose.material.icons.outlined.Code
-import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.material.icons.outlined.EmojiEvents
-import androidx.compose.material.icons.outlined.FavoriteBorder
-import androidx.compose.material.icons.outlined.LocalFireDepartment
-import androidx.compose.material.icons.outlined.MilitaryTech
-import androidx.compose.material.icons.outlined.MusicNote
-import androidx.compose.material.icons.outlined.PhotoCamera
-import androidx.compose.material.icons.outlined.RocketLaunch
-import androidx.compose.material.icons.outlined.Shield
-import androidx.compose.material.icons.outlined.SmartToy
-import androidx.compose.material.icons.outlined.Spa
-import androidx.compose.material.icons.outlined.SportsEsports
-import androidx.compose.material.icons.outlined.StarOutline
-import androidx.compose.material.icons.outlined.Verified
-import androidx.compose.material.icons.outlined.WorkspacePremium
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.unit.dp
-import com.porch.app.data.BadgeInfo
-import com.porch.app.data.ProfileBadgesRow
-import io.github.jan.supabase.postgrest.from
-import io.github.jan.supabase.postgrest.query.Columns
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.launch
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.Dp
+import com.porch.app.R
 
 /**
- * Badges (Founder, Early member…) for names on posts and comments, like the website.
- * Names on screen ask for their badges; the asks are gathered for a moment and loaded
- * together, once per person while the app is open.
+ * A badge's colourful picture (Founder, Bug hunter...). They are collected on the profile and never stand beside a name
+ * (the owner's wish). The drawings are Porch's own, made by android/tools/badges.py, the same on the website.
  */
-object BadgeCache {
-    val badges = MutableStateFlow<Map<String, List<BadgeInfo>>>(emptyMap())
-    private val wanted = LinkedHashSet<String>()
-    private val asked = HashSet<String>()
-    private var catalog: Map<String, BadgeInfo>? = null
-    private var loading = false
-    private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
-
-    fun want(id: String) = synchronized(this) {
-        if (id.isBlank() || id in asked) return@synchronized
-        asked += id; wanted += id
-        if (!loading) { loading = true; scope.launch { load() } }
-    }
-
-    fun refresh(id: String) = synchronized(this) {
-        asked.remove(id)
-        want(id)
-    }
-
-    private suspend fun load() {
-        delay(120) // gather the names on screen
-        val ids = synchronized(this) { wanted.toList().also { wanted.clear() } }
-        runCatching {
-            val db = com.porch.app.data.Backend.client
-            val rows = ids.chunked(100).flatMap { part ->
-                db.from("profile_badges").select { filter { isIn("id", part) } }.decodeList<ProfileBadgesRow>()
-            }
-            val cat = catalog ?: db.from("badges").select(Columns.raw("key, name, description, icon"))
-                .decodeList<BadgeInfo>().associateBy { it.key }.also { catalog = it }
-            val found = rows.associate { r -> r.id to r.badges.distinct().mapNotNull { cat[it] } }
-            badges.value = badges.value + ids.associateWith { found[it].orEmpty() }
-        }.onFailure { synchronized(this) { asked -= ids.toSet() } } // try again next time they show
-        synchronized(this) {
-            if (wanted.isNotEmpty()) scope.launch { load() } else loading = false
-        }
-    }
-}
-
-/** The small badge icons after a name. */
 @Composable
-fun BadgeIcons(profileId: String?, size: Int = 15) {
-    if (profileId.isNullOrBlank()) return
-    LaunchedEffect(profileId) { BadgeCache.want(profileId) }
-    val all by BadgeCache.badges.collectAsState()
-    val mine = all[profileId].orEmpty()
-    if (mine.isEmpty()) return
-    Row(Modifier.padding(start = 4.dp)) {
-        mine.take(4).forEach { b ->
-            Icon(badgeIcon(b.icon), b.name, Modifier.padding(end = 2.dp).size(size.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
-}
+fun BadgeArt(icon: String, size: Dp, name: String? = null, modifier: Modifier = Modifier) = Image(painterResource(badgeArt(icon)), name, modifier.size(size))
 
-/** A badge in the "Your badges" list: its icon in a quiet circle. */
-@Composable
-fun BadgeMark(icon: String) {
-    Box(Modifier.size(44.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHighest), contentAlignment = Alignment.Center) {
-        Icon(badgeIcon(icon), null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.onSurface)
-    }
-}
-
-/** The same icon names the website uses for badges. */
-fun badgeIcon(name: String): androidx.compose.ui.graphics.vector.ImageVector = when (name) {
-    "crown" -> Icons.Outlined.WorkspacePremium
-    "sprout" -> Icons.Outlined.Spa
-    "bot" -> Icons.Outlined.SmartToy
-    "award" -> Icons.Outlined.MilitaryTech
-    "trophy" -> Icons.Outlined.EmojiEvents
-    "zap" -> Icons.Outlined.Bolt
-    "heart" -> Icons.Outlined.FavoriteBorder
-    "camera" -> Icons.Outlined.PhotoCamera
-    "pen" -> Icons.Outlined.Edit
-    "music" -> Icons.Outlined.MusicNote
-    "code" -> Icons.Outlined.Code
-    "gamepad" -> Icons.Outlined.SportsEsports
-    "sparkles" -> Icons.Outlined.AutoAwesome
-    "flame" -> Icons.Outlined.LocalFireDepartment
-    "rocket" -> Icons.Outlined.RocketLaunch
-    "shield" -> Icons.Outlined.Shield
-    "verified" -> Icons.Outlined.Verified
-    else -> Icons.Outlined.StarOutline
+/** The same names the website uses. */
+fun badgeArt(name: String): Int = when (name) {
+    "crown" -> R.drawable.badge_crown
+    "sprout" -> R.drawable.badge_sprout
+    "bot" -> R.drawable.badge_bot
+    "award" -> R.drawable.badge_award
+    "trophy" -> R.drawable.badge_trophy
+    "zap" -> R.drawable.badge_zap
+    "bug" -> R.drawable.badge_bug
+    "heart" -> R.drawable.badge_heart
+    "camera" -> R.drawable.badge_camera
+    "pen" -> R.drawable.badge_pen
+    "music" -> R.drawable.badge_music
+    "code" -> R.drawable.badge_code
+    "gamepad" -> R.drawable.badge_gamepad
+    "sparkles" -> R.drawable.badge_sparkles
+    "flame" -> R.drawable.badge_flame
+    "rocket" -> R.drawable.badge_rocket
+    "shield" -> R.drawable.badge_shield
+    "verified" -> R.drawable.badge_verified
+    "gem" -> R.drawable.badge_gem
+    "laurel" -> R.drawable.badge_laurel
+    "sword" -> R.drawable.badge_sword
+    "hash" -> R.drawable.badge_hash
+    "cake" -> R.drawable.badge_cake
+    "sun" -> R.drawable.badge_sun
+    "moon" -> R.drawable.badge_moon
+    "globe" -> R.drawable.badge_globe
+    "book" -> R.drawable.badge_book
+    "cat" -> R.drawable.badge_cat
+    "ghost" -> R.drawable.badge_ghost
+    // the tests' results
+    "test_intj" -> R.drawable.badge_test_intj
+    "test_intp" -> R.drawable.badge_test_intp
+    "test_entj" -> R.drawable.badge_test_entj
+    "test_entp" -> R.drawable.badge_test_entp
+    "test_infj" -> R.drawable.badge_test_infj
+    "test_infp" -> R.drawable.badge_test_infp
+    "test_enfj" -> R.drawable.badge_test_enfj
+    "test_enfp" -> R.drawable.badge_test_enfp
+    "test_istj" -> R.drawable.badge_test_istj
+    "test_isfj" -> R.drawable.badge_test_isfj
+    "test_estj" -> R.drawable.badge_test_estj
+    "test_esfj" -> R.drawable.badge_test_esfj
+    "test_istp" -> R.drawable.badge_test_istp
+    "test_isfp" -> R.drawable.badge_test_isfp
+    "test_estp" -> R.drawable.badge_test_estp
+    "test_esfp" -> R.drawable.badge_test_esfp
+    "test_brain_18" -> R.drawable.badge_test_brain_18
+    "test_brain_15" -> R.drawable.badge_test_brain_15
+    "test_brain_11" -> R.drawable.badge_test_brain_11
+    "test_brain_7" -> R.drawable.badge_test_brain_7
+    "test_brain_0" -> R.drawable.badge_test_brain_0
+    "test_feelings_self" -> R.drawable.badge_test_feelings_self
+    "test_feelings_calm" -> R.drawable.badge_test_feelings_calm
+    "test_feelings_read" -> R.drawable.badge_test_feelings_read
+    "test_feelings_care" -> R.drawable.badge_test_feelings_care
+    "test_feelings_bond" -> R.drawable.badge_test_feelings_bond
+    else -> R.drawable.badge_star
 }

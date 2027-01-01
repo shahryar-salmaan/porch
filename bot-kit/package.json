@@ -1,0 +1,14 @@
+{
+  "name": "porch-bot",
+  "version": "1.0.0",
+  "description": "A bot for Porch. Commands are files in the folder commands/.",
+  "type": "module",
+  "private": true,
+  "license": "MIT",
+  "engines": { "node": ">=18" },
+  "scripts": {
+    "start": "node index.js",
+    "dev": "node --watch index.js",
+    "setup": "node index.js --setup"
+  }
+}

@@ -60,6 +60,15 @@ object Repo {
     private suspend fun rpcText(name: String, params: JsonObject): String =
         db.rpc(name, params).data.trim().trim('"')
 
+    // ---- the Browser on all your phones (176): only locked things go through here
+    suspend fun browserGet(after: Long): JsonObject = db.rpc("browser_sync_get", buildJsonObject { put("p_after", after) }).decodeAs()
+    suspend fun browserStart(lock: String): JsonObject = db.rpc("browser_sync_start", buildJsonObject { put("p_lock", lock) }).decodeAs()
+    suspend fun browserPut(key: String, items: List<Triple<String, String, Long>>): JsonObject = db.rpc("browser_sync_put", buildJsonObject {
+        put("p_key", key)
+        putJsonArray("p_items") { items.forEach { (id, data, rev) -> add(buildJsonObject { put("id", id); put("data", data); put("rev", rev) }) } }
+    }).decodeAs()
+    suspend fun browserStop() { db.rpc("browser_sync_stop") }
+
     // ------------------------------------------------------------ auth
 
     suspend fun signIn(email: String, password: String) {
@@ -67,7 +76,7 @@ object Repo {
     }
 
     /** Same as the website's TERMS_VERSION (src/components/Legal.jsx). */
-    const val TERMS_VERSION = "2026-12-25"
+    const val TERMS_VERSION = "2026-12-31"
 
     /** A connection of its own, kept nowhere: what it signs in to never replaces the sign-in in use. */
     private suspend fun <T> beside(work: suspend (Auth) -> T): T {
@@ -89,24 +98,25 @@ object Repo {
     }
 
     /** Null: the new account's email must be confirmed first. */
-    suspend fun signUpBeside(email: String, password: String, username: String, displayName: String) = beside { auth ->
-        signUpAt(auth, email, password, username, displayName)
+    suspend fun signUpBeside(email: String, password: String, username: String, displayName: String, gender: String) = beside { auth ->
+        signUpAt(auth, email, password, username, displayName, gender)
         auth.currentSessionOrNull()
     }
 
     /** Returns true when the account still needs its email confirmed. */
-    suspend fun signUp(email: String, password: String, username: String, displayName: String): Boolean {
-        signUpAt(sb.auth, email, password, username, displayName)
+    suspend fun signUp(email: String, password: String, username: String, displayName: String, gender: String): Boolean {
+        signUpAt(sb.auth, email, password, username, displayName, gender)
         return sb.auth.currentSessionOrNull() == null
     }
 
-    private suspend fun signUpAt(auth: Auth, email: String, password: String, username: String, displayName: String) {
+    private suspend fun signUpAt(auth: Auth, email: String, password: String, username: String, displayName: String, gender: String) {
         auth.signUpWith(Email, redirectUrl = Backend.AUTH_REDIRECT) {
             this.email = email.trim()
             this.password = password
             data = buildJsonObject {
                 put("username", username.trim().lowercase())
                 put("display_name", displayName.trim().ifBlank { username.trim().lowercase() })
+                if (gender.isNotEmpty()) put("gender", gender)
                 put("terms_accepted_at", java.time.Instant.now().toString())
                 put("terms_version", TERMS_VERSION)
             }
@@ -149,7 +159,25 @@ object Repo {
 
     // ------------------------------------------------------------ me
 
+    @kotlinx.serialization.Serializable
+    private data class ProfileBundle(
+        val owned: List<OwnedProfileRow>,
+        val pages: List<PageAdminRow>,
+        val active: String? = null,
+    )
+
     suspend fun myProfiles(accountId: String): Pair<List<Profile>, String?> {
+        if (!ViewAs.on) {
+            try {
+                val bundle = db.rpc("my_profile_bundle", buildJsonObject {
+                    put("p_account", accountId)
+                }).decodeAs<ProfileBundle>()
+                return profileList(bundle.owned, bundle.pages, bundle.active)
+            } catch (e: PostgrestRestException) {
+                // Only servers missing migration 170 need the three older requests.
+                if (e.code != "PGRST202") throw e
+            }
+        }
         val owned = db.from("profile_owners")
             .select(Columns.raw("is_main, profile:profiles(*)")) { filter { eq("owner_id", accountId) } }
             .decodeList<OwnedProfileRow>()
@@ -159,6 +187,10 @@ object Repo {
         val active = db.from("account_settings")
             .select(Columns.raw("active_profile")) { filter { eq("owner_id", accountId) } }
             .decodeList<JsonObject>().firstOrNull()?.get("active_profile")?.let { (it as? JsonPrimitive)?.contentOrNullSafe() }
+        return profileList(owned, pages, active)
+    }
+
+    private fun profileList(owned: List<OwnedProfileRow>, pages: List<PageAdminRow>, active: String?): Pair<List<Profile>, String?> {
         val mains = owned.filter { it.profile != null }.sortedByDescending { it.isMain }.map { it.profile!! }
         return (mains + pages.mapNotNull { it.page }) to active
     }
@@ -168,6 +200,14 @@ object Repo {
     }
 
     suspend fun myStaff(): StaffInfo = db.rpc("my_staff").decodeAs<StaffInfo>()
+
+    /** Names for usernames (lower case) found in texts. */
+    suspend fun namesOf(usernames: List<String>): Map<String, String> =
+        peopleByUsername(usernames).associate { it.asked to it.displayName }
+
+    /** Old usernames lead to the person too, until somebody else takes them (159). */
+    private suspend fun peopleByUsername(usernames: List<String>): List<NamedPerson> =
+        db.rpc("people_by_username", buildJsonObject { put("p_names", kotlinx.serialization.json.JsonArray(usernames.map { kotlinx.serialization.json.JsonPrimitive(it) })) }).decodeList()
 
     suspend fun myBan(): BanInfo? = rpcList<BanInfo>("my_ban").firstOrNull()
 
@@ -189,6 +229,7 @@ object Repo {
                 FileHost.remove(names)
             }
             runCatching { deleteMyIds(p) }
+            runCatching { Problems.deleteMine(p) }
         }
         db.rpc("delete_my_account")
         runCatching { sb.auth.signOut() }
@@ -217,8 +258,9 @@ object Repo {
     suspend fun uploadPorchSticker(profileId: String, name: String, webp: ByteArray): String {
         val path = "$profileId/stickers/porch2-$name.webp" // "2": redrawn in Dec 2026; ones sent before keep the old drawing
         FileHost.upload("photos", path, webp, "image/webp", mayExist = true)   // already there from an earlier send: use it
-        return sb.storage.from("photos").publicUrl(path)
+        return porchStickerUrl(profileId, name)
     }
+    fun porchStickerUrl(profileId: String, name: String): String = sb.storage.from("photos").publicUrl("$profileId/stickers/porch2-$name.webp")
 
     suspend fun myStickers(profileId: String): List<Sticker> =
         db.from("my_stickers").select(Columns.raw("id, url")) {
@@ -407,20 +449,13 @@ object Repo {
             if (before != null) put("p_before", before)
         })
 
-    /** A profile's posts with its reposts mixed in, newest first (reposts: the first page only, like the website). */
-    suspend fun profilePostsWithReposts(authorId: String, before: String? = null): List<FeedPost> = coroutineScope {
-        val own = async { profilePosts(authorId, before) }
-        if (before != null) return@coroutineScope own.await()
-        // all of them in one request (database update 099)
-        val extra = runCatching {
-            db.rpc("profile_reposts", buildJsonObject { put("p_profile", authorId); put("p_limit", 20) }).decodeAs<List<JsonObject>>().map { r ->
-                Backend.json.decodeFromJsonElement(FeedPost.serializer(), r).copy(
-                    repostedBy = r["reposter"]?.let { Backend.json.decodeFromJsonElement(TagRef.serializer(), it) },
-                    repostedAt = r["reposted_at"]?.jsonPrimitive?.contentOrNull)
-            }
-        }.getOrDefault(emptyList())
-        (own.await() + extra).sortedByDescending { it.repostedAt ?: it.createdAt }
-    }
+    /** What a profile reposted, newest first, all in one request (database update 099). They have their own tab. */
+    suspend fun profileReposts(profileId: String): List<FeedPost> =
+        db.rpc("profile_reposts", buildJsonObject { put("p_profile", profileId); put("p_limit", 50) }).decodeAs<List<JsonObject>>().map { r ->
+            Backend.json.decodeFromJsonElement(FeedPost.serializer(), r).copy(
+                repostedBy = r["reposter"]?.let { Backend.json.decodeFromJsonElement(TagRef.serializer(), it) },
+                repostedAt = r["reposted_at"]?.jsonPrimitive?.contentOrNull)
+        }
 
     suspend fun groupPosts(communityId: String, before: String? = null): List<FeedPost> =
         feedRpc(buildJsonObject {
@@ -480,7 +515,7 @@ object Repo {
 
     // Update 096: the same rules (owner, reason, code, logged) for media, reactions and removing.
     suspend fun investigateMedia(chat: String, reason: String, before: Long? = null): List<InvestigatedMedia> =
-        rpcList("owner_investigate_media", buildJsonObject {
+        rpcList("owner_investigate_files", buildJsonObject {
             put("p_chat", chat); put("p_reason", reason)
             if (before != null) put("p_before", before)
         })
@@ -508,6 +543,19 @@ object Repo {
         if (ViewAs.on) return ViewAs.remove("note", null, profile)
         db.rpc("owner_remove_note", buildJsonObject { put("p_profile", profile) })
     }
+
+    // Voice calls (140)
+    suspend fun startCall(chat: String): String = db.rpc("start_call", buildJsonObject { put("p_chat", chat) }).decodeAs<String>()
+    /** Who started this call; null when it can't be read. */
+    suspend fun callerOf(call: String): String? = db.from("calls").select(Columns.raw("caller")) { filter { eq("id", call) } }.decodeList<JsonObject>().firstOrNull()?.get("caller")?.jsonPrimitive?.contentOrNull
+    /** False when another of your devices was first, or it is over. */
+    suspend fun answerCall(call: String, device: String): Boolean = db.rpc("answer_call", buildJsonObject { put("p_call", call); put("p_device", device) }).decodeAs<Boolean>()
+    suspend fun endCall(call: String, why: String = "cancelled") { db.rpc("end_call", buildJsonObject { put("p_call", call); put("p_why", why) }) }
+    /** The call that rings for you now, with who it is; null when there is none, or that chat is muted. */
+    suspend fun ringingCall(): RingingCall? = db.rpc("my_ringing_call").data.takeIf { it != "null" && it.isNotBlank() }?.let { Backend.json.decodeFromString<RingingCall>(it) }
+
+    /** Your calls, newest first, 40 at a time; [before] is the last one you have. */
+    suspend fun recentCalls(before: Long? = null): List<RecentCall> = rpcList("recent_calls", buildJsonObject { if (before != null) put("p_before", before) })
 
     // Porch coins (097). [request] is made once per send, so trying again can't send twice.
     suspend fun myCoins(): Coins = db.rpc("my_coins").decodeAs<Coins>()
@@ -558,6 +606,8 @@ object Repo {
     suspend fun topPosters(days: Int): List<TopPoster> = rpcList("owner_top_posters", buildJsonObject { put("p_days", days) })
 
     suspend fun topChatters(days: Int): List<TopChatter> = rpcList("owner_top_chatters", buildJsonObject { put("p_days", days) })
+
+    suspend fun topCallers(days: Int): List<TopCaller> = rpcList("owner_top_callers", buildJsonObject { put("p_days", days) })
 
     /** Two-step check for the owner tools: the id of a verified authenticator, or null if none is set up. */
     suspend fun verifiedTotpFactor(): String? =
@@ -618,9 +668,9 @@ object Repo {
     const val AUDIT_PAGE = 200
 
     /** The audit log (owner and admins), newest first, with usernames. [before]: the page older than that line. */
-    suspend fun auditLog(before: Long? = null): Pair<List<AuditRow>, Map<String, String>> {
-        val rows = db.from("audit_log").select(Columns.raw("id, created_at, actor_profile, actor_role, action, target_profile, details, result")) {
-            if (before != null) filter { lt("id", before) }
+    suspend fun auditLog(before: Long? = null, actor: String? = null): Pair<List<AuditRow>, Map<String, String>> {
+        val rows = db.from("audit_log").select(Columns.raw("id, created_at, actor_profile, actor_role, action, target_profile, details, result, undone_at")) {
+            if (before != null || actor != null) filter { if (before != null) lt("id", before); if (actor != null) eq("actor_id", actor) }
             order("id", Order.DESCENDING); limit(AUDIT_PAGE.toLong())
         }.decodeList<AuditRow>()
         val ids = rows.flatMap { listOfNotNull(it.actorProfile, it.targetProfile) }.distinct()
@@ -667,9 +717,25 @@ object Repo {
         rpcText("ludo_start", buildJsonObject { putJsonArray("p_friends") { friends.forEach { add(it) } } })
     suspend fun ludoRoll(id: String): LudoGame = db.rpc("ludo_roll", buildJsonObject { put("p_game", id) }).decodeAs<LudoGame>()
     suspend fun ludoMove(id: String, piece: Int): LudoGame = db.rpc("ludo_move", buildJsonObject { put("p_game", id); put("p_piece", piece) }).decodeAs<LudoGame>()
+    /** Gives up a Coin match, also right after the first roll: the other player gets the coins (update 164). */
+    suspend fun ludoGiveUp(id: String) { db.rpc("ludo_give_up", buildJsonObject { put("p_game", id) }) }
     suspend fun ludoLeave(id: String) { db.rpc("ludo_leave", buildJsonObject { put("p_game", id) }) }
     suspend fun ludoSkip(id: String): LudoGame = db.rpc("ludo_skip", buildJsonObject { put("p_game", id) }).decodeAs<LudoGame>()
     suspend fun ludoHide(id: String, hide: Boolean = true) { db.rpc("ludo_hide", buildJsonObject { put("p_game", id); put("p_hide", hide) }) }
+
+    /** Coin match (update 142): ask (an amount), take it back (0), or answer (yes, with the amount you saw). */
+    suspend fun coinMatch(id: String, amount: Int?, yes: Boolean?) { db.rpc("coin_match", buildJsonObject { put("p_game", id); put("p_amount", amount); put("p_yes", yes) }) }
+    suspend fun coinMatchInfo(): CoinMatchInfo = db.rpc("coin_match_info").decodeAs()
+
+    /** Quick match (update 141): the game that was found, or null while nobody else is waiting. */
+    suspend fun findGame(kind: String, new: Boolean): String? =
+        db.rpc("game_find", buildJsonObject { put("p_kind", kind); put("p_new", new) }).data.trim().trim('"').takeIf { it.isNotBlank() && it != "null" }
+    /** The same for a Coin match (update 145): only with others who want one; [most] is what you put in at most. */
+    suspend fun findCoinMatch(kind: String, most: Int, new: Boolean): String? =
+        db.rpc("coin_find", buildJsonObject { put("p_kind", kind); put("p_most", most); put("p_new", new) }).data.trim().trim('"').takeIf { it.isNotBlank() && it != "null" }
+    suspend fun stopFinding(): String? = db.rpc("game_find_stop").data.trim().trim('"').takeIf { it.isNotBlank() && it != "null" }
+    suspend fun sayInGame(id: String, code: String) { db.rpc("game_say", buildJsonObject { put("p_game", id); put("p_say", code) }) }
+    suspend fun claimGame(id: String) { db.rpc("game_claim", buildJsonObject { put("p_game", id) }) }
 
     suspend fun resignGame(id: String) { db.rpc("game_resign", buildJsonObject { put("p_match", id) }) }
 
@@ -797,7 +863,7 @@ object Repo {
     suspend fun createPost(
         authorId: String, body: String, audience: String, photoUrls: List<String>, communityId: String?,
         feeling: String? = null, location: String? = null, quoteOf: Long? = null,
-        people: List<String> = emptyList(), tags: List<String> = emptyList(),
+        people: List<String> = emptyList(), tags: List<String> = emptyList(), video: VideoRef? = null,
     ): Long {
         val id = db.from("posts").insert(buildJsonObject {
             put("author_id", authorId)
@@ -809,11 +875,22 @@ object Repo {
             feeling?.trim()?.takeIf { it.isNotEmpty() }?.let { put("feeling", it.take(60)) }
             location?.trim()?.takeIf { it.isNotEmpty() }?.let { put("location", it.take(80)) }
             quoteOf?.let { put("quote_of", it) }
+            video?.let { put("video", it.toJson()) }
         }) { select(Columns.raw("id")) }.decodeSingle<IdOnly>().id
         if (audience == "custom") setPostOptions(id, people = people)
         if (tags.isNotEmpty()) tagPeople(id, tags)
         return id
     }
+
+    /** Videos (update 139): what I may still share today. */
+    suspend fun videoRoom(): VideoRoom = db.rpc("my_video_room").decodeAs()
+
+    /** The owner's Videos page. */
+    suspend fun ownerVideos(): OwnerVideos = db.rpc("owner_videos").decodeAs()
+    /** Deletes videos, or with [really] false only counts what would go. */
+    suspend fun ownerCleanVideos(place: String, days: Int = 0, name: String? = null, person: String? = null, really: Boolean): VideosCleaned =
+        db.rpc("owner_videos_clean", buildJsonObject { put("p_place", place); put("p_days", days); name?.let { put("p_name", it) }; person?.let { put("p_person", it) }; put("p_do", really) })
+            .decodeAs<VideosCleaned>().also { if (really) FileHost.videosEnded(it.names) }
 
     suspend fun setPostOptions(postId: Long, audience: String? = null, hidden: Boolean? = null, people: List<String>? = null) {
         db.rpc("set_post_options", buildJsonObject {
@@ -1097,12 +1174,14 @@ object Repo {
         listOf("stories", "stories", "profile_id", "id", "*"),
         listOf("notes", "notes", "profile_id", "id", "*"),
         listOf("about", "profile_details", "profile_id", "profile_id", "*"),
+        listOf("test_results", "test_results", "profile_id", "id", "*"),
         listOf("tagged_in", "post_tags", "profile_id", "post_id", "*"),
         listOf("poll_votes", "poll_votes", "profile_id", "post_id", "*"),
         listOf("close_friends", "close_friends", "owner_id", "friend_id", "*"),
         listOf("muted_words", "muted_words", "owner_id", "word", "*"),
         listOf("my_stickers", "my_stickers", "profile_id", "id", "*"),
         listOf("favourite_stickers", "favourite_stickers", "profile_id", "sticker", "*"),
+        listOf("problem_reports", "problem_reports", "profile_id", "id", "id, profile_id, kind, body, device, status, answer, created_at"),
         listOf("reactions_on_stories", "story_reactions", "profile_id", "story_id", "*"),
         listOf("coins", "coin_ledger", "profile_id", "id", "*"),
         listOf("from_the_coin_shop", "shop_owned", "profile_id", "item_id", "*"),
@@ -1144,6 +1223,7 @@ object Repo {
                     if ("42P01" in m || "PGRST205" in m || "does not exist" in m || "schema cache" in m) put(name, "not available yet") else throw e
                 }
             }
+            attempt { allRows("person_facts", "*", "owner_id", null, profileIds) }.onSuccess { put("about_your_account", JsonArray(it)) }
             put("friendships", JsonArray(allRows("friendships", "*", "id", null, profileIds)))
         }
         return kotlinx.serialization.json.Json { prettyPrint = true }.encodeToString(JsonObject.serializer(), data)
@@ -1207,7 +1287,10 @@ object Repo {
         badgeCatalog = null
     }
 
-    suspend fun profileByUsername(username: String): Profile? =
+    suspend fun profileByUsername(username: String): Profile? = profileNamed(username)
+        ?: runCatching { peopleByUsername(listOf(username)).firstOrNull() }.getOrNull()?.let { profileNamed(it.username) }
+
+    private suspend fun profileNamed(username: String): Profile? =
         db.from("profiles").select { filter { eq("username", username.lowercase()) } }.decodeList<Profile>().firstOrNull()
 
     suspend fun profileById(id: String): Profile? =
@@ -1302,6 +1385,7 @@ object Repo {
         } else {
             db.from("follows").delete { filter { eq("follower", me); eq("followee", other) } }
         }
+        Followed.note(me, other, if (follow) "following" else null)
     }
 
     suspend fun isBlocked(me: String, other: String): Boolean =
@@ -1328,10 +1412,12 @@ object Repo {
     // Friends: every change goes through one database function, so tapping
     // twice or two people asking at once never shows an error.
     suspend fun friendState(other: String): String = rpcText("friend_state", buildJsonObject { put("p_other", other) })
-    suspend fun sendFriendRequest(other: String): String = rpcText("send_friend_request", buildJsonObject { put("p_other", other) })
+    suspend fun sendFriendRequest(other: String): String =
+        rpcText("send_friend_request", buildJsonObject { put("p_other", other) }).also { Followed.asked(AppState.me?.id, other, it) }
     suspend fun respondFriendRequest(other: String, accept: Boolean): String =
         rpcText("respond_friend_request", buildJsonObject { put("p_other", other); put("p_accept", accept) })
-    suspend fun removeFriend(other: String): String = rpcText("remove_friend", buildJsonObject { put("p_other", other) })
+    suspend fun removeFriend(other: String): String =
+        rpcText("remove_friend", buildJsonObject { put("p_other", other) }).also { Followed.note(AppState.me?.id, other, null) }
     /** How many friend requests wait for you (without the whole friends list). */
     suspend fun incomingRequests(): Int = db.rpc("incoming_requests").data.trim().toInt()
 
@@ -1352,6 +1438,11 @@ object Repo {
     /** People you may know (database update 026). */
     suspend fun peopleSuggestions(): List<Suggestion> =
         rpcList("people_suggestions", buildJsonObject { put("p_limit", 30) })
+
+    /** For somebody new (184): who they know, then people who really post. Before that update: the usual suggestions. */
+    suspend fun peopleToStart(): List<Suggestion> = try {
+        rpcList("people_to_start", buildJsonObject { put("p_limit", 15) })
+    } catch (e: io.github.jan.supabase.postgrest.exception.PostgrestRestException) { if (e.code == "PGRST202") peopleSuggestions() else throw e }
 
     suspend fun hideSuggestion(me: String, other: String) {
         try {
@@ -1387,7 +1478,7 @@ object Repo {
         // notices to one person need update 022, broadcasts update 011; older databases load the rest
         val full = "$base, broadcast:broadcasts(title, body, link), notice:notices(kind, title, body, link)"
         val rows = try {
-            load("$full, reaction")
+            attempt { load("$full, reaction, story_id") }.getOrElse { if ((it as? PostgrestRestException)?.code == "42703") load("$full, reaction") else throw it }
         } catch (e: PostgrestRestException) {
             if (e.code != "42703" && e.code != "PGRST200") throw e
             attempt { load(full) }
@@ -1655,14 +1746,15 @@ object Repo {
             limit(max.toLong())
         }.decodeList<Message>()
 
+    /** What came in after [afterId], oldest first. When it is more than [NEWS_MOST], the newest of it: check with `leavesHole`. */
     suspend fun messagesAfter(chatId: String, afterId: Long): List<Message> =
         db.from("messages").select {
             filter { eq("chat_id", chatId); gt("id", afterId) }
-            order("id", Order.ASCENDING)
-            limit(100)
-        }.decodeList()
+            order("id", Order.DESCENDING)
+            limit(NEWS_MOST.toLong())
+        }.decodeList<Message>().reversed()
 
-    suspend fun sendMessage(chatId: String, me: String, body: String, replyTo: Long? = null, photoUrls: List<String> = emptyList(), clientId: String? = null, forwarded: Boolean = false): Message =
+    suspend fun sendMessage(chatId: String, me: String, body: String, replyTo: Long? = null, photoUrls: List<String> = emptyList(), clientId: String? = null, forwarded: Boolean = false, video: VideoRef? = null): Message =
         db.from("messages").insert(buildJsonObject {
             put("chat_id", chatId); put("sender_id", me); put("body", body.trim())
             if (replyTo != null) put("reply_to", replyTo)
@@ -1670,6 +1762,7 @@ object Repo {
             photoUrls.firstOrNull()?.let { put("image_url", it) }
             putAdditionalPhotos(photoUrls)
             if (forwarded) put("forwarded", true)
+            video?.let { put("video", it.toJson()) }
         }) { select() }.decodeSingle()
 
     /** A poll in a group (update 107). A retry with the same [clientId] can't make a second one. */
@@ -1713,6 +1806,11 @@ object Repo {
         db.from("messages").update(buildJsonObject { put("deleted_at", java.time.Instant.now().toString()) }) { filter { eq("id", id) } }
     }
 
+    /** Several of your own at once: one request. */
+    suspend fun deleteMessages(ids: List<Long>) {
+        db.from("messages").update(buildJsonObject { put("deleted_at", java.time.Instant.now().toString()) }) { filter { isIn("id", ids) } }
+    }
+
     /** "Your messages reached my device": quietly does nothing before database update 017 or offline. */
     suspend fun markDelivered() {
         if (ViewAs.on) return
@@ -1729,7 +1827,8 @@ object Repo {
 
     /** Stories you may see (the database decides), grouped by person: yours first, then unseen ones. */
     suspend fun storyGroups(me: String): List<StoryGroup> {
-        val cols = Columns.raw("id, profile_id, image_url, text_body, bg, audience, created_at, author:profiles!stories_profile_id_fkey($MINI)")
+        // "*" also brings `video`, and nothing breaks while the database doesn't have it yet (update 144)
+        val cols = Columns.raw("*, author:profiles!stories_profile_id_fkey($MINI)")
         // the row shows you and people you follow (update 025); older databases: every story you may see
         val stories = runCatching { db.rpc("story_tray") { select(cols) }.decodeList<Story>() }.getOrElse {
             db.from("stories").select(cols) {
@@ -1751,7 +1850,7 @@ object Repo {
     /** One person's live stories (empty when none, or when you aren't allowed to see them). */
     suspend fun storyGroupFor(me: String, profileId: String): StoryGroup? {
         val stories = db.from("stories").select(
-            Columns.raw("id, profile_id, image_url, text_body, bg, audience, created_at, author:profiles!stories_profile_id_fkey($MINI)"),
+            Columns.raw("*, author:profiles!stories_profile_id_fkey($MINI)"),
         ) {
             filter { eq("profile_id", profileId); gt("expires_at", java.time.Instant.now().toString()) }
             order("created_at", Order.ASCENDING)
@@ -1771,7 +1870,7 @@ object Repo {
      */
     suspend fun storyFromReply(me: String, storyId: Long): Pair<StoryGroup, Long>? {
         val story = db.from("stories").select(
-            Columns.raw("id, profile_id, image_url, text_body, bg, audience, created_at, author:profiles!stories_profile_id_fkey($MINI)"),
+            Columns.raw("*, author:profiles!stories_profile_id_fkey($MINI)"),
         ) { filter { eq("id", storyId) } }.decodeList<Story>().firstOrNull()?.takeIf { it.author != null } ?: return null
         val live = storyGroupFor(me, story.profileId)
         if (live != null && live.stories.any { it.id == storyId }) return live to storyId
@@ -1816,12 +1915,17 @@ object Repo {
         else db.from("story_reactions").upsert(buildJsonObject { put("story_id", storyId); put("profile_id", me); put("emoji", emoji) }) { onConflict = "story_id,profile_id" }
     }
 
-    suspend fun postStory(me: String, imageUrl: String?, text: String, bg: String, audience: String) {
+    suspend fun postStory(me: String, imageUrl: String?, text: String, bg: String, audience: String, video: VideoRef? = null, postId: Long? = null) {
         db.from("stories").insert(buildJsonObject {
             put("profile_id", me); put("image_url", imageUrl); put("text_body", text.trim().take(200))
             put("bg", bg); put("audience", audience)
+            if (video != null) put("video", video.toJson())
+            if (postId != null) put("post_id", postId)
         })
     }
+
+    /** May this post go in a story? Only what everyone can see (database update 150). */
+    suspend fun canPutInStory(postId: Long): Boolean = db.rpc("can_put_in_story", buildJsonObject { put("p_post", postId) }).decodeAs()
 
     suspend fun deleteStory(id: Long) { db.from("stories").delete { filter { eq("id", id) } } }
 
@@ -1950,6 +2054,9 @@ object Repo {
         rpcList("mod_reports", buildJsonObject { put("p_open", open); put("p_limit", 100) })
 
     /** action: "dismiss" or "remove". The database checks the staff permission and logs it. */
+    /** The owner only: a resolved report, for good. */
+    suspend fun deleteReport(id: Long) { db.rpc("delete_report", buildJsonObject { put("p_report", id) }) }
+
     suspend fun resolveReport(id: Long, action: String, note: String) {
         db.rpc("resolve_report", buildJsonObject { put("p_report", id); put("p_action", action); put("p_note", note.take(200)) })
     }
@@ -1958,9 +2065,14 @@ object Repo {
 
     suspend fun linkedProfiles(id: String): List<LinkedProfile> = rpcList("linked_profiles", buildJsonObject { put("p", id) })
 
-    suspend fun staffList(): List<StaffMember> = rpcList("staff_list", buildJsonObject { })
+    suspend fun staffList(): List<StaffMember> = rpcList("staff_team", buildJsonObject { })
     /** Gives, changes or (null) takes away a staff role. The database checks that you may, and logs it. */
     suspend fun setStaffRole(id: String, role: String?) { db.rpc("set_staff_role", buildJsonObject { put("p_profile", id); put("p_role", role) }) }
+
+    /** The owner chooses what one person on the team may do; null: the usual things of their role. */
+    suspend fun setStaffPowers(id: String, powers: List<String>?) {
+        db.rpc("set_staff_powers", buildJsonObject { put("p_profile", id); put("p_powers", powers?.let { l -> kotlinx.serialization.json.JsonArray(l.map { kotlinx.serialization.json.JsonPrimitive(it) }) } ?: kotlinx.serialization.json.JsonNull) })
+    }
 
     suspend fun setVerified(id: String, kind: String?) {
         db.rpc("set_verified", buildJsonObject { put("p_profile", id); put("p_kind", kind) })
@@ -2022,7 +2134,7 @@ object Repo {
             put("website", d.website)
             put("birthday", d.birthday?.let { JsonPrimitive(it) } ?: JsonNull)
             put("relationship_status", d.relationshipStatus?.let { JsonPrimitive(it) } ?: JsonNull)
-            put("pronouns", d.pronouns)
+            put("pronouns", d.pronouns); put("gender", d.gender)
             putJsonArray("languages") { d.languages.forEach { add(it) } }
             putJsonArray("links") { d.links.forEach { add(it) } }
             put("show_birth_year", d.showBirthYear)
@@ -2030,6 +2142,23 @@ object Repo {
         }
         if (exists) db.from("profile_details").update(row) { filter { eq("profile_id", d.profileId) } }
         else db.from("profile_details").insert(JsonObject(row + ("profile_id" to JsonPrimitive(d.profileId))))
+    }
+
+    /** The result of the "brain" or "feelings" test; empty takes it away (179). */
+    suspend fun saveTest(test: String, result: String, audience: String, new: Boolean = false) {
+        if (test == "personality") savePersonality(result, audience, new)
+        else db.rpc("save_test", buildJsonObject { put("p_test", test); put("p_result", result); put("p_for", audience); put("p_new", new) })
+    }
+
+    /** Your own results with their days (180), newest first: only you can read them. */
+    suspend fun testResults(): List<TestResult> =
+        db.from("test_results").select(Columns.raw("id, test, result, taken_at")) { order("taken_at", Order.DESCENDING); order("id", Order.DESCENDING); limit(600) }.decodeList()
+
+    suspend fun forgetTestResult(id: Long) { db.from("test_results").delete { filter { eq("id", id) } } }
+
+    /** The personality test's result; empty takes it away (177). */
+    suspend fun savePersonality(result: String, audience: String, new: Boolean = false) {
+        db.rpc("save_personality", buildJsonObject { put("p_result", result); put("p_for", audience); put("p_new", new) })
     }
 
     suspend fun myRelationshipRequest(me: String): RelationshipRequest? =
@@ -2132,11 +2261,6 @@ object Repo {
     suspend fun recheckVerified(id: String, keep: Boolean, reason: String = "") {
         db.rpc("recheck_verified", buildJsonObject { put("p_profile", id); put("p_keep", keep); put("p_reason", reason) })
     }
-
-    suspend fun myBots(accountId: String): List<BotRow> =
-        db.from("bots").select(Columns.raw("profile_id, can_post, can_read, profile:profiles($MINI)")) {
-            filter { eq("owner_id", accountId) }
-        }.decodeList()
 
     suspend fun setSharedActivity(profileId: String, kind: String, app: String, title: String, artist: String) {
         db.from("shared_activity").upsert(buildJsonObject {

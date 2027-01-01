@@ -184,6 +184,8 @@ object AppState {
     /** Someone tapped "Quote" on a post: MainScreen opens the composer with it. */
     val quoteRequests = MutableSharedFlow<Long>(extraBufferCapacity = 1)
     fun quote(postId: Long) { quoteRequests.tryEmit(postId) }
+    /** Someone tapped "Add to your story" on a post: MainScreen opens the story maker with it. */
+    val storyRequests = MutableSharedFlow<FeedPost>(extraBufferCapacity = 1)
     val composeRequests = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     fun compose() { composeRequests.tryEmit(Unit) }
 
@@ -220,9 +222,14 @@ object AppState {
     /** You read a chat here: count again from what's already on the phone, without asking the server. */
     fun readHere(chatId: String, upTo: Long) {
         receiptBook.markedHere(chatId, upTo)
+        countChats()
+    }
+
+    /** The red number on Chats again, from the list already on the phone. */
+    fun countChats() {
         val id = me?.id ?: return
         val known = sharedChats.latest(id) ?: return refreshChatUnread()
-        unreadChats.value = com.porch.app.ui.chats.ChatCache.withReadHere(known).count { it.unread > 0 }
+        unreadChats.value = com.porch.app.ui.chats.ChatBell.count(id, com.porch.app.ui.chats.ChatCache.withReadHere(known))
     }
 
     private val heardAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
@@ -269,6 +276,23 @@ object AppState {
 
     private fun forgetMe() { runCatching { mePrefs.edit().clear().apply() } }
 
+    @Volatile private var banCheck = 0L
+    /** Suspended, or not any more, or for another reason: what is shown follows at once. [soon]: asked for by a screen, so not every time. */
+    fun recheckBan(soon: Boolean = false) {
+        val now = System.currentTimeMillis()
+        if (ViewAs.on || me == null || soon && now - banCheck < 15_000) return
+        banCheck = now
+        scope.launch {
+            val account = me?.accountId ?: return@launch
+            attempt { Limits.mine() }.onSuccess { all ->
+                val at = me?.takeIf { it.accountId == account } ?: return@onSuccess
+                Limits.now.value = account to all
+                val ban = all.firstNotNullOfOrNull { it.asBan() }
+                if (!ViewAs.on && at.ban != ban) { val n = at.copy(ban = ban); saveMe(n); publishStatus(AppStatus.SignedIn(n)) }
+            }
+        }
+    }
+
     /** Loads (or reloads) the signed-in person's profiles. */
     fun reload() {
         if (ViewAs.on) return reloadView()
@@ -281,7 +305,7 @@ object AppState {
             val result = attempt {
                 // all three at once (not one after another)
                 kotlinx.coroutines.coroutineScope {
-                    val staffQ = async { runCatching { Repo.myStaff() }.getOrNull() }
+                    val staffQ = async { runCatching { Repo.myStaff() } }
                     val banQ = async { runCatching { Repo.myBan() }.getOrNull() }
                     val (profiles, activeId) = Repo.myProfiles(accountId)
                     Triple(profiles, activeId, staffQ.await() to banQ.await())
@@ -294,7 +318,10 @@ object AppState {
                     return@onSuccess
                 }
                 val active = profiles.firstOrNull { it.id == activeId } ?: profiles.first()
-                val me = Me(accountId, profiles, active, extra.first?.role, extra.second, extra.first?.permissions.orEmpty())
+                // The server didn't answer about the staff role: keep the one known, or the staff tools vanish for a while.
+                val known = this@AppState.me?.takeIf { it.accountId == accountId }
+                val staff = extra.first.getOrElse { StaffInfo(known?.staffRole, known?.staffPerms.orEmpty()) }
+                val me = Me(accountId, profiles, active, staff.role, extra.second, staff.permissions)
                 checkedOnce = true
                 saveMe(me)
                 val before = this@AppState.me
@@ -389,7 +416,8 @@ object AppState {
         val shared = Accounts.kept.value.filter { it.id != who.accountId }.flatMap { a -> a.me.profiles.map { it.id } } +
             (me?.takeIf { it.accountId != who.accountId }?.profiles?.map { it.id }.orEmpty())   // a page two accounts run
         val ids = who.profiles.map { it.id } - shared.toSet()
-        Outbox.clear(ids)
+        Outbox.clear(ids); BackSends.clear(ids); com.porch.app.ui.chats.ChatBell.clear(ids)
+        com.porch.app.ui.apps.browser.BrowserTabs.clear(app, ids)
         ids.forEach {
             OfflineStore.clear(app, it)
             com.porch.app.ui.chats.Drafts.clear(app, it)
@@ -434,6 +462,7 @@ object AppState {
 
     fun switchProfile(id: String) {
         scope.launch {
+            if (!com.porch.app.calls.CallFirst.ready()) return@launch
             attempt { Repo.setActiveProfile(id) }
                 .onSuccess { switching = true; com.porch.app.ui.chats.ChatCache.clear(); reload(); bump(); bumpChats() }
                 .onFailure { toast(Errors.message(it)) }
@@ -460,7 +489,7 @@ object AppState {
                     }
                 }
                 if ((mask and CounterRefresh.CHATS) != 0 && stillViewing()) {
-                    runCatching { com.porch.app.ui.chats.ChatCache.withReadHere(chatList()).count { it.unread > 0 } }.onSuccess {
+                    runCatching { com.porch.app.ui.chats.ChatBell.count(viewer.id, com.porch.app.ui.chats.ChatCache.withReadHere(chatList())) }.onSuccess {
                         if (stillViewing()) unreadChats.value = it
                     }
                 }
@@ -487,9 +516,11 @@ object AppState {
         if (kind == "verified" && me != null) reload()   // the new badge shows at once
     }
 
-    fun signOut(beforeSignOut: suspend () -> Unit = {}) {
+    /** [gone]: the account is deleted, so there is nothing to ask any more. */
+    fun signOut(gone: Boolean = false, beforeSignOut: suspend () -> Unit = {}) {
         if (ViewAs.on) return toast("This is a read-only view. Tap Exit at the top to go back to your own account.")
         scope.launch {
+            if (!gone && !com.porch.app.calls.CallFirst.ready()) return@launch
             notificationCache.clear()
             chatAttachmentLinks.clear()
             runCatching { beforeSignOut() }
@@ -507,7 +538,7 @@ object AppState {
             // nothing saved for offline, or waiting to be sent, stays for the next person
             if (stay && leaving != null) wipe(leaving)   // (other accounts stay on this phone, with their own things)
             else {
-                Outbox.clear()
+                Outbox.clear(); BackSends.clear()
                 OfflineStore.clearAll(com.porch.app.PorchApp.instance)
                 com.porch.app.ui.chats.Drafts.clearAll(com.porch.app.PorchApp.instance)
                 com.porch.app.ui.chats.Stickers.clear()
@@ -560,6 +591,7 @@ object AppState {
                                 generalCounters.add(CounterRefresh.NOTIFICATIONS)
                                 // Metadata-only updates (including our own mark-read) need no full list reload.
                                 if (it is PostgresAction.Insert || it is PostgresAction.Delete) _notificationVersion.value++
+                                if (it is PostgresAction.Insert && (it.record["kind"] as? kotlinx.serialization.json.JsonPrimitive)?.content == "notice") recheckBan()
                                 if (it is PostgresAction.Insert && changesScreens((it.record["kind"] as? kotlinx.serialization.json.JsonPrimitive)?.content)) pendingScreens.set(true)
                                 if (it is PostgresAction.Insert) (it.record["post_id"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.toLongOrNull()?.let(postNews::tryEmit)
                             },
@@ -570,6 +602,9 @@ object AppState {
                                 table = "friendships"; filter = "addressee=eq.$profileId"
                             }.onEach { pendingScreens.set(true); generalCounters.add(CounterRefresh.FRIENDS); pendingHomeFeedRefresh.set(true) },
                         )
+                        // Somebody calls (140): also when the notification is late, or this phone gets none.
+                        val calling = channel.postgresChangeFlow<PostgresAction>(schema = "public") { table = "calls"; filter = "callee=eq.$profileId" }
+                            .onEach { if (it is PostgresAction.Insert) com.porch.app.calls.Calls.heard() }
                         val mine = channel.postgresChangeFlow<PostgresAction>(schema = "public") {
                             table = "chat_members"; filter = "profile_id=eq.$profileId"
                         }.onEach {
@@ -618,6 +653,7 @@ object AppState {
                         // Act on the first change straight away, then at most twice a second. (Waiting for a
                         // quiet moment instead could hold a new message back while a chat stays busy.)
                         connection = launch {
+                            calling.launchIn(this)
                             general.conflate().onEach {
                                 // A notification alone must not reload Home or swallow a coalesced feed change.
                                 // Nor does somebody liking a post load the profile you are looking at again.

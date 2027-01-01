@@ -1,37 +1,44 @@
+import { callFirst } from '../lib/callFirst.js';
 import { files, myPhotoNames } from '../lib/files.js';
 import { deleteMyIds } from '../lib/verification.js';
 import CloseFriendsEditor from './CloseFriends.jsx';
 import { addMutedWord, cleanMutedWord, removeMutedWord, useMutedWords } from '../lib/mutedWords.js';
+import { StatusChoices, StatusRow, StatusSheet } from './MyStatus.jsx';
 import { Icon } from './Icons.jsx';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { browserNotifyOn, browserNotifySupported, setBrowserNotify } from '../lib/browserNotify.js';
 import { supabase } from '../supabase.js';
 import { useApp } from '../lib/live.js';
 import { LangSwitch, useT } from '../lib/i18n.jsx';
-import { LoadFailed, ProfileLink } from './Bits.jsx';
+import { Avatar, LoadFailed, ProfileLink } from './Bits.jsx';
+import { MyBots } from './MyBots.jsx';
 import { ProfilesSection } from './Profiles.jsx';
-import { AccountDetailsSection, AppearanceSection, DeveloperSection, DevicesSection, VerificationSection } from './SettingsMore.jsx';
+import { AccountDetailsSection, AppearanceSection, DevicesSection, VerificationSection } from './SettingsMore.jsx';
 import { ask, askText, showError, toast } from '../lib/feedback.jsx';
 import { APP } from '../config.js';
+import { ReportProblem } from './ReportProblem.jsx';
+import { deleteMyProblemPictures } from '../lib/problems.js';
 import { ReactionsEditor } from './ReactionsEditor.jsx';
 
 
-const SECTIONS = ['account', 'profile', 'privacy', 'notifications', 'appearance', 'security', 'verification', 'activity', 'developer'];
+// As in the Android app: the same order, icons and colours (`sections` in SettingsScreens.kt)
+const GROUPS = [
+  [['account', 'person', '#8e8e93'], ['profile', 'idCheck', '#0a84ff']],
+  [['privacy', 'lock', '#34c759'], ['notifications', 'bell', '#ff3b30'], ['appearance', 'palette', '#af52de'], ['security', 'shield', '#5856d6']],
+  [['verification', 'verified', '#1d9bf0'], ['activity', 'music', '#ff9500']],
+  [['developer', 'code', '#636366'], ['problem', 'flag', '#30b0c7']],
+];
+const SECTIONS = GROUPS.flat().map(([key]) => key);
 
-// Settings, split into categories: #/settings/<category>
+// #/settings is the list; #/settings/<section> opens one
 export default function Settings({ section }) {
   const t = useT();
-  const current = SECTIONS.includes(section) ? section : 'account';
+  const current = SECTIONS.includes(section) ? section : null;
+  useEffect(() => { window.scrollTo(0, 0); }, [current]);
+  if (!current) return <SettingsList />;
   return (
     <>
-      <nav className="card settings-nav" aria-label={t('settings')}>
-        {SECTIONS.map((key) => (
-          <a key={key} href={`#/settings/${key}`} className={`btn small ${current === key ? 'primary' : ''}`}
-             aria-current={current === key ? 'page' : undefined}>
-            {t(`set_${key}`)}
-          </a>
-        ))}
-      </nav>
+      <div className="set-head"><a className="icon-btn" href="#/settings" aria-label={t('settings')}><Icon name="arrowBack" size={22} /></a><h2>{t(`set_${current}`)}</h2></div>
       {current === 'account' && <AccountCategory />}
       {current === 'profile' && <ProfileCategory />}
       {current === 'privacy' && <><Privacy /><MutedWordsSection /><BlockedSection /></>}
@@ -40,7 +47,41 @@ export default function Settings({ section }) {
       {current === 'security' && <DevicesSection />}
       {current === 'verification' && <VerificationSection />}
       {current === 'activity' && <ActivitySection />}
-      {current === 'developer' && <><DeveloperSection /><AndroidAppSection /></>}
+      {current === 'problem' && <ReportProblem />}
+      {current === 'developer' && <MyBots />}
+    </>
+  );
+}
+
+function SettingsList() {
+  const t = useT();
+  const { me } = useApp();
+  const [status, setStatus] = useState(false);
+  const closeStatus = useCallback(() => setStatus(false), []);
+  const row = ([key, icon, colour]) => (
+    <a key={key} className="set-row" href={`#/settings/${key}`}>
+      <span className="set-icon" style={{ background: colour }}><Icon name={icon} size={19} /></span>
+      <span className="grow"><strong>{t(`set_${key}`)}</strong><small>{t(`set_${key}_hint`)}</small></span>
+      <Icon name="chevron" size={18} />
+    </a>
+  );
+  return (
+    <>
+      <div className="set-head"><h2>{t('settings')}</h2></div>
+      <div className="set-list">
+        <a className="set-row me" href={`#/u/${me.username}`}>
+          <Avatar profile={me} size={52} />
+          <span className="grow"><strong>{me.display_name}</strong><small>@{me.username}</small></span>
+          <Icon name="chevron" size={18} />
+        </a>
+        <StatusRow className="set-row" onOpen={() => setStatus(true)} />
+      </div>
+      {status && <StatusSheet onClose={closeStatus} />}
+      {GROUPS.map((g) => <div key={g[0][0]} className="set-list">{g.map(row)}</div>)}
+      <div className="set-list"><a className="set-row" href="#/download">
+        <span className="set-icon" style={{ background: '#e2683a' }}><Icon name="phone" size={19} /></span>
+        <span className="grow"><strong>{t('androidApp')}</strong><small>{t('androidDownload')}</small></span><Icon name="chevron" size={18} />
+      </a></div>
     </>
   );
 }
@@ -55,6 +96,7 @@ function AccountCategory() {
     for (const p of profiles) {
       await files.remove('photos', await myPhotoNames(p.id)).catch(() => {});
       await deleteMyIds(p.id);
+      await deleteMyProblemPictures(p.id).catch(() => {});
     }
     const { error } = await supabase.rpc('delete_my_account');
     if (error) return showError(error);
@@ -66,7 +108,7 @@ function AccountCategory() {
       <section className="card">
         <h3>{t('account')}</h3>
         <div className="row wrap">
-          <button className="btn" onClick={() => supabase.auth.signOut({ scope: 'local' })}>{t('signOut')}</button>
+          <button className="btn" onClick={async () => { if (await callFirst()) supabase.auth.signOut({ scope: 'local' }); }}>{t('signOut')}</button>
           <button className="btn danger" onClick={deleteAccount}>{t('deleteAccount')}</button>
         </div>
         <p className="small muted"><a href="#/terms">{t('termsTitle')}</a> · <a href="#/privacy">{t('privacyTitle')}</a></p>
@@ -78,21 +120,13 @@ function AccountCategory() {
 function ProfileCategory() {
   const { me, refreshMe } = useApp();
   const t = useT();
-  const CHOICES = [
-    { value: 'auto', label: t('mode_auto'), hint: t('mode_auto_hint') },
-    { value: 'away', label: t('st_away'), hint: t('mode_idle_hint') },
-    { value: 'dnd', label: t('st_dnd'), hint: t('mode_dnd_hint') },
-    { value: 'playing', label: t('st_playing'), hint: t('mode_playing_hint') },
-    { value: 'invisible', label: t('st_invisible'), hint: t('mode_invisible_hint') },
-  ];
-  const [status, setStatus] = useState(me.status);
   const [activity, setActivity] = useState(me.activity);
 
   async function saveStatus(e) {
     e.preventDefault();
     const { error } = await supabase
       .from('profiles')
-      .update({ status, activity: activity.trim().slice(0, 60) })
+      .update({ activity: activity.trim().slice(0, 60) })
       .eq('id', me.id);
     if (error) return showError(error);
     await refreshMe();
@@ -108,15 +142,7 @@ function ProfileCategory() {
       <ProfilesSection />
       <form className="card form" onSubmit={saveStatus}>
         <h3>{t('yourStatus')}</h3>
-        {CHOICES.map((c) => (
-          <label key={c.value} className="radio">
-            <input type="radio" name="status" checked={status === c.value} onChange={() => setStatus(c.value)} />
-            <span>
-              <strong>{c.label}</strong>
-              <span className="muted small"> · {c.hint}</span>
-            </span>
-          </label>
-        ))}
+        <StatusChoices />
         <label>
           {t('activityLabel')} <span className="muted small">{t('activityHint')}</span>
           <input value={activity} onChange={(e) => setActivity(e.target.value)} maxLength={60} />
@@ -219,7 +245,7 @@ function LanguageSection() {
 }
 
 const PREFS = [
-  ['messages', 'np_messages'], ['group_messages', 'np_group_messages'], ['friend_requests', 'np_friend_requests'],
+  ['messages', 'np_messages'], ['group_messages', 'np_group_messages'], ['calls', 'np_calls'], ['friend_requests', 'np_friend_requests'],
   ['mentions', 'np_mentions'], ['comments', 'np_comments'], ['reactions', 'np_reactions'], ['follows', 'np_follows'],
   ['account', 'np_account'],
 ];
@@ -294,7 +320,7 @@ function NotificationPrefsSection() {
       </label>
       {PREFS.map(([key, label]) => (
         <label key={key} className="toggle">
-          <input type="checkbox" checked={prefs[key]} onChange={(e) => change(key, e.target.checked)} />
+          <input type="checkbox" checked={prefs[key] !== false} onChange={(e) => change(key, e.target.checked)} />
           <span>{t(label)}</span>
         </label>
       ))}
@@ -337,17 +363,6 @@ function ActivitySection() {
   );
 }
 
-function AndroidAppSection() {
-  const t = useT();
-  return (
-    <section className="card">
-      <h3>{t('androidApp')}</h3>
-      <p className="small muted">{t('androidAppHelp')}</p>
-      <a className="btn primary" href="#/download">{t('androidDownload')}</a>
-    </section>
-  );
-}
-
 // Who sees your status, and what Porch may share automatically.
 function Privacy() {
   const [closeFriends, setCloseFriends] = useState(false);
@@ -386,6 +401,15 @@ function Privacy() {
           <span>
             <strong>{t('privateProfile')}</strong>
             <span className="muted small" style={{ display: 'block', marginTop: 4, lineHeight: 1.4 }}>{t('privateProfileHint')}</span>
+          </span>
+        </label>
+      )}
+      {me.web_page !== undefined && !me.is_private && (
+        <label className="radio private-toggle">
+          <input type="checkbox" disabled={busy} checked={me.web_page} onChange={(e) => change({ web_page: e.target.checked })} />
+          <span>
+            <strong>{t('pub_setting')}</strong>
+            <span className="muted small" style={{ display: 'block', marginTop: 4, lineHeight: 1.4 }}>{t('pub_settingHint', { link: `porch.bd/@${me.username}` })}</span>
           </span>
         </label>
       )}

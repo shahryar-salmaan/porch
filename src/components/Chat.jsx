@@ -1,6 +1,7 @@
+import { joinNews, leavesHole } from '../lib/chatNews.js';
 import { listTime } from '../lib/listTime.js';
 import { viewAs } from '../lib/viewAs.js';
-import { isSticker, rememberSticker, stickerRef, stickerSrc, stickerUrl } from '../lib/stickers.js';
+import { isSticker, rememberSticker, stickerRef, stickerShown, stickerSrc, stickerUrl } from '../lib/stickers.js';
 import { EmojiAndStickers, StickerPreview } from './StickerPanel.jsx';
 import { addPhotos, canForward } from '../lib/forward.js';
 import { ownerRemove } from '../lib/ownerRemove.js';
@@ -26,10 +27,15 @@ import { pastedPictures } from '../lib/pasted.js';
 import { uploadPhoto, loadMyChats } from '../lib/util.js';
 import { Avatar, NameBadges, PersonName, LoadFailed, StillPictures } from './Bits.jsx';
 import ActiveStrip from './ActiveStrip.jsx';
+import { QuietLine } from './MyStatus.jsx';
 import { ask, showError, toast, toastAction } from '../lib/feedback.jsx';
 import { Icon } from './Icons.jsx';
 import { MentionList } from './Mentions.jsx';
 import { PhotoViewer } from './PhotoViewer.jsx';
+import { ChatVideo } from './Video.jsx';
+import { tapOrTwice } from '../lib/doubleTap.js';
+import { videoBody } from '../lib/videos.js';
+import { files } from '../lib/files.js';
 import { useAttachment } from '../lib/attachment.js';
 import { reactionsAsked } from '../lib/reactionsAsked.js';
 import { ChatMenu } from './ChatBits.jsx';
@@ -40,6 +46,7 @@ import { isNewVoice, keepVoice, renameVoice, setNextVoice, stopVoice } from '../
 import { isMuted, uploadVoice } from '../lib/chatActions.js';
 import { reactionEmoji, reactionLabel } from '../lib/posts.js';
 import { useReactionSet, useUsual, toKind } from '../lib/reactions.js';
+import { timeLeft, timerNews } from '../lib/disappearing.js';
 import { POLL_MARK, tapped, withVote } from '../lib/chatPolls.js';
 import { ChatCoins, CoinCard } from './Coins.jsx';
 import { ChatPollCard, PollMaker, PollVotes } from './ChatPoll.jsx';
@@ -50,15 +57,28 @@ import { dotsFollow, typingWords } from '../lib/typing.js';
 import { porchPlace, sharedProfileName } from '../lib/porchLinks.js';
 import { SharedProfileCard } from './SharedProfile.jsx';
 import { SendPostSheet, SharedPostCard, sharedPostId } from './SendPost.jsx';
-import { StoryViewer, storyFromReply } from './Stories.jsx';
+import { MessageInfo } from './MessageInfo.jsx';
+import { hasInfo } from '../lib/messageInfo.js';
+import { PickBar, PickOver, tooManyPicked } from './PickBar.jsx';
+import { canPick, pickedWords, tapPick } from '../lib/pickMessages.js';
+import { StoryPicture, StoryViewer, storyFromReply, SUPER_HEART } from './Stories.jsx';
 import { LinkCard } from './LinkCard.jsx';
 import { isOnlyLink, shortLink } from '../lib/linkPreview.js';
-import { CHAT_JUMP_MAX, CHAT_SEARCH_LIMIT, chatSearchPattern, searchSnippet } from '../lib/chatSearch.js';
+import { CHAT_JUMP_MAX, CHAT_SEARCH_LIMIT, chatSearchPattern, liveMatches, searchSnippet } from '../lib/chatSearch.js';
 import { QUICK_DEFAULT, THEMES, bigEmoji, messageActionTop, themeVars } from '../lib/chatStyle.js';
-import { useShopTheme } from '../lib/looks.js';
+import { useShopTheme, useWorn } from '../lib/looks.js';
+import { bubbleOf } from '../lib/bubbles.js';
+import { draftLine, draftOf, keepDraft } from '../lib/drafts.js';
+import { storyOver } from '../lib/storyRefs.js';
+import { newHere } from '../lib/newMessages.js';
+import WornBubble from './WornBubble.jsx';
+import { CallButton, CallLine } from './Call.jsx';
+import { callsWork, startCall } from '../lib/calls.js';
+import { PersonCard } from './PersonCard.jsx';
 import { ShopItemSheet } from './CoinShop.jsx';
 import { loadShop as fetchShop } from '../lib/shop.js';
 import { sameSiteHash, tokenize } from '../lib/richText.js';
+import { plainNames, useMentionNames } from '../lib/mentionNames.js';
 import { Emoji, emojify } from '../lib/emoji.jsx';
 
 const EmojiPicker = lazyPage(() => import('./EmojiPicker.jsx'), 'EmojiPicker'); // all the emoji: only when opened
@@ -72,6 +92,33 @@ function GameInvite({ body, t }) {
     <strong>{withoutGameCode(body, t)}</strong>
     <a className="btn" href={`#/apps/games/${body.match(gameCode)[1]}`}>{t('gm_play')}</a>
   </span>;
+}
+
+const timerWords = (news, mine, t) => t(news.after ? 'disappearingOn' : 'disappearingOffBy', { name: mine ? t('youWord') : news.who });
+
+/** The line when somebody turns the timer on or off. */
+function TimerEvent({ news, mine }) {
+  const t = useT();
+  return (
+    <div className="timer-event">
+      <Icon name="timer" size={20} />
+      <strong>{timerWords(news, mine, t)}</strong>
+      <span>{news.after ? t('disappearingHow', { time: news.after }) : t('disappearingStay')}</span>
+    </div>
+  );
+}
+
+/** Under the last of someone's messages: how long it still has. */
+function TimeLeft({ until }) {
+  const t = useT();
+  const [now, setNow] = useState(() => Date.now());
+  const left = until - now;
+  useEffect(() => {
+    if (left <= 0) return undefined;
+    const timer = setTimeout(() => setNow(Date.now()), left < 60_000 ? 1000 : 20_000);
+    return () => clearTimeout(timer);
+  }, [left]);
+  return left > 0 ? <span className="msg-left" title={t('disappearingMessage')}><Icon name="timer" size={11} /> {timeLeft(left)}</span> : null;
 }
 
 // The newest message of a chat, in the list.
@@ -115,6 +162,7 @@ function remember(key, value) {
 const INBOX_FILTERS = [['all', 'allWord'], ['unread', 'unreadChatsFilter'], ['groups', 'groupsTab']];
 
 export function ChatList({ section }) {
+  useMentionNames();
   const { chatVersion, me, updateChatUnread } = useApp();
   const t = useT();
   const inbox = section === 'requests' || section === 'ignored' ? section : 'main';
@@ -137,13 +185,21 @@ export function ChatList({ section }) {
       setFailed(error || null);
       if (error) return; // keep the chats already on screen
       setChats(data || []);
-      updateChatUnread(data || []);
       listMemory = { owner: me.id, chats: data || [] };
     });
     // "Delivered": your messages reached this browser (quietly skipped before update 017)
     supabase.rpc('mark_delivered').then(() => {});
     return () => { active = false; };
-  }, [chatVersion, reload, me.id, updateChatUnread]);
+  }, [chatVersion, reload, me.id]);
+
+  // You're looking at the list: the red number goes, the chats stay unread. Not while the browser tab is hidden.
+  useEffect(() => {
+    if (!chats) return undefined;
+    const look = () => updateChatUnread(chats, !document.hidden);
+    look();
+    document.addEventListener('visibilitychange', look);
+    return () => document.removeEventListener('visibilitychange', look);
+  }, [chats, updateChatUnread]);
 
   useEffect(() => {
     if (!ignoredInbox) return;
@@ -179,6 +235,7 @@ export function ChatList({ section }) {
           <h1 className="page-title">{t(titleKey)}</h1>
         </div>
         {mainInbox && <div className="row tight">
+          <a className="round-btn" href="#/chats/calls" aria-label={t('calls')} title={t('calls')}><Icon name="call" size={20} /></a>
           <button className={`round-btn ${mode === 'group' ? 'on' : ''}`} aria-label={t('newGroup')} title={t('newGroup')} onClick={() => setMode(mode === 'group' ? null : 'group')}>
             <Icon name="people" size={21} />
           </button>
@@ -203,6 +260,7 @@ export function ChatList({ section }) {
       </div>
 
       {mainInbox && <>
+        <QuietLine />
         <ActiveStrip />
         <div className="pill-tabs inbox-filters" role="group" aria-label={t('chatInboxFilters')}>
           {INBOX_FILTERS.map(([key, label]) => (
@@ -241,14 +299,16 @@ export function ChatList({ section }) {
             const pic = c.kind === 'group'
               ? { id: null, display_name: c.name, avatar_url: c.avatar_url }
               : { id: c.other_id, display_name: c.other_name, avatar_url: c.other_avatar };
-            const said = rowWords(c, t);
+            const news = c.last_kind === 'system' && timerNews(c.last_body);
+            const said = news ? timerWords(news, c.last_sender === me.id, t) : plainNames(rowWords(c, t));
             const preview = said && c.last_sender === me.id && c.last_kind !== 'system' ? `${t('youPrefix')}${said}`
               : said && c.last_sender_name ? `${c.last_sender_name.split(' ')[0]}: ${said}` : said;
             const unread = Number(c.unread) > 0;
             const muted = isMuted(c.muted_until);
+            const draft = draftLine(me.id, c.id);
             return (
               <a key={c.id} className={`chat-row ${unread ? 'unread' : ''} ${muted ? 'muted' : ''}`} href={`#/c/${c.id}`}>
-                <Avatar profile={pic} size={56} />
+                <StoryPicture profile={pic} size={56} />
                 <div className="grow">
                   <div className="chat-top">
                   <strong className="ellipsis chat-title">
@@ -259,7 +319,7 @@ export function ChatList({ section }) {
                   {c.last_message_at && <span className="chat-when">{listTime(c.last_message_at)}</span>}
                   </div>
                   <div className="chat-preview">
-                    <span className="ellipsis">{preview || (c.kind === 'group' ? t('membersCount', { n: Number(c.member_count) }) : '')}</span>
+                    <span className="ellipsis">{draft ? <><b className="draft-sign">{t('draftSign')}</b> {plainNames(draft)}</> : c.last_kind === 'temporary' && <Icon name="timer" size={14} className="timer-sign" />}{!draft && (preview || (c.kind === 'group' ? t('membersCount', { n: Number(c.member_count) }) : ''))}</span>
                     <span className="chat-end">
                       {unread ? <span className={`unread-dot ${muted ? 'quiet' : ''}`} aria-label={t('unreadCount', { n: Number(c.unread) })} />
                         : c.last_seen && <span className="chat-seen" role="img" aria-label={t('seen')} title={t('seen')}><Avatar profile={{ ...pic, id: null }} size={16} /></span>}
@@ -390,7 +450,8 @@ export function ChatView(props) {
 }
 
 function OneChat({ chatId }) {
-  const { me, staff, chatVersion, banned, statusOf } = useApp();
+  const { me, staff, chatVersion, banned, ban, limited, statusOf } = useApp();
+  useMentionNames();
   const t = useT();
   const memKey = `${me.id}:${chatId}`;
   const [mem] = useState(() => chatMemory.get(memKey)); // this chat as you left it, if lately
@@ -413,7 +474,11 @@ function OneChat({ chatId }) {
     document.querySelector(`[data-mid="${m.id}"]`)?.scrollIntoView({ block: 'nearest' });
     return true;
   }
-  const [forwarding, setForwarding] = useState(null); // a message being forwarded to other chats
+  const [forwarding, setForwarding] = useState(null); // messages being forwarded to other chats
+  const [pickIds, setPickIds] = useState(null); // several messages at once: their ids, or null
+  const [infoFor, setInfoFor] = useState(null); // "Message info": its id
+  const stopPicking = useCallback(() => setPickIds(null), []);
+  useEffect(() => setPickIds(null), [chatId]);
   const [searching, setSearching] = useState(false); // the search bar under the chat's title
   const [flash, setFlash] = useState(null); // the message a search result jumped to, lit up for a moment
   const [typing, setTyping] = useState({});
@@ -465,6 +530,9 @@ function OneChat({ chatId }) {
   const other = chat?.kind === 'direct' ? others[0]?.profile : null;
   const streaks = useStreaks();
 
+  // What was read before this chat was opened (loadMembers' first answer): the line above the new messages stays until you leave.
+  const [since, setSince] = useState(null);
+  const sawLine = useCallback(() => setSince((s) => ({ ...s, seen: true })), []);
   const loadMembers = useCallback(async () => {
     const base = `role, last_read_id, profile:profiles(${PROFILE_FIELDS})`;
     let { data, error } = await supabase.from('chat_members').select(`${base}, nickname, muted_until, cleared_id, last_delivered_id, request_state`).eq('chat_id', chatId);
@@ -477,6 +545,7 @@ function OneChat({ chatId }) {
         .filter((m) => m.profile)
         .map((m) => ({ ...m, profile: { ...m.profile, real_name: m.profile.display_name, display_name: m.nickname || m.profile.display_name } })),
     );
+    return data || [];
   }, [chatId]);
 
   // Phone keyboards cover the page without shrinking it: size the chat to the part
@@ -554,7 +623,7 @@ function OneChat({ chatId }) {
     (async () => {
       // Paint from memory, then reconcile edits, removals and membership as well as inserts.
       // The three asks go together, and the chat shows once all are here: no nameless, empty chat first.
-      const [row, , got] = await Promise.all([
+      const [row, people, got] = await Promise.all([
         loadChatRow(chatId),
         loadMembers(),
         supabase.from('messages').select('*').eq('chat_id', chatId).order('id', { ascending: false }).limit(PAGE),
@@ -564,6 +633,7 @@ function OneChat({ chatId }) {
       setFailed(error || null);
       if (error) return; // no internet: keep what is on screen
       const newestFirst = got.data || [];
+      setSince((s) => s || { readTo: people.find((m) => m.profile?.id === me.id)?.last_read_id || 0, newest: newestFirst[0]?.id || 0, seen: false });
       // one that arrived live while these were on their way stays
       setMessages((list) => [...[...newestFirst].reverse(), ...list.filter((m) => m.id > (newestFirst[0]?.id || 0))]);
       setHasMore(newestFirst.length === PAGE);
@@ -571,7 +641,7 @@ function OneChat({ chatId }) {
       setReady(true);
     })();
     return () => { active = false; };
-  }, [chatId, loadMembers, retry]);
+  }, [chatId, loadMembers, retry, me.id]);
 
   // Reactions on the messages on screen; reloaded when someone reacts.
   useEffect(() => {
@@ -744,6 +814,8 @@ function OneChat({ chatId }) {
   }, [heard, newestHere?.id]);
 
   // Live: new and edited messages.
+  const newestRef = useRef(0);
+  useEffect(() => { newestRef.current = messages.reduce((n, m) => Math.max(n, m.id), 0); }, [messages]);
   useEffect(() => {
     let closed = false;
     async function refreshChat() {
@@ -752,6 +824,18 @@ function OneChat({ chatId }) {
     }
     function refreshVisibleChat() {
       if (!document.hidden) refreshChat();
+    }
+    // The connection was away (a sleeping tab, no internet): ask for what came in meanwhile, the newest first.
+    let joinedBefore = false;
+    let awayFrom = null; // the newest message when it went away: your own, sent meanwhile, doesn't count
+    async function catchUp() {
+      const upTo = awayFrom ?? newestRef.current;
+      awayFrom = null;
+      const { data } = await supabase.from('messages').select('*').eq('chat_id', chatId).gt('id', upTo).order('id', { ascending: false }).limit(PAGE);
+      if (closed || !data?.length) return;
+      const block = data.reverse();
+      setMessages((list) => joinNews(list, block, PAGE, upTo));
+      if (leavesHole(block, PAGE, upTo)) setHasMore(true);
     }
     const channel = supabase
       .channel(`chat-${chatId}-${Math.random().toString(36).slice(2)}`)
@@ -769,7 +853,12 @@ function OneChat({ chatId }) {
           return c;
         });
       })
-      .subscribe((status) => { if (status === 'SUBSCRIBED') refreshChat(); });
+      .subscribe((status) => {
+        if (status !== 'SUBSCRIBED') { awayFrom ??= newestRef.current; return; }
+        refreshChat();
+        if (joinedBefore) catchUp();
+        joinedBefore = true;
+      });
     document.addEventListener('visibilitychange', refreshVisibleChat);
     return () => {
       closed = true;
@@ -957,6 +1046,8 @@ function OneChat({ chatId }) {
   // Polls in groups: a vote shows at once. Quick taps go one after another, and only the last answer counts.
   const [pollMaker, setPollMaker] = useState(false);
   const [coins, setCoins] = useState(false); // sending coins to someone here
+  // between two people who both accepted this chat
+  const canCall = callsWork() && !banned && chat?.kind === 'direct' && members.length === 2 && members.every((x) => x.request_state === 'open' && x.profile && !x.profile.is_bot);
   const coinPeople = useMemo(() => members.map((x) => x.profile).filter((p) => p && p.id !== me.id && !p.is_bot), [members, me.id]);
   const [votesFor, setVotesFor] = useState(null);
   const votesOf = votesFor && messages.find((m) => m.id === votesFor);
@@ -1025,21 +1116,28 @@ function OneChat({ chatId }) {
     toast(t('ownRemoved'));
   }
 
+  const [personId, setPersonId] = useState(null); // someone's picture in a group was clicked
+  const closePerson = useCallback(() => setPersonId(null), []);
   async function act(action, m) {
+    if (action === 'person') return setPersonId(m.sender_id);
     if (action === 'vote') return vote(m, m.choice);
     if (action === 'votes') return setVotesFor(m.id);
+    if (action === 'call') return startCall(chatId, other);
     if (action === 'pin') return togglePin(m);
     if (action === 'sticker') return send({ sticker: stickerRef(m.image_url) });
     if (action === 'reply') setReplyTo(m);
     if (action === 'edit') setEditing(m);
     if (action === 'copy') navigator.clipboard?.writeText(m.body);
-    if (action === 'forward') setForwarding(m.refs || m); // (your own just-sent photos show from this device)
+    if (action === 'info') return setInfoFor(m.id);
+    if (action === 'pick') return setPickIds([m.id]);
+    if (action === 'forward') setForwarding([m.refs || m]); // (your own just-sent photos show from this device)
     if (action === 'remove') return removeForAll(m);
     if (action === 'unreact') return setUnreacting(m);
     if (action === 'delete' && (await ask(t('confirmDeleteMessage')))) {
       const deletedAt = new Date().toISOString();
       const { error } = await supabase.from('messages').update({ deleted_at: deletedAt }).eq('id', m.id);
       if (error) return showError(error);
+      if (m.video) files.videosEnded([m.video.name]);
       setMessages((list) => list.map((message) => message.id === m.id
         ? { ...message, deleted_at: deletedAt, body: '', image_url: null, additional_image_urls: [], audio_url: null }
         : message));
@@ -1052,13 +1150,30 @@ function OneChat({ chatId }) {
     }
   }
 
+  // (one that was unsent or ran out meanwhile isn't picked any more)
+  const pickedNow = pickIds ? messages.filter((m) => pickIds.includes(m.id) && canPick(m)) : [];
+  function pickOne(m) {
+    const next = tapPick(pickIds, m.id);
+    if (next === pickIds) tooManyPicked(t);
+    setPickIds(next);
+  }
+  async function unsendPicked() {
+    const gone = pickedNow;
+    if (!gone.length || !(await ask(gone.length > 1 ? t('confirmDeleteMessages', { n: gone.length }) : t('confirmDeleteMessage')))) return;
+    const deletedAt = new Date().toISOString();
+    const ids = new Set(gone.map((m) => m.id));
+    const { error } = await supabase.from('messages').update({ deleted_at: deletedAt }).in('id', [...ids]);
+    if (error) return showError(error);
+    const films = gone.map((m) => m.video?.name).filter(Boolean);
+    if (films.length) files.videosEnded(films);
+    setMessages((list) => list.map((m) => (ids.has(m.id) ? { ...m, deleted_at: deletedAt, body: '', image_url: null, additional_image_urls: [], audio_url: null } : m)));
+    stopPicking();
+  }
+
   if (failed && !ready) return <LoadFailed error={failed} onRetry={() => { setFailed(null); setRetry((n) => n + 1); }} />;
   if (!ready) return <ChatSkeleton label={t('loading')} />;
   if (chat === null) return <p className="muted center">{t('chatGone')}</p>;
 
-  // Every photo of the conversation on this page, oldest first: the full-screen photo slides through them.
-  const album = () => messages.filter((m) => m.image_url && !m.deleted_at && !messageExpired(m) && m.id > (mine?.cleared_id || 0) && !isSticker(m.image_url))
-    .flatMap((m) => [m.image_url, ...(m.additional_image_urls || [])].map((ref) => ({ ref, id: m.id, viewer: m.expires_at ? null : me.id })));
   const visibleMessages = messages.filter((m) => m.id > (mine?.cleared_id || 0) && !m.deleted_at && !messageExpired(m));
   const newestFirst = [...visibleMessages].reverse();
   // Seen markers attach to the newest visible message each other person has seen.
@@ -1091,7 +1206,9 @@ function OneChat({ chatId }) {
       reply_to: o.reply_to, created_at: o.created_at, sending: !o.failed, failed: o.failed,
     })),
     ...soon.filter((e) => !messages.some((m) => m.kind === 'system' && m.id > e.after && m.body === e.body)),
-  ];
+  ];  const fresh = since && !viewAs ? newHere(shown, since.readTo, since.newest, me.id, !hasMore) : null;
+  const freshFirst = fresh?.first;
+
   // The person whose message is the last one is typing more: the dots join it and take over the picture.
   const dotsJoin = dotsFollow(shown[shown.length - 1], typers.map((p) => p.id), Date.now());
   const typingText = typingWords(typers.map((p) => p.display_name), t);
@@ -1102,7 +1219,7 @@ function OneChat({ chatId }) {
         <a className="icon-btn" href="#/chats" aria-label={t('back')}><Icon name="back" size={24} /></a>
         {chat.kind === 'direct' && other ? (
           <a className="row grow" href={`#/u/${encodeURIComponent(other.username)}`}>
-            <Avatar profile={other} size={36} />
+            <StoryPicture profile={other} size={36} />
             <span className="chat-who">
               <span className="ellipsis"><strong><PersonName profile={{ ...other, display_name: title }} /></strong> <NameBadges profile={other} /></span>
               <span className="chat-sub"><LastSeen profile={other} live={statusOf(other.id)} /><StreakDays streak={streaks[chatId]} /></span>
@@ -1118,6 +1235,7 @@ function OneChat({ chatId }) {
           </button>
         )}
         {isMuted(mine?.muted_until) && <Icon name="bellOff" size={18} className="muted" label={t('mutedChat')} />}
+        {canCall && <CallButton chatId={chatId} person={other} />}
         <button className={`icon-btn ${searching ? 'on' : ''}`} aria-label={t('searchChat')} title={t('searchChat')} onClick={() => setSearching(!searching)}><Icon name="search" size={22} /></button>
         <button className="icon-btn" aria-label={t('chatInfo')} onClick={() => setShowInfo(!showInfo)}><Icon name="info" size={22} /></button>
         <ChatMenu
@@ -1134,6 +1252,8 @@ function OneChat({ chatId }) {
       {searching && <ChatSearch chatId={chatId} clearedId={mine?.cleared_id || 0} members={memberById} onPick={jumpTo} onClose={() => setSearching(false)} />}
       {showInfo && <ChatInfo chat={chat} members={members} clearedId={mine?.cleared_id || 0} onJump={jumpTo} onChanged={loadMembers} onEvent={showSoon} onStyle={(c) => setChat((old) => ({ ...old, ...c }))} onClose={() => setShowInfo(false)}
         pinnedCount={pinned.length} onPinned={() => { setShowInfo(false); setPinsOpen(true); }} />}
+
+      {personId && memberById[personId] && <PersonCard chat={chat} member={memberById[personId]} amAdmin={mine?.role === 'admin'} onChanged={loadMembers} onEvent={showSoon} onClose={closePerson} />}
 
       {pinned.length > 0 && !searching && (
         <PinnedBar pins={pinned} showing={showingPin} onAll={() => setPinsOpen(true)}
@@ -1163,20 +1283,23 @@ function OneChat({ chatId }) {
           const next = shown[i + 1];
           const timeLine = needsTimeLine(prev, m) ? <p className="chat-time-line">{chatTimeLabel(m.created_at, t)}</p> : null;
           if (m.kind === 'system') {
-            return <Fragment key={m.id}>{timeLine}<p className="chat-event">{emojify(m.body)}</p></Fragment>;
+            return <Fragment key={m.id}>{timeLine}{timerNews(m.body) ? <TimerEvent news={timerNews(m.body)} mine={m.sender_id === me.id} /> : <p className="chat-event">{emojify(m.body)}</p>}</Fragment>;
           }
           const fromMe = m.sender_id === me.id;
           const sender = memberById[m.sender_id]?.profile;
           // Messages from one person within a few minutes sit together, like the app.
-          const firstOfRun = Boolean(timeLine) || !sameRun(prev, m);
-          const lastOfRun = (!sameRun(m, next) && !(dotsJoin && !next)) || (next && needsTimeLine(m, next));
+          const firstOfRun = Boolean(timeLine) || m.id === freshFirst || !sameRun(prev, m);
+          const lastOfRun = (!sameRun(m, next) && !(dotsJoin && !next)) || (next && (next.id === freshFirst || needsTimeLine(m, next)));
           const seen = seenAt[m.id];
           return (
             <Fragment key={sentAs(m)?.key || m.id}>
               {timeLine}
+              {m.id === freshFirst && <NewLine onSeen={sawLine} />}
               <Message
-                album={album}
                 removes={mayRemove(m)}
+                info={!viewAs && hasInfo(m, me.id, chat.kind === 'group')}
+                pick={pickIds && canPick(m) ? pickIds.includes(m.id) : null}
+                onPick={() => pickOne(m)}
                 flash={flash === m.id}
                 canPin={canPin && m.id > 0 && !m.expires_at}
                 pinned={pinIds.has(m.id)}
@@ -1185,6 +1308,7 @@ function OneChat({ chatId }) {
                 m={m}
                 fromMe={fromMe}
                 sender={sender}
+                inGroup={chat.kind === 'group' && Boolean(memberById[m.sender_id]) && memberById[m.sender_id].role !== 'former'}
                 showSender={chat.kind === 'group' && !fromMe && prev?.sender_id !== m.sender_id}
                 showAvatar={!fromMe && lastOfRun}
                 replied={(() => {
@@ -1195,6 +1319,7 @@ function OneChat({ chatId }) {
                 onJump={m.reply_to && m.reply_to > (mine?.cleared_id || 0) ? () => jumpTo(m.reply_to) : null}
                 members={memberById}
                 onAction={act}
+                canCall={canCall}
                 reacts={reactions[m.id]}
                 meId={me.id}
                 onReact={(emoji) => react(m, emoji)}
@@ -1222,6 +1347,11 @@ function OneChat({ chatId }) {
         )}
         </div>
       </div>
+      {fresh && !since.seen && (
+        <button className="new-pill" onClick={() => { sawLine(); jumpTo(fresh.first || since.readTo); }}>
+          <Icon name="up" size={16} /> {t('newMessagesCount', { n: `${fresh.count}${fresh.more ? '+' : ''}` })}
+        </button>
+      )}
       {away && (
         <button className="jump-newest" onClick={goBottom} aria-label={t('jumpNewest')}>
           <Icon name="down" size={20} />
@@ -1239,10 +1369,16 @@ function OneChat({ chatId }) {
       ) : viewAs ? (
         <p className="muted center">{t('viewAsChatNote')}</p>
       ) : banned ? (
-        <p className="muted center">{t('bannedNotice')}</p>
+        <p className="muted center">{t(ban?.until ? 'suspendedChat' : 'bannedNotice')}</p>
+      ) : limited === 'messages' ? (
+        <p className="muted center">{t('limitedChat')} <a className="link" href="#/">{t('suspendedSeeWhy')}</a></p>
+      ) : pickIds ? (
+        <PickBar picked={pickedNow} meId={me.id} onStop={stopPicking} onUnsend={unsendPicked} onForward={() => setForwarding(pickedNow)}
+          onCopy={() => { navigator.clipboard?.writeText(pickedWords(pickedNow, whoIs)); toast(t('pickCopied')); stopPicking(); }} />
       ) : (
         <Composer
-          key={editing?.id || 'new'}
+          key={editing?.id || chatId}
+          draftKey={editing ? null : [me.id, chatId, !chat.disappearing_seconds]}
           members={members.filter((x) => x.profile.id !== me.id).map((x) => x.profile)}
           replyTo={replyTo}
           replySender={replyTo ? memberById[replyTo.sender_id]?.profile : null}
@@ -1257,6 +1393,8 @@ function OneChat({ chatId }) {
           onTyping={sendTyping}
           quick={chat.quick_emoji}
           textOnly={Boolean(chat.disappearing_seconds)}
+          timer={chatTimerLabels.find(([s]) => s === chat.disappearing_seconds)?.[1]}
+          onTimer={() => setShowInfo(true)}
           allowEveryone={chat.kind === 'group'}
           onSend={send}
           onPoll={chat.kind === 'group' || (other && !other.is_bot) ? () => setPollMaker(true) : null}
@@ -1278,16 +1416,17 @@ function OneChat({ chatId }) {
             setUnreacting(null);
           }} />
       )}
-      {forwarding && <SendPostSheet message={forwarding} onClose={() => setForwarding(null)} />}
+      {infoFor && byId[infoFor] && <MessageInfo m={byId[infoFor]} members={members} meId={me.id} onClose={() => setInfoFor(null)} />}
+      {forwarding && <SendPostSheet messages={forwarding} onClose={() => { setForwarding(null); stopPicking(); }} />}
     </div>
   );
 }
 
 // Shows @mentions (of people in this chat), #hashtags and web addresses as links.
 function Body({ text, members, shortLinks = false }) {
-  const names = new Set(Object.values(members).map((m) => m.profile.username));
+  const byName = new Map(Object.values(members).map((m) => [m.profile.username, m.profile.display_name]));
   return tokenize(text).map((part, i) => {
-    if (part.type === 'mention' && names.has(part.username)) return <a key={i} className="mention" href={`#/u/${encodeURIComponent(part.username)}`}>{part.value}</a>;
+    if (part.type === 'mention' && byName.has(part.username)) return <a key={i} className="mention" href={`#/u/${encodeURIComponent(part.username)}`}>{emojify(byName.get(part.username) || part.value)}</a>;
     if (part.type === 'mention' && part.username === 'everyone') return <span key={i} className="mention">{part.value}</span>;
     if (part.type === 'tag') return <a key={i} className="msg-link" href={`#/tag/${encodeURIComponent(part.tag)}`}>{part.value}</a>;
     if (part.type === 'url') {
@@ -1328,7 +1467,7 @@ function QuoteThumb({ ref_, viewer }) {
   return <span className="quote-thumb">{url && <img src={url} alt="" loading="lazy" />}</span>;
 }
 
-function Message({ m: msg, removes = false, onJump = null, flash = false, canPin, pinned, fromMe, sender, showSender, showAvatar, first, last, replied, repliedSender, members, onAction, reacts, meId, onReact: saveReact, onRetry, onDiscard, album }) {
+function Message({ m: msg, removes = false, info = false, pick = null, onPick, onJump = null, flash = false, canPin, pinned, fromMe, sender, inGroup = false, showSender, showAvatar, first, last, replied, repliedSender, members, onAction, reacts, meId, onReact: saveReact, onRetry, onDiscard, canCall = false }) {
   // the one you just picked pops up; the ones that load with the chat are simply there
   const [picked, setPicked] = useState(null);
   const onReact = (kind) => { setPicked(kind); saveReact(kind); };
@@ -1347,7 +1486,7 @@ function Message({ m: msg, removes = false, onJump = null, flash = false, canPin
   useEffect(() => () => clearTimeout(gesture.current?.timer), []);
   // A reply to a note: the note shows as a small quote above, the reply as the message.
   const note = !msg.deleted_at && !msg.image_url && !msg.audio_url ? parseNoteReply(msg.body) : null;
-  const m = { ...msg, body: note ? note.reply : msg.body };
+  const m = { ...msg, body: note ? note.reply : videoBody(msg) };
   const deleted = Boolean(m.deleted_at);
   const usable = !deleted && !m.sending && !m.failed;
   const myReact = reacts?.find((r) => r.profile_id === meId)?.emoji;
@@ -1357,9 +1496,9 @@ function Message({ m: msg, removes = false, onJump = null, flash = false, canPin
 
   const openPhoto = (url, ref) => {
     if (Date.now() - lastGesture.current < 400) return;
-    // slide on to the other photos of the conversation
-    const list = isSticker(url) ? [] : album();
-    const start = list.findIndex((x) => x.ref === ref && x.id === m.id);
+    // only what was sent together: "1 of 2" (every photo of the chat is on its info page)
+    const list = isSticker(url) ? [] : [m.image_url, ...(m.additional_image_urls || [])].map((x) => ({ ref: x, viewer: m.expires_at ? null : meId }));
+    const start = list.findIndex((x) => x.ref === ref);
     setViewing({ url, start, list: start < 0 ? null : list.map((x, i) => (i === start ? { ...x, src: url } : x)) });
   };
 
@@ -1405,16 +1544,27 @@ function Message({ m: msg, removes = false, onJump = null, flash = false, canPin
     if (g.held || g.swiping) lastGesture.current = Date.now();
   };
   const lastGesture = useRef(0);
+  const taps = useRef({});
+  useEffect(() => () => clearTimeout(taps.current.timer), []);
   const [viewing, setViewing] = useState(null);
   const closePhoto = useCallback(() => setViewing(null), []);
 
+  // in a group a click opens the person's card; a new tab still opens the profile
+  const onPerson = inGroup ? (e) => { if (e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); onAction('person', m); } : undefined;
+
+  // their bubble from the shop, or yours; pictures, cards and big emoji have a look of their own
+  const worn = bubbleOf(useWorn(m.sender_id, 'bubble'), first, last);
+  const plain = deleted || m.poll || m.coins || m.call || m.image_url || sharedPostId(m.body) || sharedProfileName(m.body) || (!replied && (bigEmoji(m.body) || (!m.audio_url && isOnlyLink(m.body))));
+  const bubble = plain ? null : worn;
+
   const time = new Date(m.created_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
   return (
-    <div data-mid={m.id} className={`msg-row ${fromMe ? 'mine' : ''} ${first ? 'first' : ''} ${last ? 'last' : ''} ${m.sending ? 'is-sending' : ''} ${actions ? 'is-picked' : ''} ${flash ? 'flash' : ''}`}>
+    <div data-mid={m.id} className={`msg-row ${fromMe ? 'mine' : ''} ${first ? 'first' : ''} ${last ? 'last' : ''} ${m.sending ? 'is-sending' : ''} ${actions ? 'is-picked' : ''} ${flash ? 'flash' : ''} ${pick !== null ? 'picking' : ''}`}>
+      {pick !== null && <PickOver on={pick} onPick={onPick} />}
       {viewing && (isSticker(viewing.url)
         ? usable && <StickerPreview sticker={stickerRef(viewing.url)} onSend={() => onAction('sticker', m)} onClose={() => setViewing(null)} />
         : <PhotoViewer src={viewing.url} list={viewing.list} start={viewing.start} onClose={closePhoto} />)}
-      {!fromMe && <span className="msg-avatar">{showAvatar && sender ? <a href={`#/u/${encodeURIComponent(sender.username)}`}><Avatar profile={sender} size={28} /></a> : null}</span>}
+      {!fromMe && <span className="msg-avatar">{showAvatar && sender ? <a href={`#/u/${encodeURIComponent(sender.username)}`} onClick={onPerson}><Avatar profile={sender} size={28} /></a> : null}</span>}
       {drag > 0 && (
         <span className="swipe-reply" style={{ opacity: Math.min(1, drag / 64), transform: `scale(${0.6 + Math.min(1, drag / 64) * 0.4})` }}>
           <Icon name="reply" size={18} />
@@ -1423,7 +1573,7 @@ function Message({ m: msg, removes = false, onJump = null, flash = false, canPin
       <div className="msg-col" style={drag ? { transform: `translateX(${drag * way}px)`, transition: 'none' } : undefined}>
         {showSender && (
           <span className="msg-sender">
-            {sender ? <a href={`#/u/${encodeURIComponent(sender.username)}`}>{sender.display_name}</a> : t('deletedUser')} <NameBadges profile={sender} />
+            {sender ? <a href={`#/u/${encodeURIComponent(sender.username)}`} onClick={onPerson}>{sender.display_name}</a> : t('deletedUser')} <NameBadges profile={sender} />
           </span>
         )}
         {note && (
@@ -1436,18 +1586,19 @@ function Message({ m: msg, removes = false, onJump = null, flash = false, canPin
           // a reply or reaction to a story: a small picture of it, like Instagram
           <div className="story-quote">
             <span className="small muted">
-              {bigEmoji(m.body)
+              {m.body === SUPER_HEART ? t(fromMe ? 'storySuperThem' : 'storySuperYou') : bigEmoji(m.body)
                 ? t(fromMe ? 'storyReactedThem' : 'storyReactedYou')
                 : t(fromMe ? 'storyRepliedThem' : 'storyRepliedYou')}
             </span>
-            <StoryThumb storyRef={m.story_ref} meId={meId} />
+            <StoryThumb storyRef={m.story_ref} sent={m.created_at} meId={meId} />
           </div>
         )}
         {m.forwarded && !deleted && <span className="fwd-label"><Icon name="reply" size={13} /> {t('forwardedLabel')}</span>}
         <div className="msg-bubble-anchor">
         <div
           ref={bubbleRef}
-          className={`bubble ${deleted ? 'deleted' : m.poll ? 'has-poll' : m.coins ? 'has-coins' : ''} ${!deleted && !replied && !m.image_url && bigEmoji(m.body) ? `emoji-only e${bigEmoji(m.body)}` : ''} ${!m.body && m.image_url && !replied ? 'photo-only' : ''} ${!deleted && m.body && m.image_url && !replied && !m.audio_url && !sharedPostId(m.body) ? 'photo-caption' : ''} ${!m.body && isSticker(m.image_url) && !m.additional_image_urls?.length ? 'sticker-only' : ''} ${!deleted && !replied && !m.image_url && (sharedPostId(m.body) || sharedProfileName(m.body)) ? 'post-only' : ''} ${!deleted && !replied && !m.image_url && !m.audio_url && isOnlyLink(m.body) ? 'link-only' : ''}`}
+          className={`bubble ${deleted ? 'deleted' : m.poll ? 'has-poll' : m.coins ? 'has-coins' : m.call ? 'has-call' : ''} ${!deleted && !replied && !m.image_url && bigEmoji(m.body) ? `emoji-only e${bigEmoji(m.body)}` : ''} ${!m.body && m.image_url && !replied ? 'photo-only' : ''} ${!deleted && m.body && m.image_url && !replied && !m.audio_url && !sharedPostId(m.body) ? 'photo-caption' : ''} ${!m.body && isSticker(m.image_url) && !m.additional_image_urls?.length ? 'sticker-only' : ''} ${!deleted && !replied && !m.image_url && (sharedPostId(m.body) || sharedProfileName(m.body)) ? 'post-only' : ''} ${!deleted && !replied && !m.image_url && !m.audio_url && isOnlyLink(m.body) ? 'link-only' : ''} ${bubble ? 'worn-bubble' : ''}`}
+          style={bubble?.css}
           title={new Date(m.created_at).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
@@ -1465,8 +1616,10 @@ function Message({ m: msg, removes = false, onJump = null, flash = false, canPin
             if (!actions) openActions();
           }}
           onClick={(e) => { if (Date.now() - lastGesture.current < 400 || e.detail > 1) return; if (!deleted) setShowTime((v) => !v); }}
-          onDoubleClick={(e) => { if (!usable) return; e.preventDefault(); setShowTime(false); onReact(reactSet[0].kind); }}
+          onClickCapture={(e) => { if (usable && Date.now() - lastGesture.current > 400) tapOrTwice(e, taps.current, () => { setShowTime(false); onReact(reactSet[0].kind); }); }}
+          onDoubleClick={(e) => { if (!usable || Date.now() - (taps.current.at || 0) < 600) return; e.preventDefault(); setShowTime(false); onReact(reactSet[0].kind); }}
         >
+          {bubble && <WornBubble b={bubble} />}
           {replied && (
             // tap to go to the message it answers, like WhatsApp
             <button type="button" className="quote quote-btn" disabled={!onJump || Boolean(replied.deleted_at)} aria-label={t('goToOriginal')}
@@ -1474,7 +1627,7 @@ function Message({ m: msg, removes = false, onJump = null, flash = false, canPin
               {replied.image_url && !replied.deleted_at && <QuoteThumb ref_={replied.image_url} viewer={replied.expires_at ? null : meId} />}
               <span className="quote-text">
                 <strong>{repliedSender?.display_name || ''}</strong>
-                <span>{replied.deleted_at ? t('messageDeleted') : sharedPostId(replied.body) ? t('sharedAPost') : sharedProfileName(replied.body) ? `@${sharedProfileName(replied.body)}` : replied.body || (replied.audio_url ? t('voiceMessage') : (replied.additional_image_urls?.length ? t('nPhotos', { n: replied.additional_image_urls.length + 1 }) : isSticker(replied.image_url) ? t('sticker') : t('photo')))}</span>
+                <span>{replied.deleted_at ? t('messageDeleted') : sharedPostId(replied.body) ? t('sharedAPost') : sharedProfileName(replied.body) ? `@${sharedProfileName(replied.body)}` : plainNames(replied.body) || (replied.audio_url ? t('voiceMessage') : (replied.additional_image_urls?.length ? t('nPhotos', { n: replied.additional_image_urls.length + 1 }) : isSticker(replied.image_url) ? t('sticker') : t('photo')))}</span>
               </span>
             </button>
           )}
@@ -1483,16 +1636,19 @@ function Message({ m: msg, removes = false, onJump = null, flash = false, canPin
             <em>{t('messageDeleted')}</em>
           ) : m.poll ? (
             <ChatPollCard m={m} meId={meId} members={members} onVote={(choice) => onAction('vote', { ...m, choice })} onVotes={() => onAction('votes', m)} />
+          ) : m.call ? (
+            <CallLine call={m.call} fromMe={fromMe} time={chatTimeLabel(m.created_at, t)} onCall={canCall ? () => onAction('call', m) : null} />
           ) : m.coins ? (
             <CoinCard coins={m.coins} fromMe={fromMe} to={Object.keys(members).length > 2 ? (m.coins.to === meId ? t('coinsYou') : members[m.coins.to]?.profile?.display_name || t('deletedProfile')) : null} />
           ) : (
             <>
-              {m.image_url && (m.additional_image_urls?.length ? (
+              {m.video && <ChatVideo video={m.video} cover={m.image_url} viewer={m.expires_at ? null : meId} />}
+              {m.image_url && !m.video && (m.additional_image_urls?.length ? (
                 <div className="chat-photo-grid">
                   {[m.image_url, ...m.additional_image_urls].map((ref) =>
                     <ChatAttachmentPhoto key={ref} photoRef={ref} viewer={m.expires_at ? null : meId} onOpen={openPhoto} />)}
                 </div>
-              ) : <ChatAttachmentPhoto photoRef={m.image_url} viewer={m.expires_at ? null : meId} onOpen={openPhoto} />)}
+              ) : <ChatAttachmentPhoto photoRef={stickerShown(m.image_url)} viewer={m.expires_at ? null : meId} onOpen={openPhoto} />)}
               {m.audio_url && <VoicePlayer at={m.audio_url} ms={m.audio_ms} wave={m.audio_wave} id={m.id} unheard={!fromMe && isNewVoice(m)} />}
               {m.body && (sharedPostId(m.body)
                 ? <SharedPostCard id={sharedPostId(m.body)} />
@@ -1525,9 +1681,10 @@ function Message({ m: msg, removes = false, onJump = null, flash = false, canPin
             ))}
           </div>
         )}
+        {m.expires_at && last && !deleted && !m.failed && <TimeLeft until={Date.parse(m.expires_at)} />}
         {showTime && !deleted && <span className="msg-time-out">{time}</span>}
         {actions && (
-          <MessageActions removes={removes} hasReacts={reacts?.some((r) => viewAs || r.profile_id !== meId)} canPin={canPin} pinned={pinned}
+          <MessageActions info={info} removes={removes} hasReacts={reacts?.some((r) => viewAs || r.profile_id !== meId)} canPin={canPin} pinned={pinned}
             at={actions} fromMe={fromMe} m={m} reactSet={reactSet} myReact={myReact} t={t}
             onReact={(k) => { setActions(null); onReact(k); }}
             onMore={() => { setActions(null); setAllEmojis(true); }}
@@ -1539,7 +1696,7 @@ function Message({ m: msg, removes = false, onJump = null, flash = false, canPin
           <Suspense fallback={null}><EmojiPicker meId={meId} selected={myReact ? reactionEmoji(myReact) : null} onClose={closeAll}
             onPick={(e) => onReact(toKind(e))} /></Suspense>
         )}
-        {m.sending && <span className="msg-status">{t('sending')}</span>}
+        {m.sending && <span className="msg-status sending">{t('sending')}</span>}
         {m.failed && (
           <span className="msg-status failed">
             <Icon name="info" size={13} /> {t('notSent')}
@@ -1555,8 +1712,9 @@ function Message({ m: msg, removes = false, onJump = null, flash = false, canPin
 
 // Search this chat's messages; tap a result to jump to it.
 /** The small picture of a story a message replied to. Tapping it opens the story while it is still up. */
-function StoryThumb({ storyRef, meId }) {
+function StoryThumb({ storyRef, sent, meId }) {
   const t = useT();
+  const over = storyOver(storyRef, sent);
   const [open, setOpen] = useState(null);
   const [busy, setBusy] = useState(false);
   const show = async () => {
@@ -1574,10 +1732,11 @@ function StoryThumb({ storyRef, meId }) {
   };
   return (
     <>
-      <button type="button" className={`story-thumb ${busy ? 'busy' : ''}`} aria-label={t('openStory')} onClick={show}
+      {over !== null ? <button type="button" className={`story-over ${busy ? 'busy' : ''}`} onClick={show}><Icon name="clock" size={14} /><span className="ellipsis">{over || t('storyEnded')}</span></button>
+        : <button type="button" className={`story-thumb ${busy ? 'busy' : ''}`} aria-label={t('openStory')} onClick={show}
         style={storyRef.image_url ? undefined : { background: storyRef.bg || '#333' }}>
         {storyRef.image_url ? <img src={storyRef.image_url} alt="" loading="lazy" /> : <span>{storyRef.text}</span>}
-      </button>
+      </button>}
       {open && createPortal(<StoryViewer groups={[open]} start={0} startStory={storyRef.id} onClose={() => setOpen(null)} />, document.body)}
     </>
   );
@@ -1586,24 +1745,7 @@ function StoryThumb({ storyRef, meId }) {
 function ChatSearch({ chatId, clearedId, members, onPick, onClose }) {
   const t = useT();
   const [q, setQ] = useState('');
-  const [results, setResults] = useState(null);
-  useEffect(() => {
-    const pattern = chatSearchPattern(q);
-    if (!pattern) { setResults(null); return; }
-    let stale = false;
-    const id = setTimeout(async () => {
-      const { data, error } = await supabase.from('messages')
-        .select('id, body, sender_id, created_at')
-        .eq('chat_id', chatId).is('deleted_at', null).neq('kind', 'system').gt('id', clearedId)
-        .or(`expires_at.is.null,expires_at.gt.${new Date().toISOString()}`)
-        .ilike('body', pattern)
-        .order('id', { ascending: false }).limit(CHAT_SEARCH_LIMIT);
-      if (stale) return;
-      if (error) { showError(error); return; }
-      setResults((data || []).filter((m) => !sharedPostId(m.body)));
-    }, 300);
-    return () => { stale = true; clearTimeout(id); };
-  }, [q, chatId, clearedId]);
+  const pattern = chatSearchPattern(q);
   return (
     <div className="chat-search">
       <div className="row tight">
@@ -1611,18 +1753,84 @@ function ChatSearch({ chatId, clearedId, members, onPick, onClose }) {
           onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') onClose(); }} />
         <button className="icon-btn" aria-label={t('close')} onClick={onClose}><Icon name="close" size={20} /></button>
       </div>
-      {results && (
-        <div className="chat-search-results">
-          {results.length === 0 && <p className="muted small">{t('searchChatNone')}</p>}
-          {results.map((m) => (
-            <button key={m.id} type="button" className="chat-search-row" onClick={() => onPick(m.id)}>
-              <strong className="small">{members[m.sender_id]?.profile?.display_name || t('deletedUser')}</strong>
-              <span className="muted small"> · {t.ago(m.created_at)}</span>
-              <span className="ellipsis">{searchSnippet(m.body, q)}</span>
-            </button>
-          ))}
-        </div>
-      )}
+      {pattern && <ChatMatches key={JSON.stringify([chatId, clearedId, pattern])}
+        {...{ chatId, clearedId, pattern, members, onPick, q }} />}
+    </div>
+  );
+}
+
+/** The line above the first new message; says when it has been in sight. */
+function NewLine({ onSeen }) {
+  const t = useT();
+  const ref = useRef(null);
+  useEffect(() => {
+    const eye = new window.IntersectionObserver((seen) => { if (seen.some((x) => x.isIntersecting)) onSeen(); });
+    const later = setTimeout(() => { if (ref.current) eye.observe(ref.current); }, 300);   // once the chat stands at its newest message
+    return () => { clearTimeout(later); eye.disconnect(); };
+  }, [onSeen]);
+  return <p className="new-line" ref={ref}><span>{t('newMessagesLine')}</span></p>;
+}
+
+/** The words looked for, in bold. */
+function markWords(text, q) {
+  const words = q.trim().replace(/\s+/g, ' ');
+  const at = text.toLowerCase().indexOf(words.toLowerCase());
+  return at < 0 || !words ? text : <>{text.slice(0, at)}<b>{text.slice(at, at + words.length)}</b>{text.slice(at + words.length)}</>;
+}
+
+function ChatMatches({ chatId, clearedId, pattern, members, onPick, q }) {
+  const t = useT();
+  const [results, setResults] = useState(null);
+  const [failure, setFailure] = useState(null);
+  const [retry, setRetry] = useState(0);
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    const id = setTimeout(async () => {
+      try {
+        const { data, error } = await supabase.from('messages')
+          .select('id, body, sender_id, created_at, expires_at')
+          .eq('chat_id', chatId).is('deleted_at', null).neq('kind', 'system').gt('id', clearedId)
+          .or(`expires_at.is.null,expires_at.gt.${new Date().toISOString()}`)
+          .ilike('body', pattern)
+          .order('id', { ascending: false }).limit(CHAT_SEARCH_LIMIT).abortSignal(signal);
+        if (signal.aborted) return;
+        if (error) throw error;
+        setResults(liveMatches((data || []).filter(m => !sharedPostId(m.body)), Date.now()).visible);
+      } catch (error) {
+        if (!signal.aborted) setFailure(error);
+      }
+    }, 300);
+    return () => { controller.abort(); clearTimeout(id); };
+  }, [pattern, chatId, clearedId, retry]);
+
+  useEffect(() => {
+    if (!results?.some(m => m.expires_at)) return;
+    let timer;
+    function check() {
+      clearTimeout(timer);
+      const now = Date.now();
+      const { visible, next } = liveMatches(results, now);
+      if (visible.length !== results.length) setResults(visible);
+      else if (Number.isFinite(next)) timer = setTimeout(check, Math.min(next - now, 2147483647));
+    }
+    check();
+    document.addEventListener('visibilitychange', check);
+    return () => { clearTimeout(timer); document.removeEventListener('visibilitychange', check); };
+  }, [results]);
+
+  if (failure) return <LoadFailed error={failure} onRetry={() => { setFailure(null); setRetry(n => n + 1); }} />;
+  if (!results) return <p className="muted small" role="status">{t('loading')}</p>;
+  return (
+    <div className="chat-search-results">
+      {results.length === 0 && <p className="muted small">{t('searchChatNone')}</p>}
+      {results.map((m) => (
+        <button key={m.id} type="button" className="chat-search-row" onClick={() => { if (!messageExpired(m)) onPick(m.id); }}>
+          <strong className="small">{members[m.sender_id]?.profile?.display_name || t('deletedUser')}</strong>
+          <span className="muted small"> · {t.ago(m.created_at)}</span>
+          <span className="ellipsis">{markWords(searchSnippet(m.body, q), q)}</span>
+        </button>
+      ))}
     </div>
   );
 }
@@ -1648,7 +1856,7 @@ function RemoveReactions({ rows, nameOf, onRemove, onClose }) {
   );
 }
 
-function MessageActions({ removes, hasReacts, canPin, pinned, at, fromMe, m, reactSet, myReact, t, onReact, onMore, onAction, onClose }) {
+function MessageActions({ info, removes, hasReacts, canPin, pinned, at, fromMe, m, reactSet, myReact, t, onReact, onMore, onAction, onClose }) {
   // the finger lifting after a long press can send a click: it mustn't close what just opened
   const openedAt = useRef(Date.now());
   const sheetRef = useRef(null);
@@ -1665,9 +1873,11 @@ function MessageActions({ removes, hasReacts, canPin, pinned, at, fromMe, m, rea
     canPin && ['pin', t(pinned ? 'unpinItem' : 'pinItem'), 'pushpin'],
     m.body && ['copy', t('copy'), 'copy'],
     canForward(m) && ['forward', t('forward'), 'send'],
+    !viewAs && canPick(m) && ['pick', t('pickMessages'), 'check'],
+    info && ['info', t('messageInfo'), 'info'],
     fromMe && !viewAs && canEdit(m, m.sender_id) && ['edit', t('edit'), 'edit'],
-    removes && hasReacts && ['unreact', t('ownUnreact'), 'smile'],
-    removes ? ['remove', t('ownRemoveAll'), 'trash'] : fromMe && ['delete', t('unsendMessage'), 'trash'],
+    removes && hasReacts && ['unreact', t('actReactions'), 'smile', t('ownUnreact')],
+    removes ? ['remove', t('remove'), 'trash', t('ownRemoveAll')] : fromMe && ['delete', t('unsendMessage'), 'trash'],
     !fromMe && ['report', t('report'), 'flag'],
   ].filter(Boolean);
   const vw = window.innerWidth;
@@ -1691,9 +1901,10 @@ function MessageActions({ removes, hasReacts, canPin, pinned, at, fromMe, m, rea
             <Icon name="plus" size={18} />
           </button>
         </div>
-        <div className="msg-sheet-actions">
-          {items.map(([key, label, icon]) => (
-            <button key={key} className={['delete', 'remove', 'report'].includes(key) ? 'danger' : ''} onClick={() => onAction(key)}>
+        {/* one row of short words; two rows when there are many */}
+        <div className={`msg-sheet-actions ${items.length > 6 ? 'many' : ''}`}>
+          {items.map(([key, label, icon, says]) => (
+            <button key={key} title={says} aria-label={says} className={['delete', 'remove', 'report'].includes(key) ? 'danger' : ''} onClick={() => onAction(key)}>
               <Icon name={icon} size={18} />
               <span>{label}</span>
             </button>
@@ -1742,7 +1953,7 @@ function LastSeen({ profile, live }) {
     return () => { active = false; };
   }, [profile.id, profile.is_bot, away]);
   const on = live && (live.state === 'online' || live.state === 'playing');
-  return <span className="ellipsis">{on ? t('activeNow') : !live && at ? lastSeenText(at, t) : `@${profile.username}`}</span>;
+  return <span className="ellipsis">{on ? t('activeNow') : live?.state === 'dnd' ? t('ms_dnd') : !live && at ? lastSeenText(at, t) : `@${profile.username}`}</span>;
 }
 
 const MAX_PHOTOS = 10;
@@ -1763,9 +1974,11 @@ function TrayPhoto({ file, onRemove }) {
   );
 }
 
-function Composer({ members, replyTo, replySender, editing, onCancel, onTyping, onSend, quick, textOnly, allowEveryone, onPoll, onEditLast, typeAgain }) {
+function Composer({ members, replyTo, replySender, editing, onCancel, onTyping, onSend, quick, textOnly, timer, onTimer, allowEveryone, onPoll, onEditLast, typeAgain, draftKey }) {
   const t = useT();
-  const [text, setText] = useState(editing?.body || '');
+  const [text, setText] = useState(() => editing?.body || (draftKey?.[2] ? draftOf(...draftKey) : ''));
+  const [draftMe, draftChat, keepsDraft] = draftKey || [];
+  useEffect(() => { if (draftChat) keepDraft(draftMe, draftChat, keepsDraft ? text : ''); }, [draftMe, draftChat, keepsDraft, text]);
   const [files, setFiles] = useState([]); // photos waiting to be sent, up to ten in one message
   const pick = (more) => {
     const { files: next, tooMany } = addPhotos(files, more, MAX_PHOTOS);
@@ -1857,7 +2070,7 @@ function Composer({ members, replyTo, replySender, editing, onCancel, onTyping, 
 
   return (
     <form className="composer-bar" onSubmit={submit}>
-      {textOnly && <p className="muted small">{t('disappearingActive')}</p>}
+      {textOnly && <button type="button" className="timer-pill" onClick={onTimer}><Icon name="timer" size={14} /> {t('disappearingAfter', { time: t(timer) })}</button>}
       {(replyTo || editing) && (
         <div className="replying">
           <span className="ellipsis">
@@ -2030,7 +2243,7 @@ function ChatPhotos({ chatId, clearedId, onJump }) {
   const [all, setAll] = useState(false);
   useEffect(() => {
     supabase.from('messages').select('id, image_url, additional_image_urls').eq('chat_id', chatId).gt('id', clearedId)
-      .not('image_url', 'like', '%/stickers/%')   // stickers aren't photos (and no picture at all isn't either)
+      .is('video', null).not('image_url', 'like', '%/stickers/%')   // stickers aren't photos (and no picture at all isn't either)
       .is('deleted_at', null).order('id', { ascending: false }).limit(all ? 90 : 9)
       .then(({ data }) => setList(data || []));
   }, [chatId, clearedId, all]);

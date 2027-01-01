@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../supabase.js';
+import { nameNow } from '../lib/util.js';
 import { useT } from '../lib/i18n.jsx';
 import { Avatar, NameBadges } from './Bits.jsx';
 import { Icon } from './Icons.jsx';
@@ -7,7 +8,8 @@ import { Icon } from './Icons.jsx';
 const seen = new Map(); // username -> Promise<profile | null>: asked once per person while the page is open
 function load(name) {
   if (!seen.has(name)) {
-    seen.set(name, supabase.from('profiles').select('id, username, display_name, avatar_url, verified, is_bot, is_page').eq('username', name).maybeSingle()
+    const get = (n) => supabase.from('profiles').select('id, username, display_name, avatar_url, verified, is_bot, is_page').eq('username', n).maybeSingle();
+    seen.set(name, get(name).then(async (r) => { const now = r.data || r.error ? null : await nameNow(name); return now ? get(now) : r; })
       .then(({ data, error }) => { if (error) seen.delete(name); return data || null; }, () => { seen.delete(name); return null; }));
   }
   return seen.get(name);

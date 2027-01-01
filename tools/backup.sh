@@ -35,7 +35,17 @@ files)
   RCLONE_CONFIG_LOCKED_PASSWORD=$(rclone obscure "$BACKUP_PASSWORD"); export RCLONE_CONFIG_LOCKED_PASSWORD
   # a file never changes under the same name, so its size is enough to compare (and asks far less of both sides)
   copy() { rclone sync "$@" --size-only --max-delete 500 --transfers 8 -q 2> "$work/log" || { why "$work/log"; return 1; }; }
-  for bucket in photos voice chat-media bot-avatars; do
+  # New files are at Cloudflare too (cloudflare/README.md), where downloading is free: take them from there first.
+  # What isn't there, or has another size, still comes from the bucket itself in "copy" below, which decides.
+  near() {
+    rclone lsf -R --files-only "$FROM$1" -q 2>/dev/null | sort > "$work/wanted" || return 0
+    rclone lsf -R --files-only "locked:now/$1" -q 2>/dev/null | sort > "$work/have" || true
+    comm -23 "$work/wanted" "$work/have" > "$work/new"
+    [ -s "$work/new" ] || return 0
+    rclone copy "$KEPT/$1" "locked:now/$1" --files-from-raw "$work/new" --size-only --transfers 8 -q 2>/dev/null || true
+  }
+  for bucket in photos voice chat-media bot-avatars problem-photos; do
+    if [ -n "${KEPT:-}" ]; then near "$bucket"; fi
     # deleted files wait in "removed" for a month, then go
     copy "$FROM$bucket" "locked:now/$bucket" --backup-dir "locked:removed/$today/$bucket" \
       || { echo "$bucket could not be saved."; exit 1; }
@@ -50,7 +60,7 @@ files)
   # files kept at Cloudflare (cloudflare/README.md); "secret" is the key for links, made again by itself
   if [ -n "${KEPT:-}" ]; then
     if rclone lsf "$KEPT" --max-depth 1 >/dev/null 2>&1; then
-      copy "$KEPT" "locked:now/cloudflare" --exclude 'secret/**' --exclude 'sweep/**' --backup-dir "locked:removed/$today/cloudflare" \
+      copy "$KEPT" "locked:now/cloudflare" --exclude 'secret/**' --exclude 'sweep/**' --exclude 'videos/**' --exclude 'chat-videos/**' --backup-dir "locked:removed/$today/cloudflare" \
         || { echo "The files at Cloudflare could not be saved."; exit 1; }
       echo "cloudflare saved: $(rclone lsf -R --files-only "locked:now/cloudflare" | wc -l) files."
     else

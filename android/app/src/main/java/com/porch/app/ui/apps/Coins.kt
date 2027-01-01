@@ -207,7 +207,7 @@ internal fun CoinsBody(data: Coins?, error: String?, totals: Pair<Long, Long>?, 
         }
         val rows = data?.history
         when {
-            rows == null -> item { Text(error ?: "Loading…", Modifier.padding(horizontal = Space.lg), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            rows == null -> item { if (error == null) com.porch.app.ui.settings.ListLoading(4) else Text(error, Modifier.padding(horizontal = Space.lg), color = MaterialTheme.colorScheme.onSurfaceVariant) }
             rows.isEmpty() -> item { Text("Nothing yet. Coins you get or send show up here.", Modifier.padding(horizontal = Space.lg), color = MaterialTheme.colorScheme.onSurfaceVariant) }
             else -> items(rows, key = { it.id }) { CoinLine(it, onOpenPost) }
         }
@@ -222,7 +222,7 @@ private fun CoinLine(r: CoinRow, onOpenPost: (Long) -> Unit) {
         if (porch) CoinMark(44.dp) else Avatar(r.otherAvatar, who, 44.dp)
         Spacer(Modifier.width(Space.md))
         Column(Modifier.weight(1f)) {
-            Text(when (r.kind) { "sent" -> "To $who"; "received" -> "From $who"; "taken" -> "Taken back by Porch"; "spent" -> if (r.otherName != null) "A gift for $who" else "Shop"; else -> "From Porch" },
+            Text(when (r.kind) { "sent" -> "To $who"; "received" -> "From $who"; "taken" -> "Taken back by Porch"; "spent" -> if (r.otherName != null) "A gift for $who" else "Shop"; "match_in" -> "Coin match with $who"; "match_won" -> "Won against $who"; "match_back" -> "Back from a match with $who"; else -> "From Porch" },
                 style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(listOf(timeAgo(r.createdAt), if (r.postId != null) "for a post" else "", r.note).filter { it.isNotBlank() }.joinToString(" · "), style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -262,7 +262,7 @@ internal fun CoinAmount(to: PickedPerson, balance: Long?, busy: Boolean, owner: 
             leadingIcon = { CoinMark(24.dp) }, label = { Text("How many coins?") }, isError = amount > most,
             supportingText = { Text(if (owner != null) owner.has?.let { h -> if (owner.take && amount > h) "They have ${coins(h)}" else "${coins(if (owner.take) h - amount else h + amount)} after this" } ?: if (owner.take) "Taken back by Porch" else "New coins from Porch"
                 else if (balance == null) "" else if (amount > balance) "You have ${coins(balance)}" else "${coins(balance - amount)} left after this") },
-            textStyle = MaterialTheme.typography.titleLarge, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword))
+            textStyle = MaterialTheme.typography.titleLarge, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
         Row(horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
             listOf(10L, 50L, 100L, 500L).forEach { n ->
                 val can = n <= most

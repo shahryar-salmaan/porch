@@ -26,6 +26,7 @@ function setup({ may = 'ok', opens = [NOTE], db = 200, there = {}, supabase = 20
     if (path.startsWith('/rest/')) {
       if (s.db !== 200) return new Response('{}', { status: s.db });
       const a = JSON.parse(init.body);
+      if (path.includes('/bot_file')) return s.bot ? Response.json(s.bot(path, a)) : Response.json({ message: 'invalid bot key' }, { status: 400 });
       return Response.json(path.endsWith('file_add') ? s.may : path.endsWith('file_open') ? a.p_names.filter((n) => s.opens.includes(n)) : a.p_names.filter((n) => n.startsWith(ME)));
     }
     if (init.method === 'POST' || init.method === 'DELETE') return new Response(s.supabase === 400 ? '{"message":"The resource already exists"}' : '{}', { status: s.supabase });
@@ -140,4 +141,41 @@ test('the read-only view only opens files', async () => {
   await assert.rejects(c.files.upload('photos', 'a', new Blob(['x']), 'image/jpeg'), { message: 'read_only_view' });
   assert.equal(await c.files.link('b'), 'u');
   assert.deepEqual(c.did, ['upload a', 'helper /sign']);
+});
+
+test('videos are only here, play in parts, and go when the database says they ended', async () => {
+  const s = setup(); const vid = `${ME}/1-a.mp4`; const chatVid = `${ME}/${CHAT}/1-a.mp4`; s.opens = [chatVid];
+  const old = globalThis.fetch;
+  globalThis.fetch = async (url, init) => (String(url).endsWith('videos_gone') ? (s.asked.push('gone?'), Response.json(s.ended || [])) : old(url, init));
+  assert.equal((await s.call('POST', `file/videos/${vid}`, 'moving')).status, 200);
+  assert.equal((await s.call('POST', `file/chat-media/${chatVid}`, 'private')).status, 200);
+  assert.ok(!s.asked.some((a) => a.includes('/storage/')), 'nothing goes to Supabase');
+  assert.deepEqual([...s.kept.keys()], [`videos/${vid}`, `chat-videos/${chatVid}`]);
+  const part = await s.call('GET', `videos/${vid}`, undefined, { range: 'bytes=0-1' });
+  assert.equal(part.status, 206); assert.equal(await part.text(), 'mo');
+  assert.equal((await s.call('GET', `chat-videos/${chatVid}`)).status, 404, 'a chat video has no public address');
+  const { url } = (await s.json('sign', { name: chatVid }))[1];
+  assert.equal(await (await s.call('GET', url, undefined, {})).text(), 'private');
+  assert.deepEqual((await s.json('clean', { names: [vid, 'photos/x', '../secret/links'] }))[1], { gone: 0 });
+  s.ended = [vid, chatVid];
+  assert.deepEqual((await s.json('clean', { names: [vid] }))[1], { gone: 1 });
+  await worker.scheduled({}, s.env); assert.ok(s.kept.has(`chat-videos/${chatVid}`), 'no key, no round');
+  s.env.PUBLIC_KEY = 'k'; await worker.scheduled({}, s.env); assert.ok(!s.kept.has(`chat-videos/${chatVid}`));
+  for (const n of [`${ME}/x.html`, `${ME}/a/b.mp4`]) assert.equal((await s.call('POST', `file/videos/${n}`, 'x')).status, 403);
+});
+
+test('a bot saves and opens photos with its own key', async () => {
+  const s = setup(); const key = { 'x-porch-bot': `porchbot_${'a'.repeat(40)}`, apikey: 'public', 'content-type': 'image/png' };
+  assert.equal((await s.call('POST', 'bot/photo', 'pic', { 'content-type': 'image/png' })).status, 401);
+  assert.deepEqual(await (await s.call('POST', 'bot/photo', 'pic', key)).json(), { error: 'invalid bot key' });
+  s.bot = (path, a) => (path.endsWith('_add') ? (a.p_type === 'image/png' ? (a.p_chat ? `${ME}/${CHAT}/1-b.png` : `${ME}/1-b.png`) : 'no: only pictures') : a.p_name === `${ME}/${CHAT}/1-b.png`);
+  assert.deepEqual(await (await s.call('POST', 'bot/photo', 'pic', { ...key, 'content-type': 'text/html' })).json(), { error: 'only pictures' });
+  const { photo } = await (await s.call('POST', `bot/photo?chat=${CHAT}`, 'pic', key)).json();
+  assert.equal(photo, `chat-media/${ME}/${CHAT}/1-b.png`);
+  assert.equal(s.kept.get(photo).custom.home, 'here', 'there is no other copy, so it is never deleted for that');
+  const { url } = await (await s.call('POST', 'bot/open', JSON.stringify({ photo }), key)).json();
+  assert.equal(await (await s.call('GET', url)).text(), 'pic');
+  assert.equal((await s.call('POST', 'bot/open', JSON.stringify({ photo: `chat-media/${NOTE}` }), key)).status, 404);
+  assert.match((await (await s.call('POST', 'bot/photo', 'pic', key)).json()).photo, /\/object\/public\/photos\//);
+  assert.equal((await s.call('POST', 'bot/photo', 'x'.repeat(2 * 1024 * 1024 + 1), { ...key, 'content-length': String(2 * 1024 * 1024 + 1) })).status, 413);
 });

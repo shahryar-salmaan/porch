@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import ListLoading from './ListLoading.jsx';
 import { supabase } from '../supabase.js';
 import { useT } from '../lib/i18n.jsx';
 import { ask, showError, toast } from '../lib/feedback.jsx';
 import { REACTIONS } from '../lib/posts.js';
 import { useAttachment } from '../lib/attachment.js';
 import { PhotoViewer } from './PhotoViewer.jsx';
+import { ChatVideo } from './Video.jsx';
 import { Avatar } from './Bits.jsx';
 import { Icon } from './Icons.jsx';
 import { spent } from '../lib/spent.js';
@@ -117,7 +119,7 @@ function Findings({ profile, reason }) {
     <>
       {activity && <Activity a={activity} />}
       <h5>{t('invChats')}</h5>
-      {chats === null && <p className="muted small">{t('loading')}</p>}
+      {chats === null && <ListLoading />}
       {chats?.length === 0 && <p className="muted small">{t('adm_invNone')}</p>}
       {chats?.map((c) => (
         <button key={c.chat_id} className="admin-post inv-chat" onClick={() => setOpen(c)}>
@@ -159,6 +161,7 @@ function Activity({ a }) {
         </>
       )}
       {a.top_contacts?.length > 0 && <TopChats title={t('invMost')} rows={a.top_contacts} />}
+      {a.top_calls?.length > 0 && <TopChats title={t('invMostCalls')} rows={a.top_calls.map((r) => ({ ...r, sent: Number(r.seconds), said: `${spent(Number(r.seconds))} · ${t('invCallsOf', { n: r.calls, m: r.missed })}` }))} />}
       {a.top_groups?.length > 0 && <TopChats title={t('invMostGroups')} rows={a.top_groups.map((g) => ({ ...g, display_name: g.name, avatar_url: null }))} />}
     </>
   );
@@ -176,7 +179,7 @@ function TopChats({ title, rows }) {
           <Avatar profile={{ ...r, id: null }} size={34} />
           <span className="grow">
             <span className="rank-line"><strong className="ellipsis">{r.display_name}</strong>
-              <span className="small nowrap">{t('invSent', { n: r.sent })}{r.got != null && <span className="muted"> · {t('invGot', { n: r.got })}</span>}</span></span>
+              <span className="small nowrap">{r.said || t('invSent', { n: r.sent })}{r.got != null && <span className="muted"> · {t('invGot', { n: r.got })}</span>}</span></span>
             <span className="most-active-bar" style={{ width: `${Math.max(2, (r.sent / most) * 100)}%` }} />
           </span>
         </div>
@@ -200,7 +203,7 @@ function ChatReader({ chat, reason, onBack }) {
     if (rows) setDone(rows.length < MESSAGES);
   }, [chat.chat_id, reason]);
   const look = useCallback(async (before = null) => {
-    const rows = await call('owner_investigate_media', { p_chat: chat.chat_id, p_reason: reason, ...(before ? { p_before: before } : {}) });
+    const rows = await call('owner_investigate_files', { p_chat: chat.chat_id, p_reason: reason, ...(before ? { p_before: before } : {}) });
     setMedia((m) => (before ? [...(m || []), ...(rows || [])] : rows || []));
     if (rows) setMediaDone(rows.length < MEDIA);
   }, [chat.chat_id, reason]);
@@ -234,7 +237,7 @@ function ChatReader({ chat, reason, onBack }) {
       {tab === 'messages' ? (
         <>
           <div className="inv-messages">
-            {messages === null && <p className="muted small">{t('loading')}</p>}
+            {messages === null && <ListLoading />}
             {messages && [...messages].reverse().map((m) => (
               <div key={m.id} className="inv-msg">
                 <span className="small inv-top">
@@ -257,9 +260,9 @@ function ChatReader({ chat, reason, onBack }) {
         </>
       ) : (
         <>
-          {media === null && <p className="muted small">{t('loading')}</p>}
+          {media === null && <ListLoading />}
           {media?.length === 0 && <p className="muted small">{t('invNoMedia')}</p>}
-          <div className="inv-photos">{media?.flatMap((m) => (m.photos || []).map((p) => <Photo key={p} at={p} name={m.sender_name} onOpen={setPhoto} />))}</div>
+          <div className="inv-photos">{media?.flatMap((m) => m.video ? [<ChatVideo key={m.id} video={m.video} cover={m.photos?.[0]} />] : (m.photos || []).map((p) => <Photo key={p} at={p} name={m.sender_name} onOpen={setPhoto} />))}</div>
           {media?.filter((m) => m.audio_url).map((m) => (
             <div key={m.id} className="inv-msg"><span className="muted small">{m.sender_name || t('deletedUser')} · {t.ago(m.created_at)}</span><Voice at={m.audio_url} /></div>
           ))}
@@ -282,7 +285,7 @@ function Voice({ at }) {
 }
 
 /**
- * The people who use Porch the most: by time, by messages or by posts (131). Only numbers; who someone writes to is in an
+ * The people who use Porch the most: by time, messages, calls (143) or posts (131). Only numbers; who someone writes to is in an
  * investigation, with a reason. `chart` draws everyone's time together.
  */
 export function TopPeople({ onOpen, chart }) {
@@ -293,12 +296,13 @@ export function TopPeople({ onOpen, chart }) {
   const key = `${by}/${span}`;
   useEffect(() => {
     let alive = true;
-    const fn = { time: 'owner_most_active', messages: 'owner_top_chatters', posts: 'owner_top_posters' }[by];
+    const fn = { time: 'owner_most_active', messages: 'owner_top_chatters', calls: 'owner_top_callers', posts: 'owner_top_posters' }[by];
     supabase.rpc(fn, { p_days: span }).then(({ data, error }) => {
       if (!alive || error) return;
       const n = (x) => Number(x).toLocaleString();
       const rows = by === 'time' ? data.people.map((p) => ({ ...p, amount: p.seconds, shown: spent(p.seconds) }))
         : by === 'messages' ? (data || []).map((p) => ({ ...p, amount: Number(p.sent), shown: `${n(p.sent)} · ${t('adm_inChats', { n: p.chats })}` }))
+          : by === 'calls' ? (data || []).map((p) => ({ ...p, amount: Number(p.seconds), shown: `${spent(Number(p.seconds))} · ${t('adm_callsOf', { n: p.calls, m: p.started })}` }))
           : (data || []).map((p) => ({ ...p, amount: Number(p.posts) + Number(p.comments), shown: t('adm_postsAnd', { p: n(p.posts), c: n(p.comments) }) }));
       setGot((old) => ({ key: `${by}/${span}`, rows, days: by === 'time' ? data.days : old?.days }));
     }, () => {});
@@ -316,10 +320,10 @@ export function TopPeople({ onOpen, chart }) {
       <section className="card">
         <div className="top-people-head">
           <h3>{t('adm_topPeople')}</h3>
-          {choices([['time', 'adm_byTime'], ['messages', 'invMessages'], ['posts', 'adm_stat_posts']], by, setBy)}
-          {choices([[1, 'adm_spanDay'], [7, 'adm_spanWeek'], [30, 'adm_spanMonth']], span, setSpan)}
+          {choices([['time', 'adm_byTime'], ['messages', 'invMessages'], ['calls', 'calls'], ['posts', 'adm_stat_posts']], by, setBy)}
+          {choices([[1, 'adm_spanDay'], [7, 'adm_spanWeek'], [30, 'adm_spanMonth'], [36500, 'adm_spanAll']], span, setSpan)}
         </div>
-        {!rows && <p className="muted small">{t('loading')}</p>}
+        {!rows && <ListLoading />}
         {rows?.length === 0 && <p className="muted small">{t('adm_nothingYet')}</p>}
         {rows?.slice(0, 10).map((p, i) => (
           <button key={p.id} className="rank-row" onClick={() => onOpen(p.id)}>
@@ -332,6 +336,7 @@ export function TopPeople({ onOpen, chart }) {
           </button>
         ))}
       </section>
+      {by === 'calls' && rows?.length > 0 && <p className="muted small">{t('adm_callsNote')}</p>}
       {by === 'time' && got?.days?.length > 0 && chart(got.days)}
     </>
   );
@@ -347,7 +352,7 @@ export function OwnerEditGroup({ group, onDone }) {
       .then(({ data, error }) => { if (error) { showError(error); onDone(false); } else setF({ was: data, name: data.name, description: data.description || '', rules: data.rules || '', cover: false, reason: '' }); });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [group.id]);
-  if (!f) return <p className="muted small">{t('loading')}</p>;
+  if (!f) return <ListLoading />;
   const changed = (k) => (f[k].trim() === (f.was[k] || '').trim() ? null : f[k].trim());
   const args = { p_name: changed('name'), p_description: changed('description'), p_rules: changed('rules'), p_remove_cover: f.cover };
   const any = f.name.trim() && (args.p_name !== null || args.p_description !== null || args.p_rules !== null || f.cover);
@@ -381,7 +386,7 @@ const AUDIT_GROUPS = ['all', 'look', 'people', 'content', 'badges', 'app'];
 export function auditGroup(action) {
   if (/^(chat\.investigate|account\.(investigate|view_as))/.test(action)) return 'look';
   if (/^(content|group|post|report)\.|^chat\.|^user\.content_removed/.test(action)) return 'content';
-  if (/^(user|profile|staff|account|notice|bot)\./.test(action)) return 'people';
+  if (/^(user|profile|staff|account|notice|bot|problem)\./.test(action)) return 'people';
   if (/^(verification|badge)\./.test(action)) return 'badges';
   return 'app';
 }

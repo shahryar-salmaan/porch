@@ -45,6 +45,21 @@
           "value": "*"
         }
       ]
+    },
+    {
+      "source": "/.well-known/assetlinks.json",
+      "headers": [
+        {
+          "key": "Content-Type",
+          "value": "application/json"
+        }
+      ]
+    }
+  ],
+  "rewrites": [
+    {
+      "source": "/@:u",
+      "destination": "/api/page?u=:u"
     }
   ]
 }

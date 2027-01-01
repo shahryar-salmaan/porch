@@ -1,11 +1,17 @@
-import { Component, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import { Welcome } from './components/Welcome.jsx';
+import { loadProfileBundle } from './lib/profileBundle.js';
+import { Component, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { accounts, supabase, isConfigured } from './supabase.js';
+import { atName } from './lib/publicPage.js';
 import { APP } from './config.js';
 import { AppContext, useLiveVersion, usePresence } from './lib/live.js';
 import { startScrollMemory } from './lib/scrollMemory.js';
 import { startTabSwipe } from './lib/tabSwipe.js';
+import { CallCorner } from './components/Call.jsx';
+import { useStatusClock } from './lib/myStatus.js';
 import { useBrowserNotifications } from './lib/browserNotify.js';
 import { forgetChatFiles } from './lib/attachment.js';
+import { forgetDrafts } from './lib/drafts.js';
 import { fetchFriendships, forgetChats, friendlyError, loadMyChats } from './lib/util.js';
 import { translate, useT } from './lib/i18n.jsx';
 import Auth, { NewPassword } from './components/Auth.jsx';
@@ -17,13 +23,20 @@ import { FeedbackHost, showError } from './lib/feedback.jsx';
 import Download, { GetAppBar } from './components/Download.jsx';
 import { lazyPage } from './lib/lazyPage.js';
 import { closeView, viewAs } from './lib/viewAs.js';
+import { countChats, freshChats } from './lib/chatBell.js';
 import ViewBar from './components/ViewBar.jsx';
 import ChatSkeleton from './components/ChatSkeleton.jsx';
 
 // Not needed for the first screen: downloaded when opened (chats a moment after start, so they open at once).
 const chat = () => import('./components/Chat.jsx');
+import { callFirst } from './lib/callFirst.js';
+import { namesFrom } from './lib/mentionNames.js';
+import { SuspendedLine } from './components/Suspended.jsx';
+
+namesFrom(async (list) => (await supabase.rpc('people_by_username', { p_names: list }).throwOnError()).data);
 const ChatList = lazyPage(chat, 'ChatList');
 const ChatView = lazyPage(chat, 'ChatView');
+const RecentCalls = lazyPage(() => import('./components/RecentCalls.jsx'), 'RecentCalls');
 const Profile = lazyPage(() => import('./components/Profile.jsx'));
 const Notifications = lazyPage(() => import('./components/Notifications.jsx'));
 const People = lazyPage(() => import('./components/People.jsx'));
@@ -39,6 +52,7 @@ const PagesList = lazyPage(() => import('./components/Pages.jsx'), 'PagesList');
 const CoinsPage = lazyPage(() => import('./components/Coins.jsx'));
 const CoinShop = lazyPage(() => import('./components/CoinShop.jsx'));
 const Apps = lazyPage(() => import('./components/apps/Apps.jsx'));
+const PublicPage = lazyPage(() => import('./components/PublicPage.jsx'));
 const Terms = lazyPage(() => import('./components/Legal.jsx'), 'Terms');
 const Privacy = lazyPage(() => import('./components/Legal.jsx'), 'Privacy');
 
@@ -108,7 +122,7 @@ function Root() {
         window.location.hash = '#/';
         return window.location.reload();
       }
-      if (event === 'SIGNED_OUT') { forgetChats(); forgetChatFiles(); accounts?.drop(last); }
+      if (event === 'SIGNED_OUT') { forgetChats(); forgetChatFiles(); forgetDrafts(); accounts?.drop(last); }
       last = s?.user.id || null;
       setSession(s);
       if (event === 'PASSWORD_RECOVERY') setRecovery(true);
@@ -122,10 +136,22 @@ function Root() {
   if (!session && route.page === 'download') return <main className="container"><Download /></main>;
   if (!session && route.page === 'terms') return <main className="container"><Suspense fallback={null}><Terms /></Suspense></main>;
   if (!session && route.page === 'privacy') return <main className="container"><Suspense fallback={null}><Privacy /></Suspense></main>;
-  if (!session) return <Auth />;
+  // Somebody's public page (update 173): porch.bd/@name, or an older link to their profile. Joining there leads back to them.
+  const visiting = atName(window.location.pathname);
+  if (visiting && session && !window.location.search.includes('look')) return <GoTo url={`/#/u/${visiting}`} />;
+  if (visiting) return <Suspense fallback={null}><PublicPage name={visiting} signedIn={!!session} /></Suspense>;
+  if (!session && route.page === 'u' && route.param) return <Suspense fallback={null}><PublicPage key={route.param} name={route.param} /></Suspense>;
+  const joining = ['join', 'signin'].includes(route.page) && route.param;
+  if (session && joining) return <GoTo url={`#/u/${encodeURIComponent(route.param)}`} />;
+  if (!session) return <Auth key={route.page} start={joining && route.page === 'join' ? 'signup' : 'signin'} />;
   // The owner's read-only view: the same site, loaded as the viewed person (the sign-in stays the owner's).
   if (viewAs) return <><ViewBar /><SignedIn accountId={viewAs.account} /></>;
   return <SignedIn accountId={session.user.id} />;
+}
+
+function GoTo({ url }) {
+  useEffect(() => { window.location.replace(url); }, [url]);
+  return null;
 }
 
 let routeScroll = null;
@@ -158,8 +184,10 @@ function SignedIn({ accountId }) {
   const [unread, setUnread] = useState(0);
   const { version, chatVersion, feedVersion } = useLiveVersion(activeId);
   const [chatUnread, setChatUnread] = useState(0);
-  const [banned, setBanned] = useState(false);
-  const [ban, setBan] = useState(null); // why, and until when
+  const [limits, setLimits] = useState([]);   // a ban, a suspension or limits on some things (database update 178)
+  const ban = limits.find((l) => l.kind !== 'limit') || null;
+  const banned = Boolean(ban);
+  const limited = limits.some((l) => l.messages) ? 'messages' : '';
   const route = useHashRoute();
   const t = useT();
 
@@ -176,12 +204,19 @@ function SignedIn({ accountId }) {
   }, [unread, chatUnread]);
   const myId = me?.id;
 
+  // Suspended, or not any more, or for another reason: asked again when you come back or open another page.
+  const banAsked = useRef(0);
+  const refreshBan = useCallback(async () => {
+    banAsked.current = Date.now();
+    if (viewAs) return;
+    const { data, error } = await supabase.rpc('my_limits');
+    if (!error) setLimits((old) => (JSON.stringify(old) === JSON.stringify(data) ? old : data || []));
+  }, []);
+
   const refreshMe = useCallback(async () => {
-    const [{ data: owned, error }, { data: settings }, { data: admin }, { data: pages }] = await Promise.all([
-      supabase.from('profile_owners').select('is_main, profile:profiles(*)').eq('owner_id', accountId),
-      supabase.from('account_settings').select('active_profile').eq('owner_id', accountId).maybeSingle(),
+    const [{ owned, error, settings, pages }, { data: admin, error: staffError }] = await Promise.all([
+      loadProfileBundle(supabase, accountId, viewAs),
       supabase.rpc('my_staff'),
-      supabase.from('page_admins').select('role, page:profiles!page_admins_page_id_fkey(*)').eq('owner_id', accountId),
     ]);
     if (error) {
       // show the problem instead of loading forever
@@ -190,10 +225,7 @@ function SignedIn({ accountId }) {
       return;
     }
     setLoadError(null);
-    supabase.rpc('is_banned').then(({ data }) => {
-      setBanned(Boolean(data));
-      if (data && !viewAs) supabase.rpc('my_ban').then(({ data: rows }) => setBan(rows?.[0] || null));
-    });
+    refreshBan();
     let list = (owned || [])
       .filter((o) => o.profile)
       .map((o) => ({ ...o.profile, is_main: o.is_main }))
@@ -205,11 +237,14 @@ function SignedIn({ accountId }) {
     setProfiles(list);
     const active = list.find((p) => p.id === settings?.active_profile) || list.find((p) => p.is_main) || list[0];
     setActiveId(active.id);
-    setStaff(viewAs ? { role: null, permissions: [] } : { role: admin?.role || null, permissions: admin?.permissions || [] });
-  }, [accountId]);
+    // When the server didn't answer about the role, keep the one known, or the staff tools vanish for a while.
+    if (viewAs || !staffError) setStaff(viewAs ? { role: null, permissions: [] } : { role: admin?.role || null, permissions: admin?.permissions || [] });
+  }, [accountId, refreshBan]);
+  useStatusClock(supabase, me, refreshMe, viewAs);
 
   // Switching profile: save it, then reload so every screen starts fresh.
   const switchProfile = useCallback(async (profileId) => {
+    if (!(await callFirst())) return undefined;
     const { error } = await supabase.rpc('set_active_profile', { p: profileId });
     if (error) return showError(error);
     window.location.hash = '#/';
@@ -237,6 +272,14 @@ function SignedIn({ accountId }) {
     refreshMe();
   }, [refreshMe, version]);
 
+  useEffect(() => {
+    if (!accountId || viewAs) return undefined;
+    const again = () => { if (document.visibilityState === 'visible' && Date.now() - banAsked.current > (banned ? 5000 : 60000)) refreshBan(); };
+    document.addEventListener('visibilitychange', again);
+    window.addEventListener('hashchange', again);
+    return () => { document.removeEventListener('visibilitychange', again); window.removeEventListener('hashchange', again); };
+  }, [accountId, banned, refreshBan]);
+
   // The profile in use is shared by all your devices. Coming back to this tab after
   // switching on the phone: start fresh as that profile, so the site and the database agree.
   useEffect(() => {
@@ -263,9 +306,9 @@ function SignedIn({ accountId }) {
     return () => clearTimeout(timer);
   }, []);
 
-  const updateChatUnread = useCallback((rows) => {
-    setChatUnread(rows.filter((chat) => Number(chat.unread) > 0).length);
-  }, []);
+  const updateChatUnread = useCallback((rows, looking = false) => {
+    setChatUnread(viewAs ? freshChats(rows, null) : countChats(myId, rows, looking)); // the owner's view remembers nothing
+  }, [myId]);
 
   useEffect(() => {
     if (!myId) return;
@@ -283,10 +326,10 @@ function SignedIn({ accountId }) {
 
   const ctx = useMemo(
     () => ({
-      me, profiles, accountId, isAdmin, staff, can, switchProfile, banned,
+      me, profiles, accountId, isAdmin, staff, can, switchProfile, banned, ban, limited,
       refreshMe, rel, refreshRel, version, feedVersion, chatVersion, chatUnread, updateChatUnread, statusOf, unread, refreshUnread,
     }),
-    [me, profiles, accountId, isAdmin, staff, can, switchProfile, banned, refreshMe, rel, refreshRel, version, feedVersion, chatVersion, chatUnread, updateChatUnread,
+    [me, profiles, accountId, isAdmin, staff, can, switchProfile, banned, ban, limited, refreshMe, rel, refreshRel, version, feedVersion, chatVersion, chatUnread, updateChatUnread,
      statusOf, unread, refreshUnread],
   );
 
@@ -321,6 +364,7 @@ function SignedIn({ accountId }) {
   if (route.page === 'u' && route.param) page = <Profile username={route.param} />;
   else if (route.page === 'p' && route.param) page = <SinglePost id={route.param} />;
   else if (route.page === 'alerts') page = <Notifications />;
+  else if (route.page === 'chats' && route.param === 'calls') page = <RecentCalls key={myId} />;
   else if (route.page === 'chats') page = <ChatList key={myId} section={route.param} />;
   else if (route.page === 'c' && route.param) page = <ChatView key={route.param} chatId={route.param} />;
   else if (route.page === 'people') page = <People />;
@@ -342,10 +386,11 @@ function SignedIn({ accountId }) {
 
   return (
     <AppContext.Provider value={ctx}>
+      {!viewAs && <CallCorner me={me} />}
+      {route.page === 'feed' && !viewAs && <Welcome key={myId} />}
       <Header page={route.page} />
-      {banned && <div className="banned-bar">{ban?.until ? t('bannedUntil', { date: new Date(ban.until).toLocaleDateString(t.lang, { day: 'numeric', month: 'long', year: 'numeric' }) }) : t('bannedNotice')}
-        {ban?.reason && <><br />{t('bannedWhy', { reason: ban.reason })}</>}</div>}
       <main className={`container ${route.page === 'c' ? 'chat-page' : ''} ${route.page === 'admin' ? 'admin-page' : ''}`}>
+        {(route.page === 'feed' || route.page === 'settings') && limits.map((l) => <SuspendedLine key={`${l.kind}${l.profile}`} item={l} onChanged={refreshBan} />)}
         {route.page !== 'c' && route.page !== 'admin' && <SiteAnnouncement />}
         {route.page === 'feed' && <GetAppBar />}
         <Suspense fallback={route.page === 'c' ? <ChatSkeleton label={t('loading')} /> : <p className="muted center">{t('loading')}</p>}>{page}</Suspense>

@@ -93,6 +93,8 @@ fun FriendsScreen(onOpenProfile: (String) -> Unit, onFindPeople: () -> Unit) {
 
     Scaffold(topBar = {
         PorchTopBar(title = { com.porch.app.ui.components.BarTitle("Friends") }, big = true, actions = {
+            // your own card to show, and the scanner for theirs
+            if (!com.porch.app.data.ViewAs.on) IconButton(onClick = { com.porch.app.ui.profile.QrCard.of = AppState.me?.active }) { Icon(PorchIcons.Qr, "Add with a QR code") }
             IconButton(onClick = onFindPeople) { Icon(PorchIcons.AddPeople, "Find people") }
         })
     }) { pad ->
@@ -153,6 +155,7 @@ internal fun suggestionReason(s: Suggestion): String? = when (s.reason) {
     "mutual" -> if (s.mutualCount > 1) "Friends with ${s.reasonName} and ${s.mutualCount - 1} more" else "Friends with ${s.reasonName}"
     "followed_by" -> "Followed by ${s.reasonName}"
     "new" -> "New on Porch"
+    "posts" -> "Posts often"
     else -> null
 }
 
@@ -186,7 +189,8 @@ private fun SuggestionList(
                     Text(suggestionReason(s) ?: "@${s.username}", style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Spacer(Modifier.height(Space.sm))
-                    if (sent[s.id] != null) com.porch.app.ui.components.ProfileButton(if (sent[s.id] == "requested") "Requested" else "Following", {}, Modifier.fillMaxWidth(), enabled = false)
+                    val now = com.porch.app.data.Followed.of(s.id) ?: sent[s.id]
+                    if (now != null) com.porch.app.ui.components.ProfileButton(if (now == "requested") "Requested" else "Following", {}, Modifier.fillMaxWidth(), enabled = false)
                     else com.porch.app.ui.components.ProfileButton(if (s.reason == "follows_you") "Follow back" else "Follow", { onAdd(s) }, Modifier.fillMaxWidth(), primary = true, enabled = busy[s.id] != true)
                 }
                 IconButton(onClick = { onHide(s) }) {

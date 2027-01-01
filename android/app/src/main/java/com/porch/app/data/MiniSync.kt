@@ -261,9 +261,10 @@ object MiniApps {
     val accounts = MiniTable("wallet_accounts", WalletAccount.serializer())
     val entries = MiniTable("wallet_entries", WalletEntry.serializer(), after = listOf(accounts))
     val categories = MiniTable("wallet_categories", WalletCategory.serializer())
+    val plans = MiniTable("wallet_plans", WalletPlan.serializer())
     val streaks = MiniTable("mini_streaks", MiniStreak.serializer())
     val streakLogs = MiniTable("mini_streak_logs", StreakLog.serializer(), after = listOf(streaks))
-    private val tables = listOf(notes, tasks, events, accounts, entries, categories, streaks, streakLogs)
+    private val tables = listOf(notes, tasks, events, accounts, entries, categories, plans, streaks, streakLogs)
 
     fun newId(): String = java.util.UUID.randomUUID().toString()
 
@@ -277,7 +278,7 @@ object MiniApps {
         "notes" -> notes.look(profileId)
         "tasks" -> tasks.look(profileId)
         "calendar" -> { events.look(profileId); tasks.look(profileId) }
-        "wallet" -> { entries.look(profileId); categories.look(profileId); accounts.look(profileId) { withOlderAccounts(it, entries.rows.value, profileId) } }
+        "wallet" -> { entries.look(profileId); categories.look(profileId); plans.look(profileId); accounts.look(profileId) { withOlderAccounts(it, entries.rows.value, profileId) } }
         else -> Unit
     }
 
@@ -369,6 +370,8 @@ data class WalletAccount(
     val currency: String = "BDT",
     val opening: Double = 0.0,
     val color: String = "",
+    /** null: not a credit card; 0: one whose limit wasn't told (update 182). */ @kotlinx.serialization.SerialName("credit_limit") val creditLimit: Double? = null,
+    /** The day of the month a credit card must be paid. */ @kotlinx.serialization.SerialName("due_day") val dueDay: Int? = null,
     val archived: Boolean = false,
     override val deleted: Boolean = false,
     @kotlinx.serialization.SerialName("created_at") val createdAt: String? = null,
@@ -402,6 +405,35 @@ data class WalletEntry(
     val category: String = "",
     val note: String = "",
     @kotlinx.serialization.SerialName("happened_on") val happenedOn: String,
+    /** The bill or debt it belongs to (update 174). */ @kotlinx.serialization.SerialName("plan_id") val planId: String? = null,
+    /** What arrives in an account of another currency; null: the same amount. */ @kotlinx.serialization.SerialName("to_amount") val toAmount: Double? = null,
+    override val deleted: Boolean = false,
+    @kotlinx.serialization.SerialName("created_at") val createdAt: String? = null,
+    @kotlinx.serialization.SerialName("updated_at") override val updatedAt: String? = null,
+) : MiniRow
+
+/** A bill or regular income, money lent or borrowed, a saving goal, or the budget for a whole month (update 174). */
+@Serializable
+data class WalletPlan(
+    override val id: String,
+    @kotlinx.serialization.SerialName("profile_id") override val profileId: String,
+    val kind: String,
+    val name: String = "",
+    val emoji: String = "",
+    val amount: Double,
+    val currency: String = "BDT",
+    val flow: String = "expense",
+    @kotlinx.serialization.SerialName("account_id") val accountId: String? = null,
+    val category: String = "",
+    val repeats: String = "none",
+    val day: Int? = null,
+    @kotlinx.serialization.SerialName("next_on") val nextOn: String? = null,
+    val auto: Boolean = false,
+    val remind: Boolean = true,
+    val saved: Double = 0.0,
+    val note: String = "",
+    val done: Boolean = false,
+    val position: Int = 0,
     override val deleted: Boolean = false,
     @kotlinx.serialization.SerialName("created_at") val createdAt: String? = null,
     @kotlinx.serialization.SerialName("updated_at") override val updatedAt: String? = null,

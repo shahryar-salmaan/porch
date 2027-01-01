@@ -18,7 +18,7 @@ import kotlin.math.tan
 data class TripPlace(val name: String, val area: String, val lat: Double, val lng: Double, val kind: Char = 'p', val other: String = "")
 
 /** Why the alarm rings. */
-enum class TripRing { Near, Passed, Lost }
+enum class TripRing { Near, Passed, Lost, Time }
 
 /** Metres between two places. */
 fun metresBetween(lat1: Double, lng1: Double, lat2: Double, lng2: Double): Double {
@@ -26,6 +26,11 @@ fun metresBetween(lat1: Double, lng1: Double, lat2: Double, lng2: Double): Doubl
     val a = sin((lat2 - lat1) * r / 2).pow(2) + cos(lat1 * r) * cos(lat2 * r) * sin((lng2 - lng1) * r / 2).pow(2)
     return 2 * 6_371_000.0 * asin(sqrt(a.coerceIn(0.0, 1.0)))
 }
+
+/** What a trip knew when the phone closed Porch, so it can go on where it was. Times are how long ago, because the phone's clock may have started again. */
+@kotlinx.serialization.Serializable
+data class TripState(val metres: Double?, val first: Double, val nearest: Double?, val alreadyThere: Boolean, val longest: Double, val foundAgo: Long, val startedAgo: Long,
+    val lat: Double? = null, val lng: Double? = null, val thereAgo: Long = 0)
 
 /**
  * Decides when a trip alarm rings, from the places the phone finds itself at. Times are milliseconds of a clock that
@@ -41,6 +46,7 @@ class TripWatch(private val lat: Double, private val lng: Double, private val ra
     private var nearest = Double.MAX_VALUE
     private var sureAt: Long? = null
     private var before: Triple<Double, Double, Long>? = null
+    private var began = startedAt
     private val way = ArrayDeque<Pair<Long, Double>>()   // when, and how far the stop was: the last quarter of an hour
 
     /** The longest way it has been, for the line that fills up. */
@@ -57,6 +63,21 @@ class TripWatch(private val lat: Double, private val lng: Double, private val ra
         minutes = if (speed < 1.5) null else (away / speed / 60).roundToInt().takeIf { it < 24 * 60 }
     }
 
+    fun save(now: Long) = TripState(metres, first, nearest.takeIf { it < Double.MAX_VALUE }, alreadyThere, longest, now - foundAt, now - began, before?.first, before?.second, before?.let { now - it.third } ?: 0)
+    /** Goes on with [s], saved [ago] milliseconds before now. */
+    fun goOn(s: TripState, ago: Long, now: Long) {
+        metres = s.metres; first = s.first; nearest = s.nearest ?: Double.MAX_VALUE; alreadyThere = s.alreadyThere; longest = s.longest
+        foundAt = now - s.foundAgo - ago; began = now - s.startedAgo - ago
+        if (s.lat != null && s.lng != null) before = Triple(s.lat, s.lng, now - s.thereAgo - ago)
+    }
+
+    /** With a short distance a bus is there in half a minute: ring up to 45 seconds sooner, at most twice the distance. */
+    private fun lead(): Double {
+        if (radius > 1_000 || way.size < 2) return 0.0
+        val (t0, d0) = way[maxOf(0, way.size - 4)]; val (t1, d1) = way.last()
+        return if (t1 <= t0) 0.0 else ((d0 - d1) / ((t1 - t0) / 1000.0) * 45).coerceIn(0.0, radius.toDouble())
+    }
+
     fun found(atLat: Double, atLng: Double, accuracy: Float, now: Long): TripRing? {
         val away = metresBetween(atLat, atLng, lat, lng)
         val sure = accuracy <= maxOf(200, radius / 2)
@@ -71,14 +92,14 @@ class TripWatch(private val lat: Double, private val lng: Double, private val ra
         if (fresh) {
             first = away
             // ten minutes without finding you and then inside: you travelled there, so that is the stop
-            if (away <= radius && now - startedAt < 10 * 60_000) alreadyThere = true
+            if (away <= radius && now - began < 10 * 60_000) alreadyThere = true
         }
         if (alreadyThere) {
             if (sure && away > radius * 1.2 + 100) { alreadyThere = false; first = away; nearest = away; before = Triple(atLat, atLng, now) }
             return null
         }
         nearest = minOf(nearest, away)
-        if (away <= radius) return TripRing.Near
+        if (away <= radius + (if (sure) lead() else 0.0)) return TripRing.Near
         // a fast train can be through the circle between two looks
         val last = before
         if (sure) before = Triple(atLat, atLng, now)

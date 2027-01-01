@@ -49,6 +49,12 @@ export const stickerSrc = (ref) => (isPorchSticker(ref) ? stickerAsset(ref) : re
 export const isSticker = (url) => typeof url === 'string'
   && ((url.includes('/object/public/photos/') && url.includes('/stickers/')) || url.startsWith('/stickers/'));
 
+/** What to draw in a chat: today's Porch stickers from the site itself, so one never blinks away once it is sent. */
+export function stickerShown(url) {
+  const name = /\/stickers\/porch2-([a-z]+-[a-z0-9]+)\.webp$/.exec(url || '')?.[1];
+  return name && isPorchSticker(name) ? stickerAsset(name) : url;
+}
+
 /** One name per sticker, whoever sent it: ours by name ("mishti-hi"), any other by its address. */
 export function stickerRef(url) {
   const name = /\/stickers\/(?:porch2?-)?([a-z]+-[a-z0-9]+)\.webp$/.exec(url || '')?.[1];

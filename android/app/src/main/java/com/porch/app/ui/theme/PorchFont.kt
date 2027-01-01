@@ -6,14 +6,15 @@ import androidx.compose.ui.text.font.FontWeight
 import com.porch.app.R
 
 /**
- * Inter: the free font closest to the iPhone's San Francisco (Apple's own font may only be used on
- * Apple devices). Bangla, every other script and emoji come from the phone's own regular fonts.
+ * TikTok Sans: TikTok's own font, free for everyone to use (Open Font License, in assets/fonts). Made smaller
+ * (Latin, Greek and Cyrillic letters only). Bangla, every other script and emoji come from the phone's own fonts.
+ * The website has the same one in public/fonts.
  */
-val Inter = FontFamily(
-    Font(R.font.inter_regular, FontWeight.Normal),
-    Font(R.font.inter_medium, FontWeight.Medium),
-    Font(R.font.inter_semibold, FontWeight.SemiBold),
-    Font(R.font.inter_bold, FontWeight.Bold),
-    Font(R.font.inter_extrabold, FontWeight.ExtraBold),
-    Font(R.font.inter_black, FontWeight.Black),
+val PorchFont = FontFamily(
+    Font(R.font.tiktok_regular, FontWeight.Normal),
+    Font(R.font.tiktok_medium, FontWeight.Medium),
+    Font(R.font.tiktok_semibold, FontWeight.SemiBold),
+    Font(R.font.tiktok_bold, FontWeight.Bold),
+    Font(R.font.tiktok_extrabold, FontWeight.ExtraBold),
+    Font(R.font.tiktok_black, FontWeight.Black),
 )

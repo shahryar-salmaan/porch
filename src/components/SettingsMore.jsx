@@ -1,16 +1,16 @@
 import { buildExport } from '../lib/dataExport.js';
+import ListLoading from './ListLoading.jsx';
 import { viewAs } from '../lib/viewAs.js';
-import { files, publicUrl } from '../lib/files.js';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { LINK_KINDS, cancelRequest, requestIdBadge } from '../lib/verification.js';
 import { Icon } from './Icons.jsx';
-import { friendlyError, shrinkImage } from '../lib/util.js';
-import { PhotoCrop } from './PhotoCrop.jsx';
+import { friendlyError } from '../lib/util.js';
 import { supabase } from '../supabase.js';
 import { useApp } from '../lib/live.js';
 import { useT } from '../lib/i18n.jsx';
 import { getTheme, setTheme } from '../lib/theme.js';
 import { dataSaverOn, setDataSaver } from '../lib/dataSaver.js';
+import { autoPlayChoice, setAutoPlay } from '../lib/autoPlay.js';
 import { Avatar, NameBadges } from './Bits.jsx';
 import { ask, showError, toast } from '../lib/feedback.jsx';
 import PasswordInput from './PasswordInput.jsx';
@@ -233,7 +233,7 @@ export function DevicesSection() {
     <section className="card">
       <h3>{t('devices')}</h3>
       <p className="small muted">{t('devicesHint')}</p>
-      {sessions === null && !error && <p className="muted small">{t('loading')}</p>}
+      {sessions === null && !error && <ListLoading />}
       {error && <p className="error small">{error}</p>}
       {error && !sessions && <button className="btn small" onClick={load}>{t('tryAgain')}</button>}
       {sessions?.map((s) => (
@@ -263,6 +263,7 @@ export function AppearanceSection() {
   const t = useT();
   const [theme, setLocal] = useState(getTheme());
   const [saver, setSaver] = useState(dataSaverOn);
+  const [auto, setAuto] = useState(autoPlayChoice);
   const choose = (v) => {
     setTheme(v);
     setLocal(v);
@@ -281,6 +282,13 @@ export function AppearanceSection() {
         <input type="checkbox" checked={saver} onChange={(e) => { setDataSaver(e.target.checked); setSaver(e.target.checked); }} />
         <span><strong>{t('dataSaver')}</strong><span className="muted small" style={{ display: 'block', marginTop: 4, lineHeight: 1.4 }}>{t('dataSaverHint')}</span></span>
       </label>
+      <h3 style={{ marginTop: 16 }}>{t('autoPlay')}</h3>
+      <div className="segmented">
+        {['always', 'wifi', 'never'].map((v) => (
+          <button key={v} type="button" className={auto === v ? 'on' : ''} aria-pressed={auto === v} onClick={() => { setAutoPlay(v); setAuto(v); }}>{t(`autoPlay_${v}`)}</button>
+        ))}
+      </div>
+      <p className="muted small">{t('autoPlayHint')}</p>
     </section>
   );
 }
@@ -353,190 +361,6 @@ export function AccountDetailsSection() {
       <div className="row wrap">
         <button type="button" className="btn small" disabled={exporting} onClick={download}>{exporting ? t('preparingData') : t('downloadData')}</button>
       </div>
-    </section>
-  );
-}
-
-// ---------------------------------------------------------------- developer (bots)
-
-const ACCESS_LABEL = { no: 'accessNo', requested: 'accessRequested', yes: 'accessYes', declined: 'accessDeclined' };
-
-export function DeveloperSection() {
-  const t = useT();
-  const { accountId } = useApp();
-  const [bots, setBots] = useState(null);
-  const [form, setForm] = useState({ name: '', username: '' });
-  const [newKey, setNewKey] = useState(null);
-  const [open, setOpen] = useState(false);
-  const [editing, setEditing] = useState(null);
-  const [savingBot, setSavingBot] = useState(false);
-
-  const load = useCallback(async () => {
-    const { data } = await supabase
-      .from('bots')
-      .select('profile_id, can_post, can_read, created_at, profile:profiles(id, username, display_name, avatar_url, bio, is_bot)')
-      .eq('owner_id', accountId)
-      .order('created_at');
-    setBots((data || []).filter((b) => b.profile));
-  }, [accountId]);
-
-  useEffect(() => {
-    if (open) load();
-  }, [open, load]);
-
-  async function create(e) {
-    e.preventDefault();
-    const { data, error } = await supabase.rpc('create_bot', { p_username: form.username.trim().toLowerCase(), p_display_name: form.name });
-    if (error) {
-      const code = ['limit', 'bad_username', 'taken'].find((c) => error.message.includes(c));
-      return showError(error, code ? t(`bot_err_${code}`) : null);
-    }
-    setNewKey({ username: form.username.trim().toLowerCase(), key: data.key });
-    setForm({ name: '', username: '' });
-    load();
-  }
-
-  async function rotate(b) {
-    if (!(await ask(t('confirmNewKey')))) return;
-    const { data, error } = await supabase.rpc('new_bot_secret', { p_bot: b.profile_id });
-    if (error) return showError(error);
-    setNewKey({ username: b.profile.username, key: data });
-  }
-
-  async function ask(b, what) {
-    const note = window.prompt(t('accessWhy'));
-    if (note === null) return;
-    const { error } = await supabase.rpc('request_bot_access', { p_bot: b.profile_id, p_what: what, p_note: note });
-    if (error) showError(error);
-    load();
-  }
-
-  async function remove(b) {
-    if (window.prompt(t('confirmDeleteBot', { username: b.profile.username })) !== b.profile.username) return;
-    const { error } = await supabase.rpc('delete_bot', { p_bot: b.profile_id });
-    if (error) showError(error);
-    load();
-  }
-
-  async function saveBot(e) {
-    e.preventDefault();
-    if (!editing || !editing.name.trim() || savingBot) return;
-    setSavingBot(true);
-    try {
-      const uploadImage = async (file, square) => {
-        if (!file) return null;
-        const photo = await shrinkImage(file, square ? 512 : 1200, 0.8, square);
-        const path = `${editing.id}/${crypto.randomUUID()}.jpg`;
-        await files.upload('bot-avatars', path, photo, 'image/jpeg');
-        return publicUrl('bot-avatars', path);
-      };
-      const avatarUrl = await uploadImage(editing.avatarFile, true);
-      const coverUrl = await uploadImage(editing.coverFile, false);
-      const { error } = await supabase.rpc('save_bot_profile_media', {
-        p_bot: editing.id, p_display_name: editing.name.trim(), p_bio: editing.bio,
-        p_avatar_url: avatarUrl, p_cover_url: coverUrl,
-      });
-      if (error) throw error;
-      setEditing(null);
-      await load();
-    } catch (error) {
-      showError(error);
-    } finally {
-      setSavingBot(false);
-    }
-  }
-
-  return (
-    <section className="card form">
-      <div className="row between">
-        <h3>{t('developer')}</h3>
-        <button type="button" className="btn small" onClick={() => setOpen(!open)}>{open ? t('hide') : t('show')}</button>
-      </div>
-      <p className="small muted">{t('developerHint')}</p>
-      {open && (
-        <>
-          {newKey && (
-            <div className="key-box">
-              <p><strong>{t('botKeyFor', { username: newKey.username })}</strong></p>
-              <code className="key">{newKey.key}</code>
-              <p className="small error">{t('botKeyOnce')}</p>
-              <div className="row">
-                <button type="button" className="btn small" onClick={() => navigator.clipboard?.writeText(newKey.key)}>{t('copy')}</button>
-                <button type="button" className="btn small" onClick={() => setNewKey(null)}>{t('done')}</button>
-              </div>
-            </div>
-          )}
-          {bots === null && <p className="muted small">{t('loading')}</p>}
-          {bots?.map((b) => (
-            <div key={b.profile_id} className="person bot-row">
-              <Avatar profile={{ ...b.profile, id: null }} size={36} />
-              <div className="grow">
-                <a href={`#/u/${b.profile.username}`}>
-                  <strong>{b.profile.display_name}</strong> <NameBadges profile={b.profile} />
-                </a>
-                <div className="small muted">@{b.profile.username}</div>
-                <div className="small">
-                  {t('chatAccess')} · {t('postAccess')}: {t(ACCESS_LABEL[b.can_post])} · {t('readAccess')}: {t(ACCESS_LABEL[b.can_read])}
-                </div>
-                <div className="row wrap">
-                  {['no', 'declined'].includes(b.can_post) && <button type="button" className="btn small" onClick={() => ask(b, 'post')}>{t('askPost')}</button>}
-                  {['no', 'declined'].includes(b.can_read) && <button type="button" className="btn small" onClick={() => ask(b, 'read')}>{t('askRead')}</button>}
-                  <button type="button" className="btn small" disabled={savingBot}
-                    onClick={() => setEditing({ id: b.profile_id, name: b.profile.display_name, bio: b.profile.bio || '' })}>{t('editProfile')}</button>
-                  <button type="button" className="btn small" onClick={() => rotate(b)}>{t('newKey')}</button>
-                  <button type="button" className="btn small danger" disabled={savingBot} onClick={() => remove(b)}>{t('delete')}</button>
-                </div>
-                {editing?.id === b.profile_id && (
-                  <form className="form new-profile" onSubmit={saveBot}>
-                    <label>{t('name')}
-                      <input autoFocus value={editing.name} maxLength={40} required disabled={savingBot}
-                        onChange={(e) => setEditing({ ...editing, name: e.target.value })} />
-                    </label>
-                    <label>{t('bio')}
-                      <textarea value={editing.bio} maxLength={160} disabled={savingBot}
-                        onChange={(e) => setEditing({ ...editing, bio: e.target.value })} />
-                    </label>
-                    <label>{t('profilePhoto')}
-                      <input type="file" accept="image/jpeg,image/png,image/webp" disabled={savingBot}
-                        onChange={(e) => setEditing({ ...editing, avatarFile: e.target.files?.[0] || null })} />
-                    </label>
-                    <label>{t('coverPhoto')}
-                      <input type="file" accept="image/jpeg,image/png,image/webp" disabled={savingBot}
-                        onChange={(e) => { const f = e.target.files?.[0]; if (f) setEditing({ ...editing, cropCover: f }); }} />
-                    </label>
-                    {editing.cropCover && <PhotoCrop cover file={editing.cropCover} onCancel={() => setEditing((b) => ({ ...b, cropCover: null }))}
-                      onDone={(f) => setEditing((b) => ({ ...b, cropCover: null, coverFile: f }))} />}
-                    <div className="row wrap">
-                      <button type="submit" className="btn small primary" disabled={savingBot || !editing.name.trim()}>{t('save')}</button>
-                      <button type="button" className="btn small" disabled={savingBot} onClick={() => setEditing(null)}>{t('cancel')}</button>
-                    </div>
-                  </form>
-                )}
-              </div>
-            </div>
-          ))}
-          {bots && bots.length < 3 && (
-            <form className="new-profile" onSubmit={create}>
-              <h4>{t('newBot')}</h4>
-              <div className="row wrap">
-                <input placeholder={t('name')} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required maxLength={40} />
-                <input
-                  placeholder="something_bot"
-                  value={form.username}
-                  onChange={(e) => setForm({ ...form, username: e.target.value.toLowerCase().replace(/\s+/g, '') })}
-                  required
-                  maxLength={20}
-                  pattern="([a-z0-9][a-z0-9._\-]{0,16})?bot"
-                  title={t('botUsernameRule')}
-                  autoCapitalize="none"
-                />
-                <button className="btn primary">{t('create')}</button>
-              </div>
-            </form>
-          )}
-          <p className="small muted">{t('botGuide')}</p>
-        </>
-      )}
     </section>
   );
 }

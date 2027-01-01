@@ -5,6 +5,11 @@ import { useApp } from '../lib/live.js';
 import { useT } from '../lib/i18n.jsx';
 import { LivedPlaces, PlaceField } from './PlacePicker.jsx';
 import { ask, showError } from '../lib/feedback.jsx';
+import { GenderSelect } from './ReportProblem.jsx';
+import { TestsRow } from './Tests.jsx';
+import { cleanLink, linkLabels, linkName, SITE_SIGNS } from '../lib/socialLinks.js';
+
+export { cleanLink, linkName };
 
 const STATUSES = ['single', 'in_relationship', 'engaged', 'married', 'civil_union', 'domestic_partnership',
   'open', 'complicated', 'separated', 'divorced', 'widowed'];
@@ -19,31 +24,26 @@ const LANGUAGES = ['Bangla', 'English', 'Hindi', 'Urdu', 'Arabic', 'Chittagonian
 const HOBBIES = ['Cricket', 'Football', 'Cooking', 'Reading', 'Travel', 'Photography', 'Music', 'Gaming', 'Drawing', 'Gardening'];
 const PRONOUNS = ['he/him', 'she/her', 'they/them'];
 
-export const cleanLink = (s) => {
-  const v = (s || '').trim();
-  return !v || /^https?:\/\//i.test(v) ? v : `https://${v}`;
-};
 export const looksLikeLink = (s) => /^https?:\/\/[^\s/]+\.[^\s]+$/i.test(cleanLink(s));
 const shortLink = (u) => u.replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/\/$/, '');
-// "Instagram", "YouTube"… or the site's own name.
-export function linkName(url) {
-  let host = '';
-  try { host = new URL(cleanLink(url)).hostname.replace(/^(www|m)\./, '').toLowerCase(); } catch { return url; }
-  const names = [['facebook.com', 'Facebook'], ['fb.com', 'Facebook'], ['instagram.com', 'Instagram'], ['youtube.com', 'YouTube'],
-    ['youtu.be', 'YouTube'], ['tiktok.com', 'TikTok'], ['x.com', 'X'], ['twitter.com', 'X'], ['linkedin.com', 'LinkedIn'],
-    ['github.com', 'GitHub'], ['behance.net', 'Behance'], ['threads.net', 'Threads'], ['snapchat.com', 'Snapchat'],
-    ['spotify.com', 'Spotify'], ['t.me', 'Telegram']];
-  return names.find(([h]) => host === h || host.endsWith(`.${h}`))?.[1] || host;
-}
+const upFirst = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const joinAnd = (t, list) => (list.length < 2 ? list.join('') : `${list.slice(0, -1).join(', ')} ${t('andWord')} ${list[list.length - 1]}`);
 
 // The "About" box on a profile. The database leaves out every item you may not see (084).
 // given: what "View as" got from the database, instead of asking
-export function About({ profileId, given }) {
+// onLoaded: gets the row too; the tests' results in it are shown as badges, not here
+export function About({ profileId, given, onLoaded }) {
   const { version } = useApp();
   const t = useT();
   const [d, setD] = useState(undefined);
   const [partner, setPartner] = useState(null);
+  const [again, setAgain] = useState(0);
+
+  useEffect(() => {
+    const on = () => setAgain((n) => n + 1);
+    window.addEventListener('porch-about', on);
+    return () => window.removeEventListener('porch-about', on);
+  }, []);
 
   useEffect(() => {
     (async () => {
@@ -52,16 +52,19 @@ export function About({ profileId, given }) {
       if (error) ({ data } = await supabase.from('profile_details').select('*').eq('profile_id', profileId));
       const row = (Array.isArray(data) ? data[0] : data) || null;
       setD(row);
+      onLoaded?.(row);
       if (row?.partner) {
         const { data: p } = await supabase.from('profiles').select('username, display_name').eq('id', row.partner).maybeSingle();
         setPartner(p || null);
       } else setPartner(null);
     })();
-  }, [profileId, version, given]);
+  }, [profileId, version, given, onLoaded, again]);
 
+  if (d === undefined) return null;
   if (!d) return null;
   const rows = [];
-  if (d.pronouns) rows.push(['person', d.pronouns]);
+  const who = [['female', 'male'].includes(d.gender) && t(`gender_${d.gender}`), d.pronouns].filter(Boolean).join(' · ');
+  if (who) rows.push(['person', who]);
   if (d.relationship_status) {
     rows.push(['heart', (
       <>
@@ -74,8 +77,8 @@ export function About({ profileId, given }) {
   }
   if (d.work) rows.push(['work', d.work]);
   if (d.education) rows.push(['school', t('ab_studiedAt', { place: d.education })]);
-  if (d.current_city) rows.push(['home', t('livesIn', { place: d.current_city })]);
-  if (d.hometown) rows.push(['pin', t('fromPlace', { place: d.hometown })]);
+  if (d.current_city) rows.push(['home', t('livesIn', { place: upFirst(d.current_city) })]);
+  if (d.hometown) rows.push(['pin', t('fromPlace', { place: upFirst(d.hometown) })]);
   if (d.birthday) {
     // the year only when they chose to show it (their own view gets their settings back: visibility is set)
     const withYear = d.birth_year_hidden === false && (d.visibility == null || d.show_birth_year);
@@ -86,11 +89,9 @@ export function About({ profileId, given }) {
   }
   if (d.languages?.length) rows.push(['globe', t('ab_speaks', { list: joinAnd(t, d.languages) })]);
   if (d.website) rows.push(['link', <a className="link" href={d.website} target="_blank" rel="noreferrer noopener nofollow">{shortLink(d.website)}</a>]);
-  for (const url of d.links || []) {
-    rows.push(['link', <><span className="muted">{linkName(url)} · </span><a className="link" href={url} target="_blank" rel="noreferrer noopener nofollow">{shortLink(url)}</a></>]);
-  }
   if (d.places?.length) rows.push(['map', t('placesLived', { list: joinAnd(t, d.places) })]);
-  if (rows.length === 0 && !d.hobbies?.length) return null;
+  const links = linkLabels(d.links || []);
+  if (rows.length === 0 && !links.length && !d.hobbies?.length) return null;
 
   return (
     <section className="card about">
@@ -98,6 +99,18 @@ export function About({ profileId, given }) {
       {rows.map(([icon, text], i) => (
         <p key={i} className="about-row"><Icon name={icon} size={20} className="muted" /><span>{text}</span></p>
       ))}
+      {links.length > 0 && (
+        <div className="site-links">
+          {links.map((l) => (
+            <a key={l.url} href={l.url} target="_blank" rel="noreferrer noopener nofollow" title={l.site}>
+              {SITE_SIGNS[l.site]
+                ? <svg className="icon" viewBox="0 0 24 24" width="18" height="18" role="img" aria-label={l.site}>{SITE_SIGNS[l.site].map((x) => <path key={x} d={x} />)}</svg>
+                : <Icon name="link" size={18} />}
+              <span>{l.label}</span>
+            </a>
+          ))}
+        </div>
+      )}
       {d.hobbies?.length > 0 && (
         <div className="badge-list">
           {d.hobbies.map((h) => <span key={h} className="badge-chip">{h}</span>)}
@@ -138,6 +151,7 @@ export function useAboutForm(profileId, enabled = true) {
       hobbies: d?.hobbies || [],
       languages: d?.languages || [],
       pronouns: d?.pronouns || '',
+      gender: d?.gender || '',
       website: d?.website || '',
       links: d?.links || [],
       birthday: d?.birthday || '',
@@ -181,6 +195,7 @@ export function useAboutForm(profileId, enabled = true) {
       hobbies: form.hobbies,
       languages: form.languages,
       pronouns: form.pronouns.trim(),
+      gender: form.gender,
       website: cleanLink(form.website),
       links: form.links.map(cleanLink).filter(Boolean),
       birthday: form.birthday || null,
@@ -200,7 +215,7 @@ export function useAboutForm(profileId, enabled = true) {
     await load();
   }
 
-  return { form, setForm, changed, problem, save, load, partner, request, friends, pick, setPick, profileId };
+  return { form, setForm, changed, problem, save, load, partner, request, friends, pick, setPick, profileId, setExists };
 }
 
 // How much of the profile is filled in, and the next thing worth adding.
@@ -287,7 +302,7 @@ function Chips({ label, values, onChange, max, maxLength = 30, suggestions = [] 
 // The About part of Edit profile (no Save of its own).
 export function AboutFields({ about }) {
   const t = useT();
-  const { form, setForm, partner, request, friends, pick, setPick, profileId, load } = about;
+  const { form, setForm, partner, request, friends, pick, setPick, profileId, load, setExists } = about;
   if (!form) return null;
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
   const withSomeone = form.relationship_status && !SOLO.includes(form.relationship_status);
@@ -312,6 +327,10 @@ export function AboutFields({ about }) {
           {AUDIENCES.map((a) => <option key={a} value={a}>{audLabel(t, a)}</option>)}
         </select>
       </label>
+
+      <Section about={about} title={t('gender')} items={['gender']}>
+        <div className="ep-field"><GenderSelect value={form.gender} onChange={(gender) => setForm({ ...form, gender })} label={t('gender')} /></div>
+      </Section>
 
       <Section about={about} title={t('ab_basics')} items={['pronouns']}>
         <label className="ep-field">
@@ -398,6 +417,9 @@ export function AboutFields({ about }) {
           <button type="button" className="btn small ghost" onClick={() => setForm({ ...form, links: [...form.links, ''] })}>+ {t('ab_addLink')}</button>
         )}
       </Section>
+
+      {/* saved on their own; that may have made the About row, so Save must know */}
+      <TestsRow onSaved={() => setExists(true)} />
     </div>
   );
 }

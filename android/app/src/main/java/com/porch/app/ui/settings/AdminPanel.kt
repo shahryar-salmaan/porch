@@ -26,6 +26,7 @@ import com.porch.app.data.AdminUser
 import com.porch.app.ui.components.Avatar
 import com.porch.app.ui.components.timeAgo
 import kotlinx.coroutines.delay
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -60,6 +61,7 @@ import com.porch.app.data.AppRule
 import com.porch.app.data.AppState
 import com.porch.app.data.Errors
 import com.porch.app.data.Repo
+import com.porch.app.data.StaffBots
 import com.porch.app.ui.theme.Space
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.launch
@@ -69,7 +71,7 @@ import kotlinx.serialization.json.jsonPrimitive
 
 /** The Admin dashboard: the main numbers at a glance; tap one that needs attention to open it. */
 @Composable
-fun AdminDashboard(onOpenTab: (String) -> Unit, onOpenProfile: (String) -> Unit = {}) {
+fun AdminDashboard(tools: List<String>, onOpenTab: (String) -> Unit, onOpenProfile: (String) -> Unit = {}) {
     // The last numbers show at once when you come back; fresh ones replace them as each arrives.
     var data by remember { mutableStateOf(DashboardCache.data) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -100,15 +102,11 @@ fun AdminDashboard(onOpenTab: (String) -> Unit, onOpenProfile: (String) -> Unit 
         }
     }
     val d = data
-    if (d == null) { Text(error ?: "Loading…", Modifier.padding(Space.lg), color = MaterialTheme.colorScheme.onSurfaceVariant); return }
+    if (d == null) { if (error == null) ListLoading() else Note(error!!); return }
     fun n(k: String) = d[k]?.jsonPrimitive?.intOrNull ?: 0
     Column(Modifier.padding(horizontal = Space.lg, vertical = Space.sm), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (me?.can("users.view") == true) FindPerson { onOpenTab("People") }
-        val waiting = listOfNotNull(
-            "Reports".takeIf { me?.can("reports.view") == true }?.let { Waiting(it, n("open_reports"), "report to check", "reports to check", PorchIcons.Flag) },
-            "Verification".takeIf { me?.can("verification.review") == true }?.let { Waiting(it, n("pending_verification"), "badge request", "badge requests", PorchIcons.Verified) },
-        )
-        WaitingCard(waiting, onOpenTab)
+        ToolGrid(tools, tools.associateWith(com.porch.app.data.StaffWaiting::of), onOpenTab)
         active?.let { ActiveNow(it, people, onOpenProfile) }
         if (days.size >= 2) TodayCard(days.last(), days[days.size - 2])
         if (me?.staffRole == "owner") TopPeople(onOpenProfile)
@@ -151,26 +149,41 @@ internal fun FindPerson(onClick: () -> Unit) {
     }
 }
 
-internal class Waiting(val tab: String, val n: Int, val one: String, val many: String, val icon: androidx.compose.ui.graphics.vector.ImageVector)
+private val TOOL_ICONS = mapOf("People" to PorchIcons.People, "Reports" to PorchIcons.Flag, "Verification" to PorchIcons.Verified, "Posts" to PorchIcons.Edit, "Announce" to PorchIcons.Bell,
+    "Staff" to PorchIcons.Shield, "Videos" to PorchIcons.Video, "Bots" to PorchIcons.Bot, "Problems" to PorchIcons.Alert, "Appeals" to PorchIcons.Undo, "Rules" to PorchIcons.Settings, "Audit log" to PorchIcons.History)
 
-/** What needs someone, first. When nothing does, it says so in one calm line. */
+/** Every staff tool in view at once, four in a row; a red number says how many things wait there. */
 @Composable
-internal fun WaitingCard(rows: List<Waiting>, onOpenTab: (String) -> Unit) {
-    if (rows.isEmpty()) return
-    val open = rows.filter { it.n > 0 }
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceContainerLow)) {
-        if (open.isEmpty()) Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(PorchIcons.Check, null, Modifier.size(20.dp), tint = androidx.compose.ui.graphics.Color(0xFF31A24C))
-            Text("Nothing is waiting for you", Modifier.padding(start = 12.dp), style = MaterialTheme.typography.bodyLarge)
-        }
-        open.forEach { w ->
-            Row(Modifier.fillMaxWidth().clickable { onOpenTab(w.tab) }.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(38.dp).background(MaterialTheme.colorScheme.errorContainer, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
-                    Icon(w.icon, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onErrorContainer)
+internal fun ToolGrid(tools: List<String>, waiting: Map<String, Int>, onOpen: (String) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        tools.chunked(4).forEach { line ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                line.forEach { name ->
+                    val n = waiting[name] ?: 0
+                    Box(Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceContainerLow).clickable { onOpen(name) }) {
+                        Column(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 11.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Icon(TOOL_ICONS[name] ?: PorchIcons.Settings, null, Modifier.size(24.dp))
+                            Text(name, Modifier.padding(top = 7.dp), style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false)
+                        }
+                        if (n > 0) Text(if (n > 99) "99+" else "$n", Modifier.align(Alignment.TopEnd).padding(6.dp).background(com.porch.app.ui.theme.LikeRed, RoundedCornerShape(50)).padding(horizontal = 7.dp, vertical = 1.dp),
+                            style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = androidx.compose.ui.graphics.Color.White)
+                    }
                 }
-                Text("${w.n} ${if (w.n == 1) w.one else w.many}", Modifier.weight(1f).padding(horizontal = 12.dp), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
-                Icon(PorchIcons.Right, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                repeat(4 - line.size) { Spacer(Modifier.weight(1f)) }
             }
+        }
+    }
+}
+
+/** Two or three parts of one page, side by side in one bar; not another row of buttons under the tabs. */
+@Composable
+internal fun PartsBar(labels: List<String>, selected: Int, onPick: (Int) -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = Space.lg, vertical = Space.sm).clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceContainerLow).padding(4.dp)) {
+        labels.forEachIndexed { i, name ->
+            val on = i == selected
+            Text(name, Modifier.weight(1f).clip(RoundedCornerShape(11.dp)).background(if (on) MaterialTheme.colorScheme.surfaceContainerHighest else androidx.compose.ui.graphics.Color.Transparent)
+                .selectable(on, role = androidx.compose.ui.semantics.Role.Tab) { onPick(i) }.padding(vertical = 10.dp), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold,
+                color = if (on) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 1)
         }
     }
 }
@@ -275,6 +288,7 @@ private fun TopPeople(onOpenProfile: (String) -> Unit) {
         com.porch.app.data.attempt {
             when (by) {
                 "messages" -> Repo.topChatters(days).map { Ranked(it.username, it.displayName, it.avatarUrl, it.verified, it.sent, "${it.sent}", if (it.chats == 1L) "1 chat" else "${it.chats} chats") }
+                "calls" -> Repo.topCallers(days).map { Ranked(it.username, it.displayName, it.avatarUrl, it.verified, it.seconds, spent(it.seconds.toInt()), "${it.calls} ${if (it.calls == 1L) "call" else "calls"}, ${it.started} started") }
                 "posts" -> Repo.topPosters(days).map { Ranked(it.username, it.displayName, it.avatarUrl, it.verified, it.posts + it.comments, "${it.posts + it.comments}", "${it.posts} ${if (it.posts == 1L) "post" else "posts"}") }
                 else -> Repo.mostActive(days).also { together = it.days }.people
                     .map { Ranked(it.username, it.displayName, it.avatarUrl, it.verified, it.seconds.toLong(), spent(it.seconds), if (it.days == 1) "1 day" else "${it.days} days") }
@@ -289,20 +303,21 @@ internal fun TopPeopleBody(by: String, onBy: (String) -> Unit, days: Int, onDays
     Heading("Top people")
     // side by side when there is room, otherwise one under the other; never a word broken in two
     androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Choices(listOf("time" to "Time", "messages" to "Messages", "posts" to "Posts"), by, onBy)
-        Choices(listOf(1 to "Day", 7 to "Week", 30 to "Month"), days, onDays)
+        Choices(listOf("time" to "Time", "messages" to "Messages", "calls" to "Calls", "posts" to "Posts"), by, onBy)
+        Choices(listOf(1 to "Day", 7 to "Week", 30 to "Month", 36500 to "All"), days, onDays)
     }
     when {
-        rows == null -> Text(error ?: "Loading…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        rows == null -> if (error == null) ListLoading(3) else Text(error, color = MaterialTheme.colorScheme.onSurfaceVariant)
         rows.isEmpty() -> Text("Nothing in this time.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         else -> RankList(rows, onOpenProfile)
     }
     if (by == "posts" && !rows.isNullOrEmpty()) Text("Posts and comments together.", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    if (by == "calls" && !rows.isNullOrEmpty()) Text("Talk time and answered calls; \"started\" also counts calls nobody answered. With whom is in an investigation.", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     if (by == "time" && together.isNotEmpty()) Bars("Time in Porch, everyone together", together.map { it.minutes.toDouble() }, Modifier.fillMaxWidth()) { spent(it.toInt() * 60) }
 }
 
 @Composable
-private fun <T> Choices(options: List<Pair<T, String>>, value: T, onPick: (T) -> Unit) {
+internal fun <T> Choices(options: List<Pair<T, String>>, value: T, onPick: (T) -> Unit) {
     Row(Modifier.clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(3.dp)) {
         options.forEach { (k, name) ->
             val on = k == value
@@ -338,72 +353,6 @@ private fun RankList(rows: List<Ranked>, onOpenProfile: (String) -> Unit) {
         }
     }
 }
-
-/** The app's rules (limits against spam, sign-ups). Staff can look; only the owner changes them. */
-@Composable
-fun RulesPanel(canChange: Boolean) {
-    var rules by remember { mutableStateOf<List<AppRule>?>(null) }
-    var error by remember { mutableStateOf<String?>(null) }
-    var editing by remember { mutableStateOf<AppRule?>(null) }
-    var reload by remember { mutableStateOf(0) }
-    val scope = rememberCoroutineScope()
-    LaunchedEffect(reload) { runCatching { Repo.adminRules() }.onSuccess { rules = it; error = null }.onFailure { error = Errors.message(it) } }
-    val list = rules
-    if (list == null) { Text(error ?: "Loading…", Modifier.padding(Space.lg), color = MaterialTheme.colorScheme.onSurfaceVariant); return }
-    Column(Modifier.padding(vertical = Space.sm)) {
-        Text(if (canChange) "Tap a rule to change it. Every change is written in the audit log."
-             else "Only the owner can change these.", style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = Space.lg))
-        list.groupBy { it.grp }.forEach { (group, items) ->
-            Text(group, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(start = Space.lg, end = Space.lg, top = Space.lg, bottom = 4.dp))
-            items.forEach { r ->
-                val onOff = r.min == 0 && r.max == 1
-                Row(
-                    Modifier.fillMaxWidth().clickable(enabled = canChange && !onOff) { editing = r }.padding(horizontal = Space.lg, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(r.label, style = MaterialTheme.typography.bodyLarge)
-                        if (r.help.isNotBlank()) Text(r.help, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        if (r.value != r.def) Text("Default: ${r.def}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                    }
-                    Spacer(Modifier.width(Space.md))
-                    if (onOff) Switch(r.value == 1, enabled = canChange, onCheckedChange = { on ->
-                        scope.launch { runCatching { Repo.setRule(r.key, if (on) 1 else 0) }.onSuccess { reload++ }.onFailure { AppState.toast(Errors.message(it)) } }
-                    })
-                    else Text(if (r.value == 0 && r.min == 0 && !r.key.endsWith(".age_hours")) "No limit" else r.value.toString(), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                }
-            }
-        }
-    }
-    editing?.let { r ->
-        var text by remember(r.key) { mutableStateOf(r.value.toString()) }
-        val v = text.toIntOrNull()
-        val ok = v != null && v in r.min..r.max
-        PorchDialog(
-            onDismissRequest = { editing = null },
-            title = { Text(r.label) },
-            text = {
-                Column {
-                    OutlinedTextField(text, { text = it.filter(Char::isDigit).take(5) }, singleLine = true, modifier = Modifier.fillMaxWidth(),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        supportingText = { Text("Between ${r.min} and ${r.max}. Default ${r.def}.") }, isError = !ok)
-                    Spacer(Modifier.height(4.dp))
-                    TextButton(onClick = { text = r.def.toString() }) { Text("Use the default") }
-                }
-            },
-            confirmButton = {
-                DialogConfirm(enabled = ok, onClick = {
-                    editing = null
-                    scope.launch { runCatching { Repo.setRule(r.key, v!!) }.onSuccess { reload++; AppState.toast("Saved") }.onFailure { AppState.toast(Errors.message(it)) } }
-                }) { Text("Save") }
-            },
-            dismissButton = { DialogCancel(onClick = { editing = null }) { Text("Cancel") } },
-        )
-    }
-}
-
 
 /** A small bar chart: one bar a day, today on the right. Shows the total, or today's number. */
 @Composable
@@ -459,8 +408,10 @@ private fun PersonRow(u: AdminUser, onOpen: (String) -> Unit) {
 
 @Composable
 internal fun SearchBox(value: String, onChange: (String) -> Unit, hint: String) {
+    val back = MaterialTheme.colorScheme.surfaceContainerHigh
     OutlinedTextField(value, onChange, Modifier.fillMaxWidth().padding(horizontal = Space.lg), singleLine = true,
-        leadingIcon = { Icon(PorchIcons.Search, null) }, placeholder = { Text(hint) }, shape = RoundedCornerShape(50))
+        leadingIcon = { Icon(PorchIcons.Search, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) }, placeholder = { Text(hint) }, shape = RoundedCornerShape(50),
+        colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(focusedContainerColor = back, unfocusedContainerColor = back, unfocusedBorderColor = back, focusedBorderColor = MaterialTheme.colorScheme.outlineVariant))
 }
 
 /** Admin → People: find anyone; tap to open their profile, where the staff actions are (suspend, ban, restrict, badges...). */
@@ -484,10 +435,10 @@ fun AdminPeople(onOpenProfile: (String) -> Unit) {
                 FilterChip(filter == k, { filter = k }, { Text(l) })
             }
         }
-        Column(Modifier.padding(horizontal = Space.lg)) {
+        Column(Modifier.padding(horizontal = if (rows == null) 0.dp else Space.lg)) {
             val list = rows
             when {
-                list == null -> Text("Loading…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                list == null -> ListLoading()
                 list.isEmpty() -> Text("Nobody found.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 else -> list.forEach { PersonRow(it, onOpenProfile) }
             }
@@ -528,15 +479,12 @@ fun AdminContent(onOpenProfile: (String) -> Unit) {
         runCatching { Repo.adminContent(comments, q.trim()) }.onSuccess { rows = it }.onFailure { rows = emptyList(); AppState.toast(Errors.message(it)) }
     }
     Column(Modifier.padding(vertical = Space.sm)) {
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = Space.lg, vertical = 4.dp)) {
-            SegmentedButton(!comments, { rows = null; comments = false }, SegmentedButtonDefaults.itemShape(0, 2)) { Text("Posts") }
-            SegmentedButton(comments, { rows = null; comments = true }, SegmentedButtonDefaults.itemShape(1, 2)) { Text("Comments") }
-        }
+        Box(Modifier.padding(horizontal = Space.lg, vertical = 4.dp)) { Choices(listOf(false to "Posts", true to "Comments"), comments) { if (it != comments) { rows = null; comments = it } } }
         SearchBox(q, { q = it }, "Search the text")
-        Column(Modifier.padding(horizontal = Space.lg, vertical = Space.sm)) {
+        Column(Modifier.padding(horizontal = if (rows == null) 0.dp else Space.lg, vertical = Space.sm)) {
             val list = rows
             when {
-                list == null -> Text("Loading…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                list == null -> ListLoading()
                 list.isEmpty() -> Text("Nothing found.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 else -> list.forEach { item ->
                     Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.Top) {
@@ -575,7 +523,7 @@ fun AdminAnnounce() {
     val me = AppState.me ?: return
     val scope = rememberCoroutineScope()
     Column(Modifier.padding(horizontal = Space.lg, vertical = Space.sm), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
-        if (me.staffRole == "owner" || me.staffRole == "admin") {
+        if (me.can("announce.send")) {
             var title by remember { mutableStateOf("") }
             var body by remember { mutableStateOf("") }
             var link by remember { mutableStateOf("") }
@@ -586,6 +534,7 @@ fun AdminAnnounce() {
             OutlinedTextField(title, { title = it.take(80) }, Modifier.fillMaxWidth(), label = { Text("Heading") }, singleLine = true)
             OutlinedTextField(body, { body = it.take(500) }, Modifier.fillMaxWidth(), label = { Text("Message") }, minLines = 3)
             OutlinedTextField(link, { link = it.trim() }, Modifier.fillMaxWidth(), label = { Text("Link (optional)") }, placeholder = { Text("https://") }, singleLine = true)
+            FromPorchPreview(title, body, link.takeIf { it.startsWith("https://") }.orEmpty())
             Button(onClick = { confirm = true }, enabled = !busy && title.isNotBlank() && body.isNotBlank()) { Text("Send to everyone") }
             if (confirm) PorchDialog(
                 onDismissRequest = { confirm = false },

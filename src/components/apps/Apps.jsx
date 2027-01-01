@@ -5,11 +5,9 @@ import { useT } from '../../lib/i18n.jsx';
 import { toast } from '../../lib/feedback.jsx';
 import { viewAs } from '../../lib/viewAs.js';
 import { useRows } from '../../lib/apps/store.js';
-import { birthdaysOn, happensOn, noteEmpty, placeOf, taskOrder } from '../../lib/apps/planner.js';
+import { birthdaysOn, happensOn, noteEmpty, taskOrder } from '../../lib/apps/planner.js';
 import { addDays, clock, dayLabel, isoDay, showDay } from '../../lib/apps/dates.js';
-import { money, monthSums } from '../../lib/apps/wallet.js';
 import { startIn } from '../../lib/apps/start.js';
-import * as S from '../../lib/apps/streaks.js';
 import { cityNow, nextPrayer, readCity, readShafi, wallClock, waqts } from '../../lib/apps/prayer.js';
 import { Icon } from '../Icons.jsx';
 import Games from './Games.jsx';
@@ -42,10 +40,14 @@ function Tiles({ line, look = {}, short }) {
     <>
       <div className="app-tiles">
         {BIG.map((k) => (
-          <a key={k} className="app-tile" style={{ '--tint': looks[k].tint }} href={hrefOf(k)}>
-            <span className="row"><i><Icon name={looks[k].icon} size={19} /></i><strong>{t(`ma_${k}`)}</strong></span>
-            <span className="app-look">{look[k] || <span className="small muted">{line(k)}</span>}</span>
-          </a>
+          <div key={k} className="app-cell" style={{ '--tint': looks[k].tint }}>
+            <a className="app-tile" href={hrefOf(k)}>
+              <span className="row"><i><Icon name={looks[k].icon} size={19} /></i><strong>{t(`ma_${k}`)}</strong></span>
+              <span className="app-look">{look[k] || <span className="small muted">{line(k)}</span>}</span>
+              {!look[k] && <span className="app-ghost" aria-hidden="true"><Icon name={looks[k].icon} size={74} strokeWidth={1.2} /></span>}
+            </a>
+            {!viewAs && <a className="app-add" href={k === 'notes' ? '#/apps/notes/new' : hrefOf(k)} aria-label={t(`ma_add_${k}`)} title={t(`ma_add_${k}`)} onClick={() => { if (k !== 'notes') startIn(k); }}><Icon name="plus" size={19} /></a>}
+          </div>
         ))}
       </div>
       <div className="app-dock">
@@ -69,7 +71,6 @@ function Home() {
   const t = useT();
   const { me } = useApp();
   const notes = useRows('mini_notes', me.id), tasks = useRows('mini_tasks', me.id), events = useRows('mini_events', me.id), entries = useRows('wallet_entries', me.id);
-  const streaks = useRows('mini_streaks', me.id), logs = useRows('mini_streak_logs', me.id), accounts = useRows('wallet_accounts', me.id);
   const birthdays = useBirthdays();
   const [coins, setCoins] = useState(null);
   const [ticked, setTicked] = useState([]); // ticked here: stays, crossed out, so a wrong click can be undone
@@ -85,38 +86,31 @@ function Home() {
     ...events.rows.filter((e) => happensOn(e, today)).sort((a, b) => ((a.start_time || '') < (b.start_time || '') ? -1 : 1)).map((e) => ({ id: e.id, app: 'calendar', title: e.title, detail: clock(e.start_time) || t('ma_allDay') })),
     ...tasks.rows.filter((x) => x.due_on && x.due_on <= today && (!x.done || ticked.includes(x.id))).sort(taskOrder).map((x) => ({ id: x.id, app: 'tasks', title: x.title, task: x, late: !x.done && x.due_on < today, detail: x.due_on < today && !x.done ? t('ma_due', { day: dayLabel(x.due_on, t) }) : clock(x.due_time) || t('ma_today') })),
   ];
-  const live = streaks.rows.filter((s) => !s.archived);
-  const bdt = new Set(accounts.rows.filter((a) => a.currency === 'BDT').map((a) => a.id));
   function line(k) {
     if (k === 'notes') { const n = notes.rows.filter((x) => !x.archived && !noteEmpty(x)).length; return n ? t(n === 1 ? 'ma_oneNote' : 'ma_nNotes', { n }) : t('ma_notesLine'); }
     if (k === 'tasks') { const n = tasks.rows.filter((x) => !x.done).length; return n ? t('ma_nTodo', { n }) : t('ma_tasksLine'); }
-    if (k === 'calendar') { for (let i = 1; i <= 7; i++) { const d = addDays(today, i), e = events.rows.find((x) => happensOn(x, d)); if (e) return `${dayLabel(d, t)}: ${e.title}`; } return t('ma_calendarLine'); }
-    if (k === 'wallet') return entries.rows.length ? t('ma_walletMonth', { a: `৳${money(monthSums(entries.rows.filter((e) => bdt.has(e.account_id)), today.slice(0, 7)).spent)}` }) : t('ma_walletLine');
+    if (k === 'calendar') { for (let i = 1; i <= 7; i++) { const d = addDays(today, i), e = events.rows.find((x) => happensOn(x, d)); if (e) return t('ma_nextOn', { day: dayLabel(d, t) }); } return t('ma_calendarLine'); }
+    if (k === 'wallet') return t(entries.rows.length ? 'ma_walletSee' : 'ma_walletLine');
     if (k === 'prayer') return city.name;
     if (k === 'games') return t('gm_play');
     if (k === 'shop') return t('shopLine');
-    // no names: someone glancing at the screen shouldn't learn what you're quitting
-    if (k === 'streaks') return live.length ? t('ma_bestNow', { n: S.short(Math.max(...live.map((s) => S.current(s, logs.rows, now))), t) }) : t('ma_streaksLine');
+    // no days and no names: someone glancing at the screen (or a screenshot) shouldn't learn you count anything
+    if (k === 'streaks') return t('ma_streaksLine');
     return coins ? t('ma_haveCoins', { n: coins }) : t('ma_coinsLine');
   }
   const written = notes.rows.filter((n) => !n.archived && !noteEmpty(n));
-  // names only, never what's written: someone may be looking over your shoulder
-  const named = [...written].sort((a, b) => b.pinned - a.pinned || placeOf(b) - placeOf(a)).filter((n) => n.title.trim()).slice(0, 2);
   const open = tasks.rows.filter((x) => !x.done), due = open.filter((x) => x.due_on && x.due_on <= today).length;
   const done = tasks.rows.filter((x) => x.done && x.done_at && isoDay(new Date(x.done_at)) === today).length;
   let coming = null;
   for (let i = 0; i <= 45 && !coming; i++) { const d = addDays(today, i), e = events.rows.filter((x) => happensOn(x, d)).sort((a, b) => ((a.start_time || '') < (b.start_time || '') ? -1 : 1))[0]; if (e) coming = { d, e }; }
-  const taka = entries.rows.filter((e) => bdt.has(e.account_id));
-  const week = [6, 5, 4, 3, 2, 1, 0].map((n) => { const d = addDays(today, -n); return taka.filter((e) => e.kind === 'expense' && e.happened_on === d).reduce((a, e) => a + Number(e.amount), 0); });
-  const top = Math.max(...week);
+  // how many and when, never a title or an amount: these show before anything is opened (the owner's wish)
   const look = {
-    notes: named.length > 0 && <>{named.map((n) => <span key={n.id} className="look-line">{n.title}</span>)}{written.length > named.length && <span className="small muted">{t('ma_andMore', { n: written.length - named.length })}</span>}</>,
+    notes: written.length > 0 && <b className="look-big">{t(written.length === 1 ? 'ma_oneNote' : 'ma_nNotes', { n: written.length })}</b>,
     tasks: open.length > 0 && <><b className="look-big">{t('ma_nTodo', { n: open.length })}</b>{due > 0 && <span className="look-bar"><i style={{ width: `${(done * 100) / (due + done)}%` }} /></span>}<span className="small muted">{due ? t('ma_nForToday', { n: due }) : t('ma_noneDue')}</span></>,
-    calendar: coming && <><span className="look-line two">{coming.e.title}</span><span className="small muted">{[dayLabel(coming.d, t), clock(coming.e.start_time)].filter(Boolean).join(', ')}</span></>,
-    wallet: entries.rows.length > 0 && <><b className="look-big">৳{money(monthSums(taka, today.slice(0, 7)).spent)}</b><span className="row between"><span className="small muted">{t('ma_thisMonth')}</span>{top > 0 && <span className="look-week" role="img" aria-label={t('ma_last7')}>{week.map((v, i) => <i key={i} style={{ height: 3 + (19 * v) / top }} />)}</span>}</span></>,
+    calendar: coming && <><b className="look-big">{dayLabel(coming.d, t)}</b><span className="small muted">{[t('ma_nextEvent'), clock(coming.e.start_time)].filter(Boolean).join(', ')}</span></>,
   };
   const short = {
-    prayer: city.name, streaks: live.length ? S.short(Math.max(...live.map((s) => S.current(s, logs.rows, now))), t) : t('ma_startOne'),
+    prayer: city.name, streaks: t('ma_private'),
     coins: coins ? new Intl.NumberFormat('en', { notation: 'compact' }).format(coins).toLowerCase() : t('ma_send'), shop: t('ma_yourStyle'), games: t('gm_play'),
   };
   const five = waqts(there.day, city, readShafi());
@@ -140,11 +134,6 @@ function Home() {
         {day.length > 6 ? <a className="muted small ma-quiet" href={`#/apps/${day[6].app}`}>{t('ma_moreToday', { n: day.length - 6 })}</a>
           : day.length === 0 && tasks.ready && events.ready && <p className="muted small">{t('ma_nothingPlanned')}</p>}
       </section>
-      <div className="app-new">
-        {[['notes', 'note', '#/apps/notes/new'], ['tasks', 'task'], ['calendar', 'event'], ['wallet', 'money']].map(([k, w, to]) => (
-          <a key={k} href={to || `#/apps/${k}`} style={{ '--tint': looks[k].tint }} onClick={() => { if (!to) startIn(k); }}><Icon name="plus" size={16} /> {t(`ma_new_${w}`)}</a>
-        ))}
-      </div>
       <Tiles line={line} look={look} short={short} />
       <p className="muted small">{t('ma_sameOnPhone')}</p>
     </>

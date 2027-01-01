@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom';
 import { useEffect } from 'react';
 import { useT } from '../../lib/i18n.jsx';
 import { addMonths, monthName } from '../../lib/apps/dates.js';
@@ -5,11 +6,11 @@ import { Icon } from '../Icons.jsx';
 import { LoadFailed } from '../Bits.jsx';
 
 /** The top of a mini app: back, its name, and its buttons. */
-export function AppHead({ title, back = '#/apps', children }) {
+export function AppHead({ title, back = '#/apps', onBack, children }) {
   const t = useT();
   return (
     <div className="ma-head">
-      <a className="icon-btn" href={back} aria-label={t('back')}><Icon name="arrowBack" size={22} /></a>
+      {onBack ? <button type="button" className="icon-btn" onClick={onBack} aria-label={t('back')}><Icon name="arrowBack" size={22} /></button> : <a className="icon-btn" href={back} aria-label={t('back')}><Icon name="arrowBack" size={22} /></a>}
       <h2 className="grow">{title}</h2>
       {children}
     </div>
@@ -24,7 +25,8 @@ export function Sheet({ title, onClose, children, className = '' }) {
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
   }, [onClose]);
-  return (
+  // on the page itself: opened from the top bar's menu it was shut in there
+  return createPortal(
     <div className="sheet-backdrop" onClick={onClose}>
       <div className={`sheet card ma-sheet ${className}`} onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label={title}>
         <div className="row">
@@ -33,7 +35,8 @@ export function Sheet({ title, onClose, children, className = '' }) {
         </div>
         {children}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 

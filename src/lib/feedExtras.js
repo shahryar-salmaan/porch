@@ -44,5 +44,6 @@ export function suggestionReason(p, t) {
   if (p.reason === 'mutual') return p.mutual_count > 1 ? t('sg_mutualMany', { name: p.reason_name, n: p.mutual_count - 1 }) : t('sg_mutualOne', { name: p.reason_name });
   if (p.reason === 'followed_by') return t('sg_followedBy', { name: p.reason_name });
   if (p.reason === 'new') return t('sg_new');
+  if (p.reason === 'posts') return t('sg_posts');
   return null;
 }

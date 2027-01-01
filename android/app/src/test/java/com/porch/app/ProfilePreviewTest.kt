@@ -8,11 +8,9 @@ import androidx.compose.ui.unit.dp
 import com.porch.app.data.Backend
 import com.porch.app.data.FollowCounts
 import com.porch.app.data.Highlight
-import com.porch.app.data.Message
 import com.porch.app.data.ProfileDetails
 import com.porch.app.data.ProfileView
 import com.porch.app.data.Repo
-import com.porch.app.ui.chats.chatAlbum
 import com.porch.app.ui.components.PhotoPages
 import com.porch.app.ui.profile.Looker
 import com.porch.app.ui.profile.LookerBar
@@ -46,13 +44,6 @@ class ProfilePreviewTest {
         assertEquals("rina", p.reposts.single().repostedBy?.username)
     }
 
-    @Test fun album() {
-        fun m(id: Long, vararg photos: String, deleted: String? = null) = Message(id = id, chatId = "c", senderId = "a", createdAt = "2026-12-20T10:00:00+00:00",
-            imageUrl = photos.firstOrNull(), additionalImageUrls = photos.drop(1), deletedAt = deleted)
-        assertEquals(listOf("chat-media/1", "chat-media/2", "chat-media/3"), chatAlbum(listOf(m(1, "chat-media/1"), m(2), m(3, "chat-media/2", "chat-media/3"),
-            m(4, "chat-media/4", deleted = "x"), m(5, "https://x.supabase.co/storage/v1/object/public/photos/a/stickers/s.webp"))))
-    }
-
     @Test fun shots() {
         val p = Repo.previewPosts(Backend.json.parseToJsonElement(answer).jsonObject)
         val about = ProfileDetails("me", visibility = null, work = "Designer", hometown = "Feni")
@@ -68,6 +59,7 @@ class ProfilePreviewTest {
                 Box(Modifier.height(620.dp)) { PreviewBody(Fake.me.copy(isPrivate = true), FollowCounts(10, 11), Looker.Anyone, PreviewPage(v, emptyList(), null, null, false), false) {} }
             } }
         }
+        listOf(false, true).forEach { dark -> shot("profile-tabs", dark) { Column { com.porch.app.ui.profile.PostsOrReposts(false) {}; com.porch.app.ui.profile.PostsOrReposts(true) {} } } }
         shot("photos-slide", true) { Box(Modifier.height(700.dp)) { PhotoPages(listOf("a", "b", "c"), 1, {}) } }
     }
 }

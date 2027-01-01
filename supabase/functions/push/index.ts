@@ -3,6 +3,10 @@
 // Supabase calls this through two Database Webhooks (see ANDROID.md):
 //   - INSERT on public.notifications  -> friend requests, comments, reactions, mentions, account news
 //   - INSERT on public.messages       -> direct and group messages
+// and, since migration 140 (which makes this one itself), a third:
+//   - INSERT and UPDATE on public.calls -> the phone rings, and stops ringing
+// and since 144 a fourth, for housekeeping:
+//   - INSERT on public.files_to_delete -> pictures of ended stories are deleted from storage
 // It looks up the phones of the people concerned and sends a Firebase (FCM)
 // "data" message; the Android app decides how to show it (chat heads, reply, etc).
 //
@@ -37,8 +41,13 @@ function serviceAccount() {
   return JSON.parse(raw) as { client_email: string; private_key: string; project_id: string };
 }
 
+let refreshing: Promise<string> | null = null;
 async function accessToken(): Promise<string> {
   if (cachedToken && cachedToken.expires > Date.now() + 60_000) return cachedToken.token;
+  return refreshing ??= refreshToken().finally(() => { refreshing = null; });
+}
+
+async function refreshToken(): Promise<string> {
   const sa = serviceAccount();
   const now = Math.floor(Date.now() / 1000);
   const header = b64url(JSON.stringify({ alg: "RS256", typ: "JWT" }));
@@ -54,6 +63,7 @@ async function accessToken(): Promise<string> {
   const key = await crypto.subtle.importKey("pkcs8", der, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["sign"]);
   const sig = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, new TextEncoder().encode(`${header}.${claims}`));
   const res = await fetch("https://oauth2.googleapis.com/token", {
+    signal: AbortSignal.timeout(10000),
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({
@@ -68,11 +78,18 @@ async function accessToken(): Promise<string> {
 }
 
 /** Sends one data message. Removes the phone's address if Firebase says it's no longer valid. */
-async function sendTo(token: string, data: Record<string, string>, collapseKey?: string, ttlSeconds = 86400) {
+async function sendTo(token: string, data: Record<string, string>, collapseKey?: string, ttlSeconds = 86400, expiry: number | null = null) {
+  if (expiry !== null && expiry <= Date.now()) return;
+  const bearer = await accessToken();
+  if (expiry !== null) {
+    ttlSeconds = Math.min(ttlSeconds, Math.floor((expiry - Date.now()) / 1000));
+    if (ttlSeconds <= 0) return;
+  }
   const sa = serviceAccount();
   const res = await fetch(`https://fcm.googleapis.com/v1/projects/${sa.project_id}/messages:send`, {
     method: "POST",
-    headers: { authorization: `Bearer ${await accessToken()}`, "content-type": "application/json" },
+    signal: AbortSignal.timeout(10000),
+    headers: { authorization: `Bearer ${bearer}`, "content-type": "application/json" },
     body: JSON.stringify({
       message: {
         token,
@@ -87,7 +104,7 @@ async function sendTo(token: string, data: Record<string, string>, collapseKey?:
     await db.from("push_devices").delete().eq("token", token);
     console.log("removed an invalid push address");
   } else {
-    console.error(`push failed ${res.status}: ${text.slice(0, 300)}`);
+    console.error(`push failed ${res.status}`);
   }
 }
 
@@ -98,7 +115,7 @@ type Actor = { id: string; username: string; display_name: string; avatar_url: s
 
 const prefColumn: Record<string, string> = {
   friend_request: "friend_requests", friend_accept: "friend_requests", mention: "mentions",
-  comment: "comments", comment_reply: "comments", comment_reaction: "reactions", message_reaction: "reactions", like: "reactions", repost: "reactions", follow: "follows", follow_request: "follows", follow_accept: "follows",
+  comment: "comments", comment_reply: "comments", comment_reaction: "reactions", message_reaction: "reactions", story_reaction: "reactions", like: "reactions", repost: "reactions", follow: "follows", follow_request: "follows", follow_accept: "follows",
   message: "messages", group_message: "group_messages",
 };
 
@@ -117,7 +134,16 @@ async function facts<T>(name: string, args: Row): Promise<T | null> {
   return data as T | null;
 }
 
-const short = (s: string, n = 140) => (s.length > n ? s.slice(0, n - 1) + "…" : s);
+const segments = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+function short(s: string, n = 140) {
+  if (s.length <= n) return s;
+  let end = 0;
+  for (const { index, segment } of segments.segment(s)) {
+    if (index + segment.length >= n) break;
+    end = index + segment.length;
+  }
+  return s.slice(0, end) + "…";
+}
 
 // A reply to a note: "Replied to your note: 🤩" (the note itself is left out).
 function noteReply(body: string): string | null {
@@ -129,6 +155,8 @@ function noteReply(body: string): string | null {
 
 async function onMessage(m: Row) {
   if (m.deleted_at || !m.sender_id) return;
+  // the line a call leaves: only a missed one is news
+  if (m.call && (m.call as Row).result !== "missed") return;
   const expiry = typeof m.expires_at === "string" ? Date.parse(m.expires_at) : null;
   if (expiry !== null && (!Number.isFinite(expiry) || expiry <= Date.now())) return;
   // Who it should reach is decided by the database: not the writer, muted or ignored chats, blocked people,
@@ -141,6 +169,7 @@ async function onMessage(m: Row) {
   if (!found?.sender) { console.log("skipped message: chat or sender not found"); return; }
   const { chat, sender } = found;
   const kind = chat.kind === "group" ? "group_message" : "message";
+  const jobs: Array<() => Promise<void>> = [];
   for (const person of found.people) {
     if (!allowed(person.prefs, person.mentioned ? "mention" : kind)) continue;
     const to = person.id;
@@ -163,9 +192,40 @@ async function onMessage(m: Row) {
         ?? (short(String(m.body ?? "").replace(/\s*\[game:[0-9a-f-]{36}\]/g, "")) || (m.audio_url ? "Sent a voice message" : m.image_url ? (/\.gif$/i.test(m.image_url.split(/[?#]/, 1)[0]) ? "Sent a GIF" : "Sent a photo") : "")),
       event: m.kind === "system" ? "1" : "",
     };
-    const ttl = expiry === null ? 86400 : Math.min(86400, Math.floor((expiry - Date.now()) / 1000));
-    if (ttl > 0) await Promise.all(phones.map((t) => sendTo(t, data, undefined, ttl)));
+    for (const phone of phones) jobs.push(() => sendTo(phone, data, undefined, 86400, expiry));
   }
+  let next = 0;
+  async function deliver() {
+    while (next < jobs.length) {
+      try { await jobs[next++](); }
+      catch { console.error("phone delivery failed"); }
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(4, jobs.length) }, deliver));
+}
+
+/** Rings the phones of the person who is called, and tells them when to stop. Short-lived: a late ring is worse than none. */
+async function onCall(c: Row, before: Row | null) {
+  if (before && before.state === c.state) return;
+  const ringing = c.state === "ringing";
+  const left = ringing ? 40 - Math.floor((Date.now() - Date.parse(String(c.created_at))) / 1000) : 60;
+  if (left <= 0) return;
+  const found = await facts<{ prefs: Prefs; phones: string[] | null; caller: Actor }>("push_call_facts", { p_call: c.id });
+  if (!found?.phones?.length || !found.caller) return;
+  if (found.prefs?.push_enabled === false || found.prefs?.calls === false) return;
+  const data = {
+    type: "call",
+    call_id: String(c.id),
+    chat_id: String(c.chat_id),
+    state: String(c.state),
+    device: String(c.device ?? ""),
+    started: String(Date.parse(String(c.created_at))),
+    sender_id: found.caller.id,
+    sender_name: found.caller.display_name,
+    sender_avatar: found.caller.avatar_url ?? "",
+    recipient_id: String(c.callee),
+  };
+  await Promise.all(found.phones.map((t) => sendTo(t, data, undefined, left)));
 }
 
 const words: Record<string, string> = {
@@ -174,6 +234,7 @@ const words: Record<string, string> = {
   comment_reply: "replied to your comment",
   message_reaction: "reacted to your message",
   comment_reaction: "reacted to your comment",
+  story_reaction: "reacted to your story",
   repost: "shared your post",
   friend_request: "sent you a friend request",
   friend_accept: "accepted your friend request",
@@ -229,6 +290,10 @@ async function onNotification(n: Row) {
     const target = kind === "comment_reaction" ? "comment" : "message";
     text = `${title} reacted ${reactionGlyphs[n.reaction] ?? n.reaction} to your ${target}`;
   }
+  if (kind === "story_reaction" && typeof n.reaction === "string") {
+    text = n.reaction === "💖" ? `💖 ${title} super hearted your story`
+      : n.reaction === "❤️" ? `${title} liked your story` : `${title} reacted ${n.reaction} to your story`;
+  }
   if (n.post_id && (kind === "comment" || kind === "mention")) {
     const { data: post } = await db.from("posts").select("body").eq("id", n.post_id).maybeSingle();
     if (post?.body) text += `: “${short(post.body, 80)}”`;
@@ -254,18 +319,30 @@ async function onNotification(n: Row) {
 
 // ------------------------------------------------------------------ entry
 
+/** Pictures of stories that ended (migration 144): deleted from storage. When it fails the line stays, and the hourly job asks again. */
+async function onFiles(r: Row) {
+  const names = (Array.isArray(r.names) ? r.names : []).filter((n): n is string => typeof n === "string" && /^[0-9a-f-]{36}\/[\w./-]+$/.test(n));
+  if (names.length) {
+    const { error } = await db.storage.from("photos").remove(names);
+    if (error) throw new Error("couldn't delete a story's picture");
+  }
+  await db.from("files_to_delete").delete().eq("id", r.id);
+}
+
 Deno.serve(async (req) => {
   const secret = Deno.env.get("PUSH_WEBHOOK_SECRET");
   if (!secret || req.headers.get("x-webhook-secret") !== secret) return new Response("forbidden", { status: 403 });
   if (req.method !== "POST") return new Response("use POST", { status: 405 });
   try {
     const payload = await req.json();
+    if (payload.table === "calls" && payload.record) { await onCall(payload.record, payload.old_record ?? null); return new Response("ok"); }
     if (payload.type !== "INSERT" || !payload.record) return new Response("ignored");
     if (payload.table === "messages") await onMessage(payload.record);
     else if (payload.table === "notifications") await onNotification(payload.record);
+    else if (payload.table === "files_to_delete") await onFiles(payload.record);
     return new Response("ok");
-  } catch (e) {
-    console.error("push error", e instanceof Error ? e.message : e);
+  } catch {
+    console.error("push error");
     return new Response("error", { status: 500 });
   }
 });

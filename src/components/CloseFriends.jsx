@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import ListLoading from './ListLoading.jsx';
 import { supabase } from '../supabase.js';
 import { useApp } from '../lib/live.js';
 import { useT } from '../lib/i18n.jsx';
@@ -55,7 +56,7 @@ export default function CloseFriendsEditor({ onClose }) {
         <input className="input" placeholder={t('searchFriends')} value={q} onChange={(e) => setQ(e.target.value)} />
         <div className="send-list">
           {!people && failed && <LoadFailed error={failed} onRetry={() => setAttempt((n) => n + 1)} />}
-          {!people && !failed && <p className="muted small">{t('loading')}</p>}
+          {!people && !failed && <ListLoading />}
           {people?.length === 0 && <p className="muted small">{t('noFriendsYet')}</p>}
           {shown.map((p) => (
             <button type="button" key={p.id} className={`friend-pick ${chosen.has(p.id) ? 'on' : ''}`} onClick={() => toggle(p)}>

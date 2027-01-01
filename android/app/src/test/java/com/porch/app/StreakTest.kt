@@ -84,7 +84,9 @@ class StreakTest {
         assertTrue(items.isNotEmpty())
         assertTrue(items.none { "Smoking" in it.title || "Smoking" in it.text })
         // 21 days clean on the 22nd: the 30-day milestone is on 31 December at 10:00
-        assertTrue(items.any { it.text.contains("30 days") && it.at == Instant.parse("2026-12-31T10:00:00Z").toEpochMilli() })
+        assertTrue(items.any { it.text.contains("milestone") && it.at == Instant.parse("2026-12-31T10:00:00Z").toEpochMilli() })
+        // nor how many days: it can show on the lock screen
+        assertTrue(items.none { i -> (i.title + i.text).any(Char::isDigit) })
         // checked in today: no reminder today, one tomorrow
         val done = listOf(log("checkin", "2026-12-22T09:00:00Z"))
         val later = com.porch.app.notify.Reminders.upcoming(emptyList(), emptyList(), emptyList(), now, zone, listOf(st), done)

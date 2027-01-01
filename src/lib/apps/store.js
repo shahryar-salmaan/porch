@@ -6,7 +6,7 @@ import { changed, readAll } from './rows.js';
 
 // The mini apps' rows (updates 063, 071 and 077), shared with the Android app. Nothing is kept in the browser:
 // a shared computer shouldn't remember anyone's notes or money. A change shows at once and is saved behind it.
-const APP_OF = { mini_notes: 'notes', mini_tasks: 'tasks', mini_events: 'calendar', wallet_accounts: 'wallet', wallet_entries: 'wallet', wallet_categories: 'wallet' };
+const APP_OF = { mini_notes: 'notes', mini_tasks: 'tasks', mini_events: 'calendar', wallet_accounts: 'wallet', wallet_entries: 'wallet', wallet_categories: 'wallet', wallet_plans: 'wallet' };
 const STALE = 20000;
 const tables = new Map();
 
@@ -89,6 +89,32 @@ export function save(name, row, { quiet = false } = {}) {
       showError(/mini_app_full/.test(error.message) ? { message: 'mini_app_full' } : error);
     }
     return false;
+  });
+  line = work.catch(() => {});
+  return work;
+}
+
+/** Many new or changed rows, 200 in a request. Resolves to the ones that were saved: all of them, or those before the error. */
+export function saveMany(name, rows, onStep) {
+  const table = tableOf(name);
+  if (viewAs) { showError({ message: 'read_only_view' }); return Promise.resolve([]); }
+  const who = table.who, done = [];
+  const work = line.then(async () => {
+    for (let i = 0; i < rows.length && table.who === who; i += 200) {
+      const part = rows.slice(i, i + 200);
+      const { error } = await supabase.from(name).upsert(part.map((r) => ({ ...changed(null, { ...r, deleted: false }, who), id: r.id, deleted: Boolean(r.deleted) }))).then((r) => r, (e) => ({ error: e }));
+      if (error) { showError(/mini_app_full/.test(error.message) ? { message: 'mini_app_full' } : error); break; }
+      done.push(...part); onStep?.(done.length);
+    }
+    if (table.who !== who || !done.length) return done;
+    const now = new Date().toISOString(), all = new Map(table.shot.rows.map((r) => [r.id, r]));
+    for (const r of done) {
+      const next = { created_at: now, ...r, updated_at: now };
+      if (r.deleted) { all.delete(r.id); table.saved.delete(r.id); } else { all.set(r.id, next); table.saved.set(r.id, next); }
+    }
+    table.changes++;
+    show(table, { rows: [...all.values()] });
+    return done;
   });
   line = work.catch(() => {});
   return work;

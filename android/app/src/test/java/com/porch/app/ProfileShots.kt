@@ -39,7 +39,7 @@ class ProfileShots {
     @Before fun signIn() = Fake.signIn()
 
     private fun form() = AboutForm("me").apply {
-        loaded = true; visibility = "everyone"; status = "single"; city = "Dhaka"
+        loaded = true; visibility = "everyone"; gender = "female"; status = "single"; city = "Dhaka"
         birthday = java.time.LocalDate.of(2003, 12, 18); hobbies.addAll(listOf("Anime", "Coding", "Excel")); fieldVisibility["birthday"] = "friends"
     }
 
@@ -50,8 +50,8 @@ class ProfileShots {
                     ProfileButton("Groups", {}, Modifier.weight(1f), icon = PorchIcons.People)
                     ProfileButton("Get verified", {}, Modifier.weight(1f), icon = PorchIcons.Verified)
                 }
-                AboutBox(ProfileDetails("me", relationshipStatus = "single", currentCity = "Dhaka", hometown = "Feni", work = "Designer", education = "Dhaka University",
-                    birthday = "2003-12-18", languages = listOf("Bangla", "English"), hobbies = listOf("Anime", "Coding", "Excel")), null, {}, {})
+                AboutBox(ProfileDetails("me", gender = "female", pronouns = "she/her", relationshipStatus = "single", currentCity = "Dhaka", hometown = "Feni", work = "Designer", education = "Dhaka University",
+                    birthday = "2003-12-18", languages = listOf("Bangla", "English"), links = listOf("https://www.instagram.com/porch.friend/?igsh=1", "https://instagram.com/porch_friend_art", "https://facebook.com/share/1Aa/", "https://facebook.com/share/1Bb/"), hobbies = listOf("Anime", "Coding", "Excel")), null, {}, {})
             })
     } } }
 

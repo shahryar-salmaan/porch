@@ -1,3 +1,4 @@
+import { callFirst } from '../lib/callFirst.js';
 import { LINK_KINDS } from '../lib/verification.js';
 import { useLook } from '../lib/looks.js';
 import ShopEffect from './ShopEffect.jsx';
@@ -9,17 +10,20 @@ import { fastPhoto } from '../lib/photoHost.js';
 import { Suspense, useCallback, useEffect, useState } from 'react';
 import { useDismiss } from '../lib/useDismiss.js';
 import { Composer } from './Feed.jsx';
+import { QrSheet } from './QrCard.jsx';
 import { Icon } from './Icons.jsx';
 import { supabase } from '../supabase.js';
 import { SwitchTo, signOutText } from './SavedAccounts.jsx';
 import { useApp } from '../lib/live.js';
 import { useT } from '../lib/i18n.jsx';
-import { fetchBadges, loadBadgeCatalog, uploadPhoto, friendlyError } from '../lib/util.js';
-import { relationTo, removeFriendship } from '../lib/friends.js';
-import { Avatar, BadgeList, NameBadges, PersonName, StatusLine, avatarColor, CoverPhoto } from './Bits.jsx';
+import { fetchBadges, loadBadgeCatalog, nameNow, uploadPhoto, friendlyError } from '../lib/util.js';
+import { noteFollow, relationTo, removeFriendship } from '../lib/friends.js';
+import { Avatar, BadgeArt, BadgeList, NameBadges, PersonName, StatusLine, avatarColor, CoverPhoto } from './Bits.jsx';
 import { coverMoves, coverPlace, placeWords, plainCover } from '../lib/coverPlace.js';
-import { PostList } from './Feed.jsx';
+import { PostList, PostsOrReposts } from './Feed.jsx';
 import { About, AboutFields, profileCompletion, useAboutForm } from './ProfileAbout.jsx';
+import { ResultSheet } from './Tests.jsx';
+import { testBadges } from '../lib/tests.js';
 import { UsernameHint, USERNAME_PATTERN, cleanUsername } from './UsernameHint.jsx';
 import { PeopleLists } from './PeopleLists.jsx';
 import { ask, showError, toast } from '../lib/feedback.jsx';
@@ -32,7 +36,7 @@ const ProfilePreview = lazyPage(() => import('./ProfilePreview.jsx'));
 const PageAdmins = lazyPage(() => import('./Pages.jsx'), 'PageAdmins');
 const staffTools = () => import('./StaffTools.jsx');
 const BadgeTools = lazyPage(staffTools, 'BadgeTools');
-const NoticeTool = lazyPage(staffTools, 'NoticeTool');
+const NoticeTool = lazyPage(() => import('./FromPorch.jsx'), 'NoticeTool');
 const OwnerEditTool = lazyPage(staffTools, 'OwnerEditTool');
 const ReachTool = lazyPage(staffTools, 'ReachTool');
 const RestrictTools = lazyPage(staffTools, 'RestrictTools');
@@ -73,7 +77,7 @@ function BadgeDisplay({ id, visible, reload }) {
   return (
     <>
       <button type="button" className="badge-chip badge-manage" onClick={() => { setOpen(true); load(); }}>
-        <Icon name="award" size={15} /> {t('yourBadges')}
+        {t(visible.length ? 'badges_choose' : 'yourBadges')}
       </button>
       {open && (
         <div className="modal-backdrop" onClick={() => setOpen(false)}>
@@ -89,7 +93,7 @@ function BadgeDisplay({ id, visible, reload }) {
             )}
             {earned?.map(b => (
               <label key={b.key} className="badge-card">
-                <span className="badge-orb on"><Icon name={b.icon} size={22} /></span>
+                <BadgeArt name={b.icon} size={40} />
                 <span className="grow">
                   <strong>{b.name}</strong>
                   {b.description && <span className="small muted block">{b.description}</span>}
@@ -121,14 +125,18 @@ function ProfileSkeleton() {
 export default function Profile({ username }) {
   const [friendBusy, setFriendBusy] = useState(false);
   const { me, rel, refreshRel, version, isAdmin, can, staff, profiles } = useApp();
-  const staffTools = isAdmin || can('users.restrict') || can('content.boost') || can('badges.manage');
+  const staffTools = isAdmin || can('users.restrict') || can('notice.send') || can('content.boost') || can('badges.manage');
   const t = useT();
   // the last view of this profile (this tab), shown at once while it is checked again
   const seen = profileMemory.get(`${me.id}/${username.toLowerCase()}`);
   const [profile, setProfile] = useState(seen ? seen.profile : undefined);
   const [badges, setBadges] = useState(seen?.badges || []);
+  const [about, setAbout] = useState(null); // someone's About, for the badges of their test results
+  const [result, setResult] = useState(null);
+  const closeResult = useCallback(() => setResult(null), []);
   const [blocked, setBlocked] = useState(seen?.blocked || false);
   const [editing, setEditing] = useState(false);
+  const [repostsOf, setRepostsOf] = useState(null); // the profile whose Reposts tab is open
   const [styling, setStyling] = useState(false);
   const [previewing, setPreviewing] = useState(false); // "View as"
   const [counts, setCounts] = useState(seen?.counts || { followers: 0, following: 0 });
@@ -143,7 +151,9 @@ export default function Profile({ username }) {
   const load = useCallback(async () => {
     const key = `${me.id}/${username.toLowerCase()}`;
     setMessageAccess(null);
-    const { data } = await supabase.from('profiles').select('*').eq('username', username).maybeSingle();
+    const get = (name) => supabase.from('profiles').select('*').eq('username', name).maybeSingle();
+    let { data, error } = await get(username);
+    if (!data && !error) { const now = await nameNow(username); if (now && now !== username) ({ data } = await get(now)); } // an old username
     setProfile(data || null);
     if (!data) { profileMemory.delete(key); return; }
     // everything else about them at the same time (not one question after another)
@@ -212,6 +222,7 @@ export default function Profile({ username }) {
       : await supabase.from('follows').insert({ follower: me.id, followee: profile.id });
     if (error) showError(error, /row-level security/.test(error.message) ? t('cantFollow') : null);
     else if (!following && !counts.requested && profile.is_private && relation !== 'friends') toast(t('followRequested'));
+    if (!error) noteFollow(profile.id, following || counts.requested ? null : profile.is_private && relation !== 'friends' ? 'requested' : 'following');
     refreshRel();
     load();
   }
@@ -241,7 +252,7 @@ export default function Profile({ username }) {
   if (isMe && previewing) return <Suspense fallback={<ProfileSkeleton />}><ProfilePreview profile={profile} counts={counts} onClose={() => { setPreviewing(false); window.scrollTo(0, 0); }} /></Suspense>;
 
   return (
-    <div className={`profile-top ${look.profile ? 'themed-profile' : ''}`} style={look.profile && { '--pa': look.profile.colors[0], '--pb': look.profile.colors[1] }}>
+    <div className={`profile-top ${look.profile ? 'themed-profile' : ''}`} data-wash={look.profile?.style} style={look.profile && { '--pa': look.profile.colors[0], '--pb': look.profile.colors[1] }}>
       {/* A cover photo, or a soft wash of the person's colour, like the app */}
       <div
         className={`profile-cover ${profile.cover_url && canSee ? '' : 'empty'}`}
@@ -272,7 +283,7 @@ export default function Profile({ username }) {
             <button className="link-btn" onClick={() => setPeople('following')}>
               <strong>{t.num(counts.following)}</strong> {t('followingWord')}
             </button>
-            {!profile.is_page && (<>
+            {!profile.is_page && !profile.is_bot && (<>
               <span className="sep">·</span>
               <button className="link-btn" onClick={() => setPeople('friends')}><strong>{t('list_friends')}</strong></button>
             </>)}
@@ -284,7 +295,7 @@ export default function Profile({ username }) {
           )}
           {staff?.role === 'owner' && !isMe && !profile.is_bot && !profile.is_page && <Suspense fallback={null}><OwnerGlance id={profile.id} /></Suspense>}
           {!isMe && <MutualLine profileId={profile.id} />}
-          <BadgeList badges={badges}>
+          <BadgeList badges={badges} name={profile.display_name} tests={testBadges(aboutOf(about, profile, canSee))} onTest={setResult}>
             {isMe && <BadgeDisplay key={me.id} id={me.id} visible={badges} reload={load} />}
           </BadgeList>
           <p className="small muted joined-line"><Icon name="clock" size={15} /> {t('joined', { date: t.date(profile.created_at) })}</p>
@@ -293,6 +304,7 @@ export default function Profile({ username }) {
             {mineOther && (
               <button className="btn primary" onClick={async () => {
                 // stay on this page after switching, ready to edit it
+                if (!(await callFirst())) return;
                 const { error } = await supabase.rpc('set_active_profile', { p: profile.id });
                 if (error) return showError(error);
                 window.location.reload();
@@ -344,12 +356,13 @@ export default function Profile({ username }) {
           <p className="muted">{t(counts.requested ? 'privateRequested' : 'privateHelp', { name: profile.display_name })}</p>
         </section>
       )}
-      {!blocked && canSee && <About profileId={profile.id} />}
+      {!blocked && canSee && <About profileId={profile.id} onLoaded={setAbout} />}
+      {result && aboutOf(about, profile, canSee) && <ResultSheet key={result} test={result} d={about} mine={isMe && !viewAs} name={profile.display_name} onClose={closeResult} />}
       {staffTools && !isMe && <AdminTools profile={profile} badges={badges} onChanged={load} />}
 
       {isMe && !editing && <Composer />}
-      {canSee && <h3 className="section-title">{isMe ? t('yourPosts') : t('posts')}</h3>}
-      {blocked ? <p className="muted center">{t('youBlocked')}</p> : canSee && <PostList authorId={profile.id} />}
+      {canSee && !blocked && !profile.is_bot && <PostsOrReposts reposts={repostsOf === profile.id} onPick={(yes) => setRepostsOf(yes ? profile.id : null)} />}
+      {blocked ? <p className="muted center">{t('youBlocked')}</p> : canSee && <PostList key={repostsOf === profile.id ? 'reposts' : 'posts'} authorId={profile.id} reposts={repostsOf === profile.id} />}
     </div>
   );
 }
@@ -406,6 +419,11 @@ function EditProfile({ onSaved, isPage }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
+  const [rules, setRules] = useState({}); // how often names can change (155); the database decides
+  useEffect(() => { supabase.rpc('my_name_rules').then(({ data }) => setRules(data || {})); }, [me.id]);
+  const day = (at) => new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' });
+  const nameWait = rules.name_from && t('nr_nameWait', { date: day(rules.name_from) });
+  const usernameWait = rules.username_from && t('nr_usernameWait', { date: day(rules.username_from) });
   const photoUrl = useObjectUrl(photo, me.avatar_url);
   const coverUrl = useObjectUrl(cover, me.cover_url);
   const moving = !coverFrom && (cover ? true : cover === undefined && coverMoves(me.cover_url));
@@ -519,7 +537,9 @@ function EditProfile({ onSaved, isPage }) {
       <div className="ep-fields">
         <label className="ep-field">
           <span className="ep-label">{t('name')} <span className="muted">{form.display_name.length}/40</span></span>
-          <input value={form.display_name} onChange={set('display_name')} required maxLength={40} />
+          <input value={form.display_name} onChange={set('display_name')} required maxLength={40} disabled={Boolean(nameWait)} />
+          {nameWait ? <span className="muted small">{nameWait}</span>
+            : form.display_name !== me.display_name && rules.name_times > 0 && <span className="muted small">{t('nr_nameNote', { times: rules.name_times, n: rules.name_days })}</span>}
         </label>
         <label className="ep-field">
           <span className="ep-label">{t('username')}</span>
@@ -533,9 +553,12 @@ function EditProfile({ onSaved, isPage }) {
               pattern={USERNAME_PATTERN}
               title={t('usernameRule')}
               autoCapitalize="none"
+              disabled={Boolean(usernameWait)}
             />
           </span>
           <UsernameHint value={form.username} current={me.username} />
+          {usernameWait ? <span className="muted small">{usernameWait}</span>
+            : form.username !== me.username && rules.username_days > 0 && <span className="muted small">{t('nr_usernameNote', { n: rules.username_days })}</span>}
         </label>
         <label className="ep-field">
           <span className="ep-label">{t('bio')} <span className={`muted ${form.bio.length > 150 ? 'error' : ''}`}>{form.bio.length}/160</span></span>
@@ -584,6 +607,9 @@ function useObjectUrl(file, saved) {
 }
 
 // Admins only: verify, remove a tick, ban or unban the person behind this profile.
+// the About that is here belongs to this profile, and may be seen
+const aboutOf = (about, profile, canSee) => (canSee && about?.profile_id === profile.id ? about : null);
+
 function AdminTools({ profile, badges, onChanged }) {
   const t = useT();
   const { can, isAdmin, staff } = useApp();
@@ -651,19 +677,23 @@ function AdminTools({ profile, badges, onChanged }) {
         {staff.role === 'owner' && <OwnerEditTool profile={profile} onChanged={onChanged} />}
         {can('content.boost') && <ReachTool profile={profile} onChanged={onChanged} />}
         {can('users.restrict') && <RestrictTools profile={profile} />}
-        {can('users.restrict') && <NoticeTool profile={profile} />}
+        {can('notice.send') && <NoticeTool profile={profile} />}
         {can('badges.manage') && <BadgeTools profile={profile} badges={badges} onChanged={onChanged} />}
       </Suspense>
     </section>
   );
 }
 
+// (before database update 173 there are no public pages)
+const pageOpen = (p) => p.web_page === true && !p.is_private;
+
 // The "⋯" next to the profile buttons: share link, report, unfriend, block.
 function ProfileMenu({ profile, isMe, onPreview, blocked, friends, onUnfriend, onBlock }) {
   const t = useT();
   const { me, accountId } = useApp();
   const [open, setOpen] = useState(false);
-  const link = `${window.location.origin}/#/u/${encodeURIComponent(profile.username)}`;
+  const [card, setCard] = useState(false);
+  const link = `${window.location.origin}/@${encodeURIComponent(profile.username)}`;
   async function share() {
     setOpen(false);
     try {
@@ -681,10 +711,12 @@ function ProfileMenu({ profile, isMe, onPreview, blocked, friends, onUnfriend, o
   const ref = useDismiss(open, useCallback(() => setOpen(false), []));
   return (
     <div className="menu-wrap profile-more" ref={ref}>
+      {card && <QrSheet profile={profile} onClose={() => setCard(false)} />}
       <button className="btn icon-only" aria-label={t('moreOptions')} onClick={() => setOpen(!open)}><Icon name="more" size={20} /></button>
       {open && (
         <div className="menu">
           {onPreview && <button onClick={() => { setOpen(false); onPreview(); }}><Icon name="eye" size={18} /> {t('viewAsMine')}</button>}
+          {isMe && pageOpen(profile) && <a href={`/@${encodeURIComponent(profile.username)}?look`} target="_blank" rel="noreferrer" onClick={() => setOpen(false)}><Icon name="globe" size={18} /> {t('pub_mine')}</a>}
           {isMe && <SwitchTo onDone={() => setOpen(false)} />}
           {isMe && [['saved', 'bookmark', 'savedPosts'], ['coins', 'coins', 'coinsWord'], ['shop', 'shop', 'shop']].map(([to, icon, label]) => (
             <a key={to} href={`#/${to}`} onClick={() => setOpen(false)}><Icon name={icon} size={18} /> {t(label)}</a>
@@ -695,6 +727,7 @@ function ProfileMenu({ profile, isMe, onPreview, blocked, friends, onUnfriend, o
             catch { window.prompt(t('dl_copyLink'), link); }
           }}><Icon name="copy" size={18} /> {t('dl_copyLink')}</button>
           <button onClick={share}><Icon name="link" size={18} /> {t('shareProfile')}</button>
+          <button onClick={() => { setOpen(false); setCard(true); }}><Icon name="qr" size={18} /> {t('qr_title')}</button>
           {!isMe && friends && <button onClick={() => { setOpen(false); onUnfriend(); }}><Icon name="friends" size={18} /> {t('unfriend')}</button>}
           {!isMe && <button onClick={report}><Icon name="flag" size={18} /> {t('reportProfile')}</button>}
           {!isMe && <button className="danger-text" onClick={() => { setOpen(false); onBlock(); }}><Icon name="close" size={18} /> {blocked ? t('unblock') : t('block')}</button>}
@@ -702,7 +735,7 @@ function ProfileMenu({ profile, isMe, onPreview, blocked, friends, onUnfriend, o
           {isMe && (
             <button onClick={async () => {
               setOpen(false);
-              if (await ask(t(signOutText(accountId)), { danger: false, confirm: t('signOut') })) supabase.auth.signOut({ scope: 'local' });
+              if (await ask(t(signOutText(accountId)), { danger: false, confirm: t('signOut') }) && await callFirst()) supabase.auth.signOut({ scope: 'local' });
             }}><Icon name="logout" size={18} /> {t('signOut')}</button>
           )}
         </div>

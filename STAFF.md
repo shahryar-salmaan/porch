@@ -1,31 +1,34 @@
 # Staff roles
 
-Porch has four staff roles. Roles belong to an **account** (so they cover all of that person's profiles).
+Porch has eight staff roles, one for each kind of job. Roles belong to an **account** (so they cover all of that person's profiles).
 Everything is checked by the database, not by the app, so hiding a button never gives or takes away power.
 
-| What they can do | Owner | Admin | Moderator | Support |
-| --- | :-: | :-: | :-: | :-: |
-| See the overview numbers | ✓ | ✓ | ✓ | ✓ |
-| Look people up | ✓ | ✓ | ✓ | ✓ |
-| Read reports | ✓ | ✓ | ✓ | ✓ |
-| Resolve reports, remove posts / comments / reported messages | ✓ | ✓ | ✓ | |
-| Suspend someone for a while | ✓ | ✓ | ✓ | |
-| Ban and unban | ✓ | ✓ | | |
-| Approve or decline the blue badge, recheck everyone with a badge | ✓ | ✓ | | |
-| Open an ID someone sent and give the ID badge | ✓ | | | |
-| Approve bots | ✓ | ✓ | | |
-| Make moderators and support staff | ✓ | ✓ | | |
-| Make or remove admins | ✓ | | | |
-| Read the audit log | ✓ | ✓ | | |
-| Restrict someone from messages, comments or posts | ✓ | ✓ | ✓ | |
-| Change how much a post or profile shows in For You | ✓ | ✓ | | |
-| Create badges and give or take them | ✓ | ✓ | | |
-| Correct anyone's post, comment, profile, page or group (update 095) | ✓ | | | |
+| Role | For whom | What they can do |
+| --- | --- | --- |
+| **Owner** | You, only one | Everything, also what is listed under "Only the owner" |
+| **Admin** | Your right hand | Almost everything: bans, verified badges, bots, staff (not admins), email addresses, the audit log, messages to everyone |
+| **Safety lead** | Someone you trust with hard cases | All a moderator does, and banning for good |
+| **Moderator** | Keeps things friendly | Reports; removing posts, comments and reported messages; limits; suspending up to 30 days |
+| **Badge reviewer** | Checks who is who | Badge requests, the recheck list, messages as Porch. Never sees ID pictures |
+| **Community manager** | News and events | Messages to everyone, how much a post or person shows in For You, reading reports |
+| **Bot reviewer** | Bots | Watches over bots: what each one does, pausing it, what it may do; reading reports |
+| **Support** | Helps people | Looks people up and reads reports; can't change anything |
+
+Everyone on the team sees the overview numbers, can look people up and sees who is on the team.
+
+**Single powers (database update 146).** The owner can give one person a power beside their role, or take one away:
+Staff → tap the person → *Choose what they may do* (on the website: *What they may do*). For example a Badge reviewer who also
+approves bots, or an Admin who can't ban. Changing someone's role starts again with the usual powers of the new one.
+Email addresses, the audit log and choosing staff come only with the Admin role.
+
+**Only the owner**, never to be given to anyone: safety reviews of chats and "See as them", ID pictures, the government and
+Porch Staff badges, giving coins, making admins, Porch's rules, correcting other people's posts, and the names of who is active or calls the most.
 
 Rules the database enforces:
 
 - There is only **one owner**. Nobody can change their own role, and nobody can give a role higher than their own.
-- **Admins, moderators and support cannot read private chats.** Staff only see a message when someone reports it.
+- Nobody can give a power they don't have themselves.
+- **Only the owner's safety reviews reach private chats; no other role can read them.** Staff only see a message when someone reports it.
 - **The owner can investigate** (Admin → People → a person → "Investigate chats"). Each time asks for a written
   reason and saves it in the audit log (`chat.investigate_list`, `chat.investigate_read`). Use it only for real
   cases (scams, threats, abuse, legal requests): the Terms of Service tell users it exists and that misuse is a breach.
@@ -33,7 +36,7 @@ Rules the database enforces:
   needs a reason; the person gets a notice, a post keeps its old text in its history, and it goes in the audit log. Chats can't be edited.
 - **Badges:** blue is for creators, public figures and businesses with a link that shows it; green (ID badge) is for anyone who sent an official ID (the owner can also give it by hand to someone whose ID they checked themselves); news and media (red), organizations (purple) and government (grey) also need a link; only the owner can give the government one; gold is for Porch's own accounts; the orange Porch logo (**Porch Staff**) is for people in the staff team: only the owner gives it, to one profile each, and it goes by itself when they leave the team. **Message** on a request opens a chat to talk first. When a request is approved, the person gets a notification. Never ask for an ID in a chat or by email.
 - The owner opens an ID with an authenticator code. It is recorded, and the pictures are deleted when the owner decides.
-- **Recheck:** Admin → Verification → Everyone with a badge. Keep or remove each one; people get a notice when theirs is removed. Someone who changes their name comes back to the list.
+- **Recheck:** Admin → Verification → Everyone verified ("Only to check" shows the ones left). Keep or remove each one; people get a notice when theirs is removed. Someone who changes their name comes back to the list.
 - Staff can't approve their own verification request (except the owner, who has nobody above them).
 - Every staff action (role changes, bans, removals, verification decisions) goes into the **audit log**.
 - **Staff can't see friends-only, only-me or specific-friends posts or stories**, unless the post was reported.
@@ -62,16 +65,19 @@ and change **Staff role**.
 
 ## Restrictions, For You reach and badges (database update 006)
 
-Open someone's profile on the website. Staff see a **staff tools** box under it:
+Open someone's profile and its staff tools (website: the **staff tools** box; Android app: ⋯ → Staff tools → Limit):
 
 - **Restrictions**: tick No messages, No comments or No posts. Put a number of days, or leave it empty to keep it until you lift it.
-  Untick everything and save to lift it.
+  Untick everything and save to lift it. The reason you write is shown to the person (update 178).
+- **Appeals** (update 178): someone who is limited, suspended or banned can ask once to look again, from the line at the top of Home.
+  Answer in Staff tools → Appeals. Whoever took the decision can't answer it, except the owner. "Keep it" needs a few words of answer.
 - **For You reach**: Hidden, Show last, Less, Normal, More or Much more. It changes how often their posts show in For You.
   A single post can be set the same way from its ⋯ menu. "Show last" (update 022) puts the post, or all of
   the person's posts, under every normal post in For You. Hidden takes it out of For You. Neither changes
   the Following and Friends feeds, which stay in time order.
-- **Message from Porch** (update 022, staff who can restrict people): a private message to one person, in their
+- **Message as Porch** (a power of its own since update 148; badge reviewers have it, also on a badge request): a private message to one person or page, in their
   notifications and as a phone push. They see "From Porch", not your name; it is saved in the audit log.
+- **Resolved reports** stay as a record; only the owner can delete one for good (update 147).
 - **Removal notices** (update 022): removing someone's post, comment or reported message sends them
   "We removed your post" with the reason you write, so write it for them to read.
 - **Badges**: tap a badge to give it, tap again to take it away. Create badges in **Admin → Badges**.
@@ -86,6 +92,7 @@ them; only the owner can change them, and each change is written in the audit lo
   already have an account can still sign in.
 - **New accounts per network** (per hour, per day): many phones in Bangladesh share one network
   address, so keep the hourly number above 1.
+- **Bots**: how much each bot, and all of them together, may do; when one is paused by itself; and a switch that stops all bots at once.
 - **New accounts**: for the first 24 hours (you can change this) an account gets lower limits
   for posts, comments, friend requests and messages, because spam accounts do their damage right
   after they are made. Set the hours to 0 to turn this off.
@@ -105,3 +112,25 @@ Only the owner has these. Each removal is written in the audit log, and the pers
   more: time each day, messages, posts, comments, likes and reports.
 - **Who they chat with most** is inside the investigation tool (reason and code), as the privacy page promises.
 - **Dashboard**: what is waiting comes first, then today, then the top people by time, messages or posts.
+
+## Undo, staff work, and who uses Porch (database update 151)
+
+- **Undo** (only the owner): Admin → Audit log, tap a line, **Undo this**. It works for suspensions, bans, limits, roles and powers, badges,
+  coins, rules, reach, and removed posts and comments (for 30 days; their reactions and comments don't come back). It can't undo looking at
+  something, messages already sent, or things deleted for good. If something changed again since, Porch says so and does nothing.
+- **What they did** (only the owner): Admin → Staff → What they did. How much each staff member did, what, and each single action.
+- **Who uses Porch** (only the owner): Admin → Overview → Who uses Porch. Totals of countries, cities, gender, age, apps and more. The city is a
+  guess from the internet connection.
+- **Problems** (owner, admins and support, or anyone you give "Answer problem reports"): what people send in Settings → Report a problem. An
+  answer reaches them as a message from Porch.
+
+## Bots
+
+**Staff tools → Bots** (app and website) lists every bot, the ones that need a look first: asked for something,
+reported, or paused by itself. You see how much each one did today and in the last 7 days, how many chats it is in and
+how many people blocked it, never what it reads or writes in chats. Only the owner and admins see who made it.
+
+- **Pause** stops a bot at once, for an hour, a day, a week or until you resume it. Its maker sees your reason.
+- A bot that goes as fast as it may in 30 minutes of one day is paused by itself for 24 hours.
+- **Take back** ends its permission to post or to read the feed.
+- Every pause is in the audit log and the owner can undo it.

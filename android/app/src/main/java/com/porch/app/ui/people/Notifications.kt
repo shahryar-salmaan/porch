@@ -96,6 +96,7 @@ internal fun groupNotifications(list: List<NotificationRow>): List<List<Notifica
     list.forEach { n ->
         val key = when {
             n.kind in setOf("like", "comment", "comment_reply", "repost") && n.postId != null -> "${n.kind}:${n.postId}"
+            n.kind == "story_reaction" && n.storyId != null && !n.isSuperHeart -> "story:${n.storyId}"
             n.kind == "follow" -> "follow"
             else -> "one:${n.id}"
         }
@@ -104,12 +105,15 @@ internal fun groupNotifications(list: List<NotificationRow>): List<List<Notifica
     return groups.values.toList()
 }
 
+/** A super heart always has a row of its own. */
+internal val NotificationRow.isSuperHeart get() = kind == "story_reaction" && reaction == com.porch.app.ui.home.SUPER_HEART
+
 /** The filters at the top of the page, and what each one shows. */
 internal enum class NotificationFilter(val label: String, val kinds: Set<String>?) {
     All("All", null),
     Comments("Comments", setOf("comment", "comment_reply")),
     Mentions("Mentions and tags", setOf("mention", "tag", "tag_request")),
-    Reactions("Reactions", setOf("like", "repost", "message_reaction", "comment_reaction")),
+    Reactions("Reactions", setOf("like", "repost", "message_reaction", "comment_reaction", "story_reaction")),
     People("Friends and followers", setOf("friend_request", "friend_accept", "follow", "follow_request", "follow_accept", "relationship")),
 }
 
@@ -145,6 +149,12 @@ private fun notificationText(n: NotificationRow): String = when (n.kind) {
         val emoji = n.reaction?.let { " " + com.porch.app.data.reactionEmoji(it) }.orEmpty()
         val target = if (n.kind == "message_reaction") "message" else "comment"
         "reacted$emoji to your $target"
+    }
+    "story_reaction" -> when (val r = n.reaction) {
+        com.porch.app.ui.home.SUPER_HEART -> "super hearted your story"
+        "❤️" -> "liked your story"
+        null -> "reacted to your story"
+        else -> "reacted $r to your story"
     }
     "repost" -> "shared your post"
     "friend_request" -> "sent you a friend request"
@@ -208,6 +218,18 @@ fun NotificationsScreen(
         }
     }
     LaunchedEffect(session, version) { load() }
+    // Your story somebody reacted to, while it is still there; afterwards the people.
+    var story by remember(session) { mutableStateOf<Pair<com.porch.app.data.StoryGroup, Long>?>(null) }
+    var openingStory by remember(session) { mutableStateOf(false) }
+    fun openStory(id: Long, gone: () -> Unit) {
+        if (openingStory) return
+        openingStory = true
+        scope.launch {
+            attempt { Repo.storyFromReply(profileId, id) }.onSuccess { if (it != null) story = it else gone() }.onFailure { AppState.toast(Errors.message(it)) }
+            openingStory = false
+        }
+    }
+    story?.let { (g, id) -> com.porch.app.ui.home.StoryViewer(listOf(g), 0, onOpenProfile, onClose = { story = null }, startStory = id) }
 
     var menu by remember { mutableStateOf(false) }
     var clearing by remember { mutableStateOf(false) }
@@ -219,6 +241,7 @@ fun NotificationsScreen(
     var back by remember(profileId) { mutableStateOf<Set<String>>(emptySet()) }
     val newFollowers = rows.orEmpty().filter { it.kind == "follow" }.mapNotNull { it.actor?.id }.toSet()
     LaunchedEffect(profileId, newFollowers) { runCatching { Repo.followersAmong(profileId, Repo.followSuggestions(profileId, newFollowers)) }.onSuccess { back = it } }
+    val canFollowBack = back.filterTo(HashSet()) { com.porch.app.data.Followed.of(it) == null }   // (you may have done it on their profile)
     fun followBack(who: com.porch.app.data.MiniProfile) {
         back = back - who.id
         scope.launch {
@@ -255,7 +278,7 @@ fun NotificationsScreen(
     }
 
     everyone?.let { group ->
-        PeopleSheet(group, back, onDismiss = { everyone = null }, onOpen = { everyone = null; onOpenProfile(it) }, onFollowBack = ::followBack,
+        PeopleSheet(group, canFollowBack, onDismiss = { everyone = null }, onOpen = { everyone = null; onOpenProfile(it) }, onFollowBack = ::followBack,
             onOpenPost = group.first().postId?.let { id -> { everyone = null; onOpenPost(id) } })
     }
 
@@ -289,10 +312,12 @@ fun NotificationsScreen(
                         val same = rows!!.filter { it.kind == "follow_request" && it.actor?.id == n.actor!!.id }.map { it.id }.toSet()
                         remove(same) { Repo.respondFollowRequest(profileId, n.actor!!.id, accept) }
                     }
+                    // The filters stay above the list, and each filter has a list of its own: with one list for all,
+                    // the old rows were still fading out over the new ones.
+                    Column(Modifier.fillMaxSize()) {
+                    com.porch.app.ui.components.PillTabs(NotificationFilter.entries.map { it.label }, filter.ordinal, { filter = NotificationFilter.entries[it] })
+                    androidx.compose.runtime.key(filter) {
                     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = Space.xl)) {
-                        item(key = "filters") {
-                            com.porch.app.ui.components.PillTabs(NotificationFilter.entries.map { it.label }, filter.ordinal, { filter = NotificationFilter.entries[it] })
-                        }
                         if (showAsks) {
                             item(key = "asks") {
                                 Row(Modifier.fillMaxWidth().padding(start = Space.lg, end = Space.sm, top = Space.sm), verticalAlignment = Alignment.CenterVertically) {
@@ -327,12 +352,13 @@ fun NotificationsScreen(
                                             n.kind == "friend_request" -> onOpenFriends()
                                             system -> onOpenVerification()
                                             n.notice?.coins() != null -> onOpenCoins()
+                                            n.kind == "story_reaction" && n.storyId != null -> openStory(n.storyId) { if (peopleOf(group).size > 1) everyone = group else n.actor?.let { onOpenProfile(it.username) } }
                                             peopleOf(group).size > 1 -> everyone = group
                                             n.actor != null -> onOpenProfile(n.actor.username)
                                         }
                                     },
                                     onLongClick = { picked = group },
-                                    onFollowBack = n.actor?.takeIf { n.kind == "follow" && it.id in back && group.all { g -> g.actor?.id == it.id } }?.let { who -> { followBack(who) } },
+                                    onFollowBack = n.actor?.takeIf { n.kind == "follow" && it.id in canFollowBack && group.all { g -> g.actor?.id == it.id } }?.let { who -> { followBack(who) } },
                                     onOpenActor = { n.actor?.let { onOpenProfile(it.username) } },
                                     onOpenPerson = { onOpenProfile(it.username) }, onPeople = { everyone = group },
                                     onTag = { keep ->
@@ -354,6 +380,8 @@ fun NotificationsScreen(
                                 )
                             }
                         }
+                    }
+                    }
                     }
                 }
             }
@@ -414,7 +442,7 @@ internal fun PeopleOfRow(group: List<NotificationRow>, back: Set<String>, onOpen
     val quiet = MaterialTheme.colorScheme.onSurfaceVariant
     val title = when (first.kind) {
         "follow" -> "New followers"; "like" -> "Reacted to your post"; "comment" -> "Commented on your post"
-        "comment_reply" -> "Replied to your comments"; "repost" -> "Shared your post"; else -> "People"
+        "comment_reply" -> "Replied to your comments"; "repost" -> "Shared your post"; "story_reaction" -> "Reacted to your story"; else -> "People"
     }
     Row(Modifier.fillMaxWidth().padding(start = Space.xl, end = Space.md).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
@@ -452,6 +480,7 @@ fun NotificationItem(n: NotificationRow, modifier: Modifier, onClick: () -> Unit
     val people = peopleOf(listOf(n) + others)
     val actorName = people.firstOrNull()?.displayName ?: "Someone"
     val text = if (others.isNotEmpty() && n.kind == "like" && (listOf(n) + others).map { it.reaction }.distinct().size > 1) "reacted to your post"
+        else if (others.isNotEmpty() && n.kind == "story_reaction" && (listOf(n) + others).map { it.reaction }.distinct().size > 1) "reacted to your story"
         else notificationText(n)
     val second = people.getOrNull(1)
     val system = n.kind == "verified" || n.kind == "verify_declined"
@@ -477,7 +506,8 @@ fun NotificationItem(n: NotificationRow, modifier: Modifier, onClick: () -> Unit
                 androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(com.porch.app.R.drawable.ic_porch_logo), "Porch", Modifier.size(48.dp))
             } else
             Box(Modifier.clip(CircleShape).then(if (n.actor != null) Modifier.clickable(onClickLabel = "Open profile of $actorName", onClick = onOpenActor) else Modifier)) { Avatar(n.actor?.avatarUrl, actorName, 48.dp) }
-            Box(
+            if (n.isSuperHeart) com.porch.app.ui.home.SuperHeart(Modifier.align(Alignment.BottomEnd).offset(x = 7.dp, y = 6.dp).size(30.dp))
+            else Box(
                 Modifier.align(Alignment.BottomEnd).offset(x = 4.dp, y = 4.dp).size(22.dp)
                     .background(MaterialTheme.colorScheme.background, CircleShape).padding(2.dp)
                     .background(signColor, CircleShape),
@@ -600,7 +630,7 @@ private fun CoinItem(n: NotificationRow, c: com.porch.app.data.CoinNews, modifie
 
 /** A message from the Porch team to everyone: the Porch logo, a title and the whole message. */
 @Composable
-private fun BroadcastItem(n: NotificationRow, b: com.porch.app.data.BroadcastSnippet, modifier: Modifier) {
+internal fun BroadcastItem(n: NotificationRow, b: com.porch.app.data.BroadcastSnippet, modifier: Modifier) {
     val uri = androidx.compose.ui.platform.LocalUriHandler.current
     val link = b.link?.takeIf { it.startsWith("https://") }
     Row(
@@ -628,7 +658,7 @@ private fun BroadcastItem(n: NotificationRow, b: com.porch.app.data.BroadcastSni
 private fun notificationSign(kind: String): Pair<ImageVector, Color> = when (kind) {
     "like" -> Icons.Filled.Favorite to Color(0xFFFF3040)
     "comment", "comment_reply" -> Icons.Filled.ChatBubble to Color(0xFF0A84FF)
-    "message_reaction", "comment_reaction" -> Icons.Filled.Favorite to Color(0xFFFF3040)
+    "message_reaction", "comment_reaction", "story_reaction" -> Icons.Filled.Favorite to Color(0xFFFF3040)
     "repost" -> Icons.Filled.Repeat to Color(0xFF00BA7C)
     "friend_request", "friend_accept", "follow", "follow_accept" -> Icons.Filled.PersonAdd to Color(0xFF7C4DFF)
     "follow_request" -> Icons.Filled.Lock to Color(0xFF7C4DFF)

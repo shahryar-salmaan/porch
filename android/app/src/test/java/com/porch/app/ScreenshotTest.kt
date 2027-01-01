@@ -111,11 +111,11 @@ class ScreenshotTest {
 
     @Test fun postMenu() {
         listOf(false, true).forEach { dark ->
-            shot("post-menu", dark) { com.porch.app.ui.components.PostMenu(Fake.posts[0], false, false, com.porch.app.ui.components.PostMenuActions(
-                onSave = {}, onReactions = {}, onInterest = {}, onHide = {}, onSnooze = {}, onReport = {}, onReach = {}, onOwnerEdit = {}, onStaffRemove = {})) {} }
+            shot("post-menu", dark) { com.porch.app.ui.components.PostMenu(Fake.posts[0], false, com.porch.app.ui.components.PostMenuActions(
+                onCoins = {}, onReactions = {}, onInterest = {}, onHide = {}, onSnooze = {}, onReport = {}, onReach = {}, onOwnerEdit = {}, onStaffRemove = {})) {} }
         }
-        shot("post-menu-mine") { com.porch.app.ui.components.PostMenu(Fake.posts[2], true, false, com.porch.app.ui.components.PostMenuActions(
-            onSave = {}, onCollection = {}, onReactions = {}, onPin = {}, onAudience = {}, onHideFromProfile = {}, onWhoComments = {}, onEdit = {}, onDelete = {})) {} }
+        shot("post-menu-mine") { com.porch.app.ui.components.PostMenu(Fake.posts[2], false, com.porch.app.ui.components.PostMenuActions(
+            onCoins = {}, onCollection = {}, onReactions = {}, onPin = {}, onAudience = {}, onHideFromProfile = {}, onWhoComments = {}, onEdit = {}, onDelete = {})) {} }
     }
 
     @Test fun chatList() {
@@ -163,7 +163,22 @@ class ScreenshotTest {
                 com.porch.app.data.NotificationRow(2, "comment", false, at(50), postId = 1, actor = rafi, post = com.porch.app.data.PostSnippet("Shipping a new version of Porch today")),
                 com.porch.app.data.NotificationRow(3, "friend_request", true, at(600), actor = rafi),
                 com.porch.app.data.NotificationRow(4, "tag_request", true, at(3000), postId = 2, actor = nadia),
+                com.porch.app.data.NotificationRow(5, "story_reaction", false, at(4), actor = nadia, reaction = "💖", storyId = 1),
+                com.porch.app.data.NotificationRow(6, "story_reaction", true, at(9), actor = rafi, reaction = "❤️", storyId = 1),
             ).forEach { com.porch.app.ui.people.NotificationItem(it, Modifier, {}, {}, {}) }
+        }
+    }
+
+    @Test fun disappearing() = shot("disappearing", true) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+            com.porch.app.ui.chats.ChatEventLine("Nadia Rahman set new text messages to disappear after 1 hour", mine = true)
+            val now = java.time.Instant.now()
+            listOf("b" to "Did you get home?", "a" to "Yes, just now", "a" to "Good night").forEachIndexed { i, (who, w) ->
+                com.porch.app.ui.chats.MessageBubble(com.porch.app.data.Message(i + 1L, "c", who, w, createdAt = now.toString(), expiresAt = now.plusSeconds(3000L + i * 300).toString()), who == "a", first = i != 2, last = i != 1,
+                    senderName = null, senderAvatar = null, showAvatar = who == "b", quoted = null, quotedName = "", reactions = emptyList(), onLongPress = {}, onReply = {}, onOpenReactions = {}, onOpenSender = {}, onOpenProfile = {})
+            }
+            com.porch.app.ui.chats.ChatEventLine("Rafi Ahmed turned off disappearing messages")
+            com.porch.app.ui.chats.TimerPill("1 hour", {})
         }
     }
 
@@ -288,15 +303,16 @@ class ScreenshotTest {
     @Test fun storyPhoto() = shot("story-photo") {
         val a = com.porch.app.ui.home.StoryPiece(1, "Friday at the lake").apply { y = 0.25f; turn = -8f }
         val b = com.porch.app.ui.home.StoryPiece(2, "best day", color = androidx.compose.ui.graphics.Color(0xFFFFD60A), label = true).apply { y = 0.6f; scale = 1.3f }
-        com.porch.app.ui.home.StoryMakerPage({}, {}, startPhoto = android.net.Uri.parse("file:///none.jpg"), startPieces = listOf(a, b))
+        com.porch.app.ui.home.StoryMakerPage({}, startPhoto = android.net.Uri.parse("file:///none.jpg"), startPieces = listOf(a, b))
     }
-    @Test fun storyWords() = shot("story-words") { com.porch.app.ui.home.StoryMakerPage({}, {}, startText = true) }
+    @Test fun storyWords() = shot("story-words") { com.porch.app.ui.home.StoryMakerPage({}, startText = true) }
     @Test fun storyBars() = shot("story-bars") {
         Column(Modifier.background(androidx.compose.ui.graphics.Color.Black), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(20.dp)) {
             listOf("friends", "close_friends", "everyone").forEach { com.porch.app.ui.home.ShareBar(false, it, {}, true, false, {}) }
             val seen = people.mapIndexed { i, p -> com.porch.app.data.StoryView(ago(40L * i), p, listOf("❤️", null, "🔥", null, "❤️")[i]) }
             com.porch.app.ui.home.StorySeenBar(seen, {}, {})
-            com.porch.app.ui.home.StoryReply("Nadia", "🔥", { null }, {}, { null })
+            listOf(null, "❤️", "💖").forEach { r -> com.porch.app.ui.home.StoryReply(r, com.porch.app.ui.home.StoryHearts(), com.porch.app.ui.home.EmojiBurst(), androidx.compose.ui.focus.FocusRequester(), { null }, {}, {}, { null }) }
+            com.porch.app.ui.home.StoryReply(null, com.porch.app.ui.home.StoryHearts(), com.porch.app.ui.home.EmojiBurst(), androidx.compose.ui.focus.FocusRequester(), { null }, {}, {}, { null }, startFocused = true)
         }
     }
     @Test fun storyViewers() = shot("story-viewers", dark = true) {

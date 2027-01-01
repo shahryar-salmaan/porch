@@ -10,6 +10,15 @@ import java.time.LocalTime
 
 // What Tasks and Calendar work out without drawing anything. The website does the same (src/lib/apps/planner.js).
 
+/** A task made from a note: its title or first line, its list as steps (what is ticked stays ticked), the rest as details. Null when the note is empty. */
+internal fun taskFrom(n: com.porch.app.data.MiniNote, id: String): MiniTask? {
+    val lines = n.body.trim().lines(); val steps = n.checklist?.filter { it.t.isNotBlank() }?.takeIf { it.isNotEmpty() }
+    val named = n.title.isNotBlank()
+    val title = (if (named) n.title else if (n.checklist != null) steps?.first()?.t.orEmpty() else lines.first()).trim().take(300)
+    if (title.isEmpty()) return null
+    return MiniTask(id, n.profileId, title, notes = if (n.checklist != null) "" else (if (named) n.body.trim() else lines.drop(1).joinToString("\n").trim()).take(2000), steps = if (named) steps?.take(50) else steps?.drop(1)?.take(50)?.takeIf { it.isNotEmpty() })
+}
+
 /** Working days in Bangladesh: Sunday to Thursday. */
 internal fun workday(d: LocalDate) = d.dayOfWeek != DayOfWeek.FRIDAY && d.dayOfWeek != DayOfWeek.SATURDAY
 

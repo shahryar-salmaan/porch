@@ -29,14 +29,24 @@ async function loadShopItems(ids) {
 async function flush() {
   timer = null;
   const ids = [...waiting].slice(0, 100);
-  ids.forEach((id) => { waiting.delete(id); looks.set(id, { ...looks.get(id), at: Date.now() }); });
+  // Each request owns its snapshot until another read or a local change replaces it.
+  if (!ids.length) return;
+  const snapshots = new Map();
+  for (const id of ids) {
+    waiting.delete(id);
+    const snapshot = { ...looks.get(id), at: Date.now() };
+    snapshots.set(id, snapshot);
+    looks.set(id, snapshot);
+  }
+  const current = (id) => looks.get(id) === snapshots.get(id);
   if (waiting.size) timer = setTimeout(flush, 50);
   const { data } = await supabase.from('profile_looks').select('profile_id, wears').in('profile_id', ids);
   if (!data) return;
-  await loadShopItems(data.flatMap((r) => Object.values(r.wears || {})));
+  await loadShopItems(data.filter((r) => current(r.profile_id)).flatMap((r) => Object.values(r.wears || {})));
   const found = Object.fromEntries(data.map((r) => [r.profile_id, r]));
   let any = false;
   for (const id of ids) {
+    if (!current(id)) continue; // a change can also arrive while the artwork loads
     const old = looks.get(id);
     const wears = found[id]?.wears || {};
     if (JSON.stringify(old?.wears || {}) !== JSON.stringify(wears)) any = true;
@@ -53,6 +63,7 @@ function want(id) {
 
 /** After buying or changing what you wear: shows at once, everywhere. */
 export function setLook(id, wears, known = []) {
+  waiting.delete(id);
   if (known.length) items = { ...items, ...Object.fromEntries(known.map((i) => [i.id, i])) };
   looks.set(id, { wears: wears || {}, at: Date.now() });
   changed();
@@ -64,6 +75,12 @@ export function useLook(id) {
   useEffect(() => { if (id) want(id); }, [id]);
   const wears = (id && looks.get(id)?.wears) || {};
   return Object.fromEntries(Object.entries(wears).map(([kind, key]) => [kind, items[key]]).filter(([, i]) => i));
+}
+
+/** One thing this profile wears (or null); looks again only when that one changes, so every message can ask. */
+export function useWorn(id, kind) {
+  useEffect(() => { if (id) want(id); }, [id]);
+  return useSyncExternalStore(subscribe, () => (id && items[looks.get(id)?.wears?.[kind]]) || null);
 }
 
 /** A chat theme from the shop as { a, b }, or null. [on]: whether to ask for it at all. */

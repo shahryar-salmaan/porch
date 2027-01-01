@@ -3,8 +3,10 @@ import { supabase } from '../supabase.js';
 import { useApp } from '../lib/live.js';
 import { useT } from '../lib/i18n.jsx';
 import { showError } from '../lib/feedback.jsx';
-import { sendRequest } from '../lib/friends.js';
+import { followedNow, sendRequest } from '../lib/friends.js';
 import { suggestionReason } from '../lib/feedExtras.js';
+import { mutedMatch, useMutedWords } from '../lib/mutedWords.js';
+import { plainNames, useMentionNames } from '../lib/mentionNames.js';
 import { viewAs } from '../lib/viewAs.js';
 import { Icon } from './Icons.jsx';
 import { Avatar, NameBadges, ProfileLink } from './Bits.jsx';
@@ -34,8 +36,38 @@ export function AskInterest({ name, answer, onAnswer }) {
   );
 }
 
+// One quiet line under a post in the feeds (update 183): a comment to read, or somebody you follow who liked it.
+export function PostTalk({ post, likes, onLikes, onComments }) {
+  const t = useT();
+  const { me } = useApp();
+  const words = useMutedWords(me?.id);
+  useMentionNames();
+  const { peek, likedBy: by } = post;
+  if (peek) return mutedMatch(peek.text, words) ? null : (
+    <button type="button" className="post-talk" onClick={onComments} title={t('comments')}>
+      <Avatar profile={{ id: peek.author_id, username: peek.username, display_name: peek.name, avatar_url: peek.avatar }} size={22} />
+      <span className="ellipsis"><strong>{peek.name}</strong> {plainNames(peek.text)}</span>
+    </button>
+  );
+  if (!by || likes < 1) return null;
+  return <button type="button" className="post-talk" onClick={onLikes} title={t('whoReacted')}><span className="ellipsis">{t(likes === 1 ? 'likedBy1' : likes === 2 ? 'likedBy2' : 'likedByMany', { name: by.display_name, n: t.num(likes - 1) })}</span></button>;
+}
+
+// People to follow partway down For You, for who follows few (update 183): once a day, and it stays while the page is open.
+const PEOPLE_AFTER = 5;
+let offered = null;
+export function peopleAbove(posts, me) {
+  if (viewAs || !posts[PEOPLE_AFTER] || !posts[0].fewFollowed || posts.slice(0, PEOPLE_AFTER + 1).some((p) => p.again)) return null;
+  if (offered !== me) {
+    const key = `porch-people-${me}`;
+    try { if (Date.now() - Number(localStorage.getItem(key) || 0) < 20 * 3600000) return null; localStorage.setItem(key, Date.now()); } catch { return null; }
+    offered = me;
+  }
+  return posts[PEOPLE_AFTER].id;
+}
+
 // Where the new posts end: what's below was seen before, so first a few people to follow.
-export function CaughtUp() {
+export function CaughtUp({ people = true }) {
   const t = useT();
   return (
     <>
@@ -44,22 +76,23 @@ export function CaughtUp() {
         <strong>{t('caughtUp')}</strong>
         <span className="muted small">{t('caughtUpText')}</span>
       </div>
-      {!viewAs && <SomePeople />}
+      {people && !viewAs && <SomePeople />}
     </>
   );
 }
 
 let picked = { me: null, list: null }; // the same three while the page is open
-function SomePeople() {
+export function SomePeople() {
   const { me, refreshRel } = useApp();
   const t = useT();
-  const [people, setPeople] = useState(picked.me === me.id ? picked.list : null);
+  // coming back: who you followed meanwhile (here or on their profile) makes room for someone new
+  const [people, setPeople] = useState(() => (picked.me === me.id ? picked.list.filter((p) => !followedNow(p.id)) : null));
   const [sent, setSent] = useState({});
   useEffect(() => {
     if (picked.me === me.id) return undefined;
     let active = true;
     supabase.rpc('people_suggestions', { p_limit: 12 }).then(({ data }) => {
-      const list = (data || []).map((p) => [Math.random(), p]).sort((a, b) => a[0] - b[0]).map(([, p]) => p);
+      const list = (data || []).filter((p) => !followedNow(p.id)).map((p) => [Math.random(), p]).sort((a, b) => a[0] - b[0]).map(([, p]) => p);
       picked = { me: me.id, list };
       if (active) setPeople(list);
     });

@@ -49,6 +49,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import com.porch.app.ui.components.wornBubble
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -195,7 +196,7 @@ fun MessageBubble(
 ) {
     // A reply to someone's note: the note is shown as a small quote above, the reply as the message.
     val note = if (msg.deletedAt == null && msg.imageUrl == null && msg.audioUrl == null) NoteReply.parse(msg.body) else null
-    val m = msg.copy(body = note?.reply ?: msg.body)
+    val m = msg.copy(body = note?.reply ?: com.porch.app.data.Videos.words(msg))
     val haptics = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
@@ -216,9 +217,10 @@ fun MessageBubble(
     else RoundedCornerShape(if (first) big else small, big, big, if (last) big else small)
 
     // Words usually arrive in a blink: look sent at once, like Messenger, and only say "Sending…" when it takes a while.
-    var slow by remember(m.sending) { mutableStateOf(m.sending && (m.imageUrl != null || m.audioUrl != null)) }
-    androidx.compose.runtime.LaunchedEffect(m.sending) { if (m.sending && !slow) { kotlinx.coroutines.delay(1_200); slow = true } }
-    val fade by androidx.compose.animation.core.animateFloatAsState(if (m.sending && slow) 0.55f else 1f, label = "sending")
+    val asSticker = Stickers.isSticker(m.imageUrl)
+    var slow by remember(m.sending) { mutableStateOf(m.sending && !asSticker && m.video == null && (m.imageUrl != null || m.audioUrl != null)) }
+    androidx.compose.runtime.LaunchedEffect(m.sending) { if (m.sending && !slow) { kotlinx.coroutines.delay(if (asSticker) 4_000 else 1_200); slow = true } }
+    val fade by androidx.compose.animation.core.animateFloatAsState(if (m.sending && slow && m.video == null) 0.55f else 1f, label = "sending")
     Column(
         modifier.fillMaxWidth().padding(top = if (first) 6.dp else 1.dp)
             .graphicsLayer { alpha = fade }
@@ -277,15 +279,16 @@ fun MessageBubble(
                     }
                     if (quoted != null) QuotedLine(quoted, quotedName, mine, onOpenQuote)
                     if (note != null) NoteLine(note.note, mine)
-                    if (m.storyRef != null && !deleted) StoryLine(m.storyRef, mine, onlyEmoji(m.body), onOpenProfile)
+                    if (m.storyRef != null && !deleted) StoryLine(m.storyRef, mine, onlyEmoji(m.body), onOpenProfile, m.body == com.porch.app.ui.home.SUPER_HEART, storyOver(m.storyRef, m.createdAt))
                     val hasPhoto = !deleted && msg.imageUrl != null
                     val emojiOnly = !deleted && !hasPhoto && msg.audioUrl == null && onlyEmoji(m.body)
+                    // double tap: your quick reaction (again to take it back), like Instagram, on every kind of message
+                    val twice = { if (!deleted) { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onDoubleTap() } }
                     val click = Modifier.combinedClickable(
                         // no grey flash over the bubble on every tap; the phone's little buzz says it was felt
                         interactionSource = null, indication = null,
                         onClick = { showTime = !showTime },
-                        // double tap: ❤️ (again to take it back), like Instagram
-                        onDoubleClick = { if (!deleted) { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onDoubleTap() } },
+                        onDoubleClick = twice,
                         onLongClick = { if (!deleted) { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onLongPress() } },
                         onLongClickLabel = "More options",
                     )
@@ -294,6 +297,8 @@ fun MessageBubble(
                     val invite = if (!deleted && !hasPhoto && msg.audioUrl == null) GameInvite.parse(m.body) else null
                     if (msg.poll != null && !deleted && pollCard != null) {
                         pollCard(click) { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onLongPress() }
+                    } else if (msg.call != null && !deleted) {
+                        com.porch.app.calls.CallLine(msg.call, mine, chatTimeLabel(m.createdAt), click)
                     } else if (msg.coins != null && !deleted) {
                         CoinCard(msg.coins, mine, coinsTo, click)
                     } else if (invite != null) {
@@ -313,12 +318,12 @@ fun MessageBubble(
                     } else if (sharedPost != null) {
                         // a shared post: its preview card, no bubble around it
                         Box(Modifier.combinedClickable(
-                            onClick = { onOpenPost(sharedPost) },
+                            onClick = { onOpenPost(sharedPost) }, onDoubleClick = twice,
                             onLongClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onLongPress() },
-                        )) { com.porch.app.ui.components.SharedPostCard(sharedPost, onOpenPost) }
+                        )) { com.porch.app.ui.components.SharedPostCard(sharedPost) }
                     } else if (sharedProfile != null) {
                         Box(Modifier.clip(RoundedCornerShape(18.dp)).combinedClickable(
-                            onClickLabel = "Open profile", onClick = { onOpenProfile(sharedProfile) },
+                            onClickLabel = "Open profile", onClick = { onOpenProfile(sharedProfile) }, onDoubleClick = twice,
                             onLongClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onLongPress() },
                         )) { com.porch.app.ui.components.SharedProfileCard(sharedProfile, onOpenProfile) }
                     } else if (emojiOnly) {
@@ -330,12 +335,12 @@ fun MessageBubble(
                         } else Text(m.body.trim(), fontSize = 40.sp, lineHeight = 48.sp, modifier = Modifier.clip(RoundedCornerShape(12.dp)).then(click).padding(2.dp))
                     } else if (hasPhoto && m.body.isBlank() && msg.audioUrl == null && msg.additionalImageUrls.isEmpty() && Stickers.isSticker(msg.imageUrl)) {
                         // a sticker: no bubble, a fixed size
-                        coil3.compose.AsyncImage(msg.imageUrl, "Sticker", contentScale = androidx.compose.ui.layout.ContentScale.Fit,
-                            modifier = Modifier.size(150.dp).clip(RoundedCornerShape(12.dp)).combinedClickable(
+                        coil3.compose.AsyncImage(Stickers.shown(msg.imageUrl!!), "Sticker", contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                            modifier = Modifier.popSent(msg.sending).size(150.dp).clip(RoundedCornerShape(12.dp)).combinedClickable(
                                 interactionSource = null, indication = null,
                                 // tap: see it bigger, send it too, or make it a favourite
                                 onClick = { if (msg.id > 0) sticker = Stickers.nameOf(msg.imageUrl!!) else showTime = !showTime },
-                                onDoubleClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onDoubleTap() },
+                                onDoubleClick = twice,
                                 onLongClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onLongPress() },
                                 onLongClickLabel = "More options"))
                         sticker?.let { s ->
@@ -344,42 +349,45 @@ fun MessageBubble(
                             }
                         }
                     } else if (hasPhoto && m.body.isBlank() && msg.audioUrl == null) {
-                        MessagePhotos(msg.photoUrls, 300.dp, Modifier.clip(shape),
+                        MessagePhotos(msg.photoUrls, 300.dp, Modifier.clip(shape), video = msg.video, shape = shape, going = msg.takeIf { it.id < 0 }, onStop = onDiscard,
                             onOpen = { viewing = it },
-                            onOptions = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onLongPress() })
+                            onTwice = twice, onOptions = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onLongPress() })
                     } else Column(horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
                         // Photo with a caption: the photo stands on its own (no coloured frame round it),
                         // and the words follow in their own bubble, like Messenger. A voice note keeps both inside.
                         val photoInBubble = hasPhoto && msg.audioUrl != null
                         if (hasPhoto && !photoInBubble) {
-                            MessagePhotos(msg.photoUrls, 300.dp, Modifier.padding(bottom = 3.dp).clip(RoundedCornerShape(18.dp)),
+                            MessagePhotos(msg.photoUrls, 300.dp, Modifier.padding(bottom = 3.dp).clip(RoundedCornerShape(18.dp)), video = msg.video, going = msg.takeIf { it.id < 0 }, onStop = onDiscard,
                                 onOpen = { viewing = it },
-                                onOptions = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onLongPress() })
+                                onTwice = twice, onOptions = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onLongPress() })
                         }
                         val link = remember(m.body, hasPhoto, deleted) { if (deleted || hasPhoto) null else com.porch.app.data.LinkPreviews.firstLink(m.body) }
                         val onlyLink = link != null && msg.audioUrl == null && com.porch.app.data.LinkPreviews.isOnlyLink(m.body)
                         val chatTheme = LocalChatTheme.current
-                        val themed = mine && !deleted && chatTheme != null
+                        // their bubble from the shop, or yours; a link is a card with colours of its own
+                        val worn = if (deleted || onlyLink) null else com.porch.app.ui.components.bubbleOf(m.senderId, first, last)
+                        val themed = mine && !deleted && chatTheme != null && worn == null
                         Surface(
                             color = when {
-                                deleted || themed -> Color.Transparent
+                                deleted || themed || worn != null -> Color.Transparent
                                 mine -> MaterialTheme.colorScheme.primary
                                 else -> MaterialTheme.colorScheme.surfaceContainerHigh
                             },
                             contentColor = when {
                                 deleted -> MaterialTheme.colorScheme.onSurfaceVariant
+                                worn != null -> worn.words
                                 themed -> Color.White
                                 mine -> MaterialTheme.colorScheme.onPrimary
                                 else -> MaterialTheme.colorScheme.onSurface
                             },
                             border = if (deleted) androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant) else null,
-                            shape = shape,
-                            modifier = Modifier.clip(shape)
+                            shape = if (worn != null) com.porch.app.ui.components.WornBubbleShape else shape,
+                            modifier = (if (worn != null) Modifier.wornBubble(worn).clip(com.porch.app.ui.components.WornBubbleShape) else Modifier.clip(shape))
                                 .then(if (themed) Modifier.background(chatTheme!!.brush) else Modifier)
                                 .then(click),
                         ) {
                             Column(
-                                (if (onlyLink) Modifier.padding(4.dp) else Modifier.padding(horizontal = 13.dp, vertical = 8.dp))
+                                (if (onlyLink) Modifier.padding(4.dp) else Modifier.padding(start = 13.dp + (worn?.left ?: 0.dp), end = 13.dp + (worn?.right ?: 0.dp), top = 8.dp, bottom = 8.dp))
                                     .then(if (photoInBubble) Modifier.width(ChatPhotoWidth) else Modifier),
                             ) {
                                 if (deleted) {
@@ -389,11 +397,11 @@ fun MessageBubble(
                                         MessagePhotos(msg.photoUrls, 260.dp,
                                             Modifier.padding(bottom = 6.dp).clip(RoundedCornerShape(14.dp)),
                                             onOpen = { viewing = it },
-                                            onOptions = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onLongPress() }, fill = true)
+                                            onTwice = twice, onOptions = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onLongPress() }, fill = true)
                                     }
                                     if (msg.audioUrl != null) VoicePlayer(
                                         msg.audioUrl, (m.audioMs ?: 0).toLong(), LocalContentColor.current, m.audioWave, m.id, unheard = !mine && VoiceFiles.isNew(msg),
-                                        onLongPress = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onLongPress() },
+                                        onLongPress = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onLongPress() }, onTwice = twice,
                                     )
                                     // A message that is only a link is its card; otherwise the words, then the card.
                                     if (m.body.isNotBlank() && !onlyLink) com.porch.app.ui.components.HugLines { onLayout ->
@@ -401,7 +409,7 @@ fun MessageBubble(
                                             style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp, lineHeight = 21.sp), shortLinks = true)
                                     }
                                     if (link != null) com.porch.app.ui.components.ChatLinkCard(link, LocalContentColor.current,
-                                        onLongPress = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onLongPress() },
+                                        onLongPress = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onLongPress() }, onTwice = twice,
                                         modifier = Modifier.padding(top = if (onlyLink) 0.dp else 7.dp, bottom = if (onlyLink) 0.dp else 3.dp))
                                 }
                             }
@@ -415,9 +423,8 @@ fun MessageBubble(
             }
         }
         viewing?.let { ref ->
-            // slide on to the other photos of the conversation
-            val album = LocalChatAlbum.current
-            val list = remember(ref) { album().takeIf { ref in it } ?: msg.photoUrls }
+            // only what was sent together: "1 of 2" (every photo of the chat is on its info page)
+            val list = msg.photoUrls
             com.porch.app.ui.components.PhotoViewer(list, list.indexOf(ref), onDismiss = { viewing = null }, link = { attachmentUrl(it) })
         }
         // time on tap, and "Edited" ("Sent" and the seen pictures: see ChatFoot)
@@ -437,12 +444,13 @@ fun MessageBubble(
             when {
                 m.failed -> null // The failure row already explains the status.
                 m.waiting -> "Waiting for internet · sends by itself"
-                m.sending && slow -> "Sending…"
+                m.sending && slow && m.video == null -> "Sending…"
                 else -> null
             },
             if (showTime) chatTimeLabel(m.createdAt) else null,
             if (m.editedAt != null && !deleted) "Edited" else null,
         )
+        if (last && !deleted && !m.failed) m.expiresAtMillis?.let { LeftLine(it, mine) }
         val growth = LocalListGrowth.current
         val opened = remember { booleanArrayOf(false) }
         androidx.compose.runtime.LaunchedEffect(extra.isNotEmpty()) {
@@ -463,7 +471,7 @@ private fun StatusText(words: String, mine: Boolean) = Text(
 
 /** "Replied to your story" with a small portrait picture of the story, above the reply (like Instagram). */
 @Composable
-private fun StoryLine(ref: com.porch.app.data.StoryRef, mine: Boolean, reaction: Boolean, onOpenProfile: (String) -> Unit) {
+private fun StoryLine(ref: com.porch.app.data.StoryRef, mine: Boolean, reaction: Boolean, onOpenProfile: (String) -> Unit, big: Boolean = false, over: String? = null) {
     // Tapping the picture opens the story itself, while it is still up (or always, for your own).
     var open by remember { mutableStateOf<Pair<com.porch.app.data.StoryGroup, Long>?>(null) }
     var loading by remember { mutableStateOf(false) }
@@ -486,6 +494,7 @@ private fun StoryLine(ref: com.porch.app.data.StoryRef, mine: Boolean, reaction:
     Column(Modifier.padding(bottom = 4.dp), horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
         Text(
             when {
+                big -> if (mine) "You gave their story a super heart" else "Gave your story a super heart"
                 reaction && mine -> "You reacted to their story"
                 reaction -> "Reacted to your story"
                 mine -> "You replied to their story"
@@ -493,6 +502,7 @@ private fun StoryLine(ref: com.porch.app.data.StoryRef, mine: Boolean, reaction:
             },
             style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp))
+        if (over != null) { StoryOverLine(over, loading) { openStory() }; return@Column }
         val bg = runCatching { Color(android.graphics.Color.parseColor(ref.bg ?: "#333333")) }.getOrDefault(Color.DarkGray)
         Box(
             Modifier.size(width = 92.dp, height = 150.dp).clip(RoundedCornerShape(14.dp))
@@ -538,7 +548,7 @@ private fun QuotedLine(q: Message, name: String?, mine: Boolean, onOpen: (() -> 
         deleted -> "Message deleted"
         com.porch.app.ui.components.sharedPostId(q.body) != null -> "Shared a post"
         com.porch.app.ui.components.sharedProfileName(q.body) != null -> "@${com.porch.app.ui.components.sharedProfileName(q.body)}"
-        q.body.isNotBlank() -> q.body
+        q.body.isNotBlank() -> com.porch.app.data.MentionNames.plain(q.body)
         q.audioUrl != null -> "Voice message"
         q.photoUrls.size > 1 -> "${q.photoUrls.size} photos"
         Stickers.isSticker(q.imageUrl) -> "Sticker"
@@ -604,6 +614,10 @@ fun MessageSheet(
     actionsOnly: Boolean = false,
     /** The owner takes it away for everyone (migration 131); inside the read-only view also "their own". */
     onRemove: (() -> Unit)? = null,
+    /** Pick this one and others, to do something with all of them. */
+    onSelect: (() -> Unit)? = null,
+    /** When it was sent and who has seen it. */
+    onInfo: (() -> Unit)? = null,
 ) {
     val state = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
@@ -665,6 +679,8 @@ fun MessageSheet(
                 }
                 if (m.body.isNotBlank()) SheetAction(PorchIcons.Copy, if (onlyLink) "Copy link" else "Copy text") { close(onCopy) }
                 if (onForward != null && m.canBeForwarded()) SheetAction(PorchIcons.Forward, "Forward") { close(onForward) }
+                if (onSelect != null && canBePicked(m)) SheetAction(PorchIcons.SquareCheck, "Select messages") { close(onSelect) }
+                if (onInfo != null) SheetAction(PorchIcons.Info, "Message info") { close(onInfo) }
                 // Add a photo or sticker to your stickers
                 val porchSticker = m.imageUrl?.let { Stickers.isSticker(it) && Stickers.isPorch(Stickers.nameOf(it)) } == true
                 if (m.imageUrl != null && m.additionalImageUrls.isEmpty() && !porchSticker) {
@@ -720,7 +736,7 @@ fun MessageSheet(
                         }
                     }
                 }
-                if (mine && onRemove == null && !m.forwarded && m.body.isNotBlank() && m.poll == null && m.coins == null) SheetAction(PorchIcons.Edit, "Edit") { close(onEdit) }
+                if (mine && onRemove == null && !m.forwarded && m.body.isNotBlank() && m.poll == null && m.coins == null && m.call == null) SheetAction(PorchIcons.Edit, "Edit") { close(onEdit) }
                 if (onRemove != null) SheetAction(PorchIcons.Trash, "Remove for everyone", danger = true) { close(onRemove) }
                 else if (mine) SheetAction(PorchIcons.Trash, "Unsend", danger = true) { close(onDelete) }
                 if (!mine) SheetAction(PorchIcons.Flag, "Report", danger = true) { close(onReport) }
@@ -783,12 +799,15 @@ object PhotoShapes {
     }
 }
 
-/** Every photo in the messages on screen now, oldest first (stickers aren't photos). Read when one is opened. */
-internal val LocalChatAlbum = androidx.compose.runtime.staticCompositionLocalOf<() -> List<String>> { { emptyList() } }
-
-/** The photos of [messages] in order, for sliding through them. */
-internal fun chatAlbum(messages: List<Message>): List<String> =
-    messages.filter { it.deletedAt == null && !it.isExpired() && !Stickers.isSticker(it.imageUrl) }.flatMap { it.photoUrls }
+/** A video you sent that is still being made small or sent: its cover with a circle that fills up. */
+@Composable
+internal fun SendingVideo(m: Message, video: com.porch.app.data.VideoRef, onStop: () -> Unit, picture: @Composable () -> Unit) = Box(contentAlignment = Alignment.Center) {
+    val far = com.porch.app.data.Outbox.far[m.id] ?: 0f
+    picture()
+    if (m.sending) com.porch.app.ui.components.SendingSign(far, onStop)
+    val words = com.porch.app.data.Videos.clock(video.seconds) + if (m.sending) "  ·  ${(far * 100).toInt()}%" else ""
+    Text(words, color = Color.White, fontSize = 12.sp, modifier = Modifier.align(Alignment.BottomStart).padding(8.dp).background(Color.Black.copy(alpha = 0.6f), CircleShape).padding(horizontal = 9.dp, vertical = 4.dp))
+}
 
 // Keep a captioned bubble's content width aligned with its photo.
 private val ChatPhotoWidth = 228.dp
@@ -800,13 +819,26 @@ private fun MessagePhotos(
     maxHeight: androidx.compose.ui.unit.Dp,
     modifier: Modifier,
     onOpen: (String) -> Unit,
+    onTwice: () -> Unit,
     onOptions: () -> Unit,
     fill: Boolean = false,
+    video: com.porch.app.data.VideoRef? = null,
+    shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(18.dp),
+    going: Message? = null,   // a video still on its way
+    onStop: () -> Unit = {},
 ) {
+    if (video != null && going != null) return SendingVideo(going, video, onStop) { ChatPhoto(photos.first(), maxHeight, modifier, shapeKey = photos.first()) }
+    if (video != null) {
+        val url = attachmentUrl(photos.first())
+        com.porch.app.ui.components.VideoCard(video, cover = url, shape = shape) { open ->
+            ChatPhoto(url, maxHeight, modifier.combinedClickable(onClick = open, onDoubleClick = onTwice, onLongClick = onOptions, onLongClickLabel = "More options"), shapeKey = photos.first())
+        }
+        return
+    }
     if (photos.size == 1) {
         val url = attachmentUrl(photos.first())
         ChatPhoto(url, maxHeight, modifier.combinedClickable(
-            onClick = { if (url != null) onOpen(photos.first()) }, onLongClick = onOptions, onLongClickLabel = "More options",
+            onClick = { if (url != null) onOpen(photos.first()) }, onDoubleClick = onTwice, onLongClick = onOptions, onLongClickLabel = "More options",
         ), shapeKey = photos.first(), fill = fill)
         return
     }
@@ -821,7 +853,7 @@ private fun MessagePhotos(
                             modifier = Modifier.weight(1f).height(108.dp)
                                 .background(MaterialTheme.colorScheme.surfaceContainerHighest)
                                 .combinedClickable(
-                                    onClick = { if (url != null) onOpen(ref) }, onLongClick = onOptions,
+                                    onClick = { if (url != null) onOpen(ref) }, onDoubleClick = onTwice, onLongClick = onOptions,
                                     onClickLabel = "View photo", onLongClickLabel = "More options",
                                 ),
                         )

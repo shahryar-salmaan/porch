@@ -1,7 +1,7 @@
 // Notifications in the browser while Porch is open in a tab (even a hidden
 // one): new messages and new alerts. You switch them on in Settings →
 // Notifications; nothing is shown until you allow it.
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { supabase } from '../supabase.js';
 import { translate } from './i18n.jsx';
 import { onLiveMessage } from './live.js';
@@ -34,7 +34,7 @@ export async function setBrowserNotify(on) {
   return result === 'granted';
 }
 
-async function show(title, body, link, icon, tag) {
+export async function show(title, body, link, icon, tag) {
   const options = { body, icon: icon || '/icon-192.png', badge: '/badge-96.png', tag, data: { link } };
   const r = await registration();
   if (r?.showNotification) return r.showNotification(title, options);
@@ -44,6 +44,7 @@ async function show(title, body, link, icon, tag) {
 
 export function useBrowserNotifications(me) {
   const myId = me?.id;
+  const quiet = useRef(false); quiet.current = me?.status === 'dnd'; // "Do not disturb"
   useEffect(() => {
     if (!myId || !browserNotifySupported()) return undefined;
     registration();
@@ -54,7 +55,7 @@ export function useBrowserNotifications(me) {
     // which follows only your own chats.
     const stopMessages = onLiveMessage(async ({ eventType, new: m }) => {
       if (eventType !== 'INSERT') return;
-      if (!browserNotifyOn() || !m || m.sender_id === myId || m.deleted_at) return;
+      if (!browserNotifyOn() || quiet.current || !m || m.sender_id === myId || m.deleted_at) return;
       const link = `#/c/${m.chat_id}`;
       if (!document.hidden && window.location.hash === link) return; // you're looking at it
       const [{ data: mine }, { data: sender }, { data: chat }] = await Promise.all([
@@ -74,7 +75,7 @@ export function useBrowserNotifications(me) {
     const channel = supabase
       .channel(`browser-notify-${Math.random().toString(36).slice(2)}`)
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'notifications', filter: `user_id=eq.${myId}` }, async ({ new: n }) => {
-        if (!browserNotifyOn() || !n || !document.hidden) return;
+        if (!browserNotifyOn() || quiet.current || !n || !document.hidden) return;
         const { data: actor } = n.actor_id && n.kind !== 'verified' && n.kind !== 'verify_declined'   // those come from Porch
           ? await supabase.from('profiles').select('display_name, avatar_url').eq('id', n.actor_id).maybeSingle()
           : { data: null };
