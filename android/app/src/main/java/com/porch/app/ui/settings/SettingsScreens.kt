@@ -105,7 +105,7 @@ private val sections = listOfNotNull(
     Section("appearance", "Appearance", "Theme and colours", PorchIcons.Palette, androidx.compose.ui.graphics.Color(0xFFAF52DE), 1),
     Section("reactions", "Your reactions", "Pick the emojis you react with", PorchIcons.Smile, androidx.compose.ui.graphics.Color(0xFFFFB300), 1),
     Section("security", "Security", "Password and signed-in devices", PorchIcons.Shield, androidx.compose.ui.graphics.Color(0xFF5856D6), 1),
-    Section("verification", "Verification", "Ask for a verified badge", PorchIcons.Verified, androidx.compose.ui.graphics.Color(0xFF1D9BF0), 2),
+    Section("verification", "Verification", "Ask for a verified tick", PorchIcons.Verified, androidx.compose.ui.graphics.Color(0xFF1D9BF0), 2),
     if (BuildConfig.ACTIVITY_SHARING) Section("activity", "Activity sharing (experimental)", "Show what you're listening to or playing", PorchIcons.Science, androidx.compose.ui.graphics.Color(0xFFFF9500), 2) else null,
     Section("staff", "Admin", "Dashboard, people, reports, posts, rules and more", PorchIcons.Flag, androidx.compose.ui.graphics.Color(0xFFFF3B30), 3),
     Section("developer", "Developer", "App details and bots", PorchIcons.Code, androidx.compose.ui.graphics.Color(0xFF636366), 3),
@@ -142,7 +142,7 @@ fun SettingsScreen(onBack: () -> Unit, onOpen: (String) -> Unit) {
                     }
                 }
             }
-            val isStaff = AppState.me?.let { it.can("reports.view") || it.can("verification.review") } == true
+            val isStaff = AppState.me?.staffRole != null
             sections.filter { it.key != "profile" && (it.key != "staff" || isStaff) }.groupBy { it.group }.values.forEach { group ->
                 item {
                     SettingsGroup {
@@ -404,6 +404,7 @@ private fun ReportsSection(onOpenProfile: (String) -> Unit) {
                         Text(it, style = MaterialTheme.typography.bodyMedium, maxLines = 8,
                             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(top = Space.xs))
                     }
+                    if (r.kind == "message" && !me.can("reports.messages")) Text("You can't read reported messages.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     r.reportedImage?.let {
                         coil3.compose.AsyncImage(it, null, contentScale = androidx.compose.ui.layout.ContentScale.Crop,
                             modifier = Modifier.padding(top = Space.sm).fillMaxWidth().height(180.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp)))
@@ -416,7 +417,7 @@ private fun ReportsSection(onOpenProfile: (String) -> Unit) {
                     if (!open && me.staffRole == "owner") DeleteReport(r.id) { rows = rows?.filter { it.id != r.id }?.also { StaffCache.reports[false] = it } }
                     if (open && me.can("reports.resolve")) {
                         Row(Modifier.padding(top = Space.sm), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
-                            if (r.stillExists && me.can("content.remove")) {
+                            if (r.stillExists && me.can(when (r.kind) { "comment" -> "comments.remove"; "message" -> "messages.remove"; else -> "content.remove" })) {
                                 Button(onClick = { acting = r to "remove" },
                                     colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)) { Text("Remove") }
                             }
@@ -496,9 +497,9 @@ private fun StaffSection(onOpenProfile: (String) -> Unit) {
         if (me.can("stats.view")) "Overview" else null,
         if (me.can("users.view")) "People" else null,
         if (me.can("reports.view")) "Reports" else null,
-        if (listOf("users.restrict", "users.suspend", "users.ban").any { me.can(it) }) "Appeals" else null,
+        if (me.can("appeals.handle")) "Appeals" else null,
         if (me.can("verification.review")) "Verification" else null,
-        if (me.can("content.remove")) "Posts" else null,
+        if (me.can("content.remove") || me.can("comments.remove")) "Posts" else null,
         if (me.can("announce.send") || me.can("platform.config")) "Announce" else null,
         if (me.can("roles.view")) "Staff" else null,
         if (me.staffRole == "owner") "Videos" else null,

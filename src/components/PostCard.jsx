@@ -842,7 +842,7 @@ function Comments({ postId, postAuthor, authorName, onChanged, write = false }) 
   async function remove(id) {
     const c = items?.find((x) => x.id === id);
     const own = c?.author_id === me.id || postAuthor === me.id;
-    const asStaff = !own && can('content.remove');
+    const asStaff = !own && can('comments.remove');
     let reason = '';
     if (viewAs) {
       if (!(await ask(t('ownRemoveThing'), { confirm: t('remove') }))) return;
@@ -895,7 +895,7 @@ function Comments({ postId, postAuthor, authorName, onChanged, write = false }) 
       onPin={me.id === postAuthor && !c.reply_to && c.id > 0 ? () => pin.toggle(c.id) : null}
       isReply={isReply}
       reactions={reactions[c.id] || []}
-      canDelete={c.author_id === me.id || postAuthor === me.id || can('content.remove') || Boolean(viewAs)}
+      canDelete={c.author_id === me.id || postAuthor === me.id || can('comments.remove') || Boolean(viewAs)}
       onReact={(e) => react(c, e)}
       onReply={() => startReply(c)}
       onEdit={() => startEdit(c)}

@@ -10,7 +10,10 @@ select id as p from auth.users where email = 'li_p@test' \gset
 select id as pp from public.profiles where username = 'lip' \gset
 select id as pm from public.profiles where username = 'lim' \gset
 delete from public.staff_roles;
-insert into public.staff_roles (owner_id, role) values (:'o', 'owner'), (:'m', 'moderator'), (:'n', 'moderator');
+insert into public.staff_roles (owner_id, role) values (:'o', 'owner'), (:'m', 'moderator'), (:'n', 'support');
+-- 194: answering appeals is a power of its own, which a moderator doesn't have by itself
+select test.ok(not 'appeals.handle' = any (public.role_permissions('moderator')) and 'appeals.handle' = any (public.role_permissions('admin')), 'the usual ones');
+update public.staff_roles set extra = '{appeals.handle}' where role <> 'owner';
 select test.ok(not has_table_privilege('authenticated', 'public.appeals', 'select') and not has_function_privilege('anon', 'public.my_limits()', 'execute'), 'closed');
 set role authenticated;
 select set_config('request.jwt.claim.sub', :'p', false);
@@ -64,10 +67,17 @@ select set_config('request.jwt.claim.sub', :'o', false);
 select public.ban_profile_owner(:'pp', 'Fraud');
 select set_config('request.jwt.claim.sub', :'p', false);
 select public.send_appeal(null, 'That was somebody else');
-select set_config('request.jwt.claim.sub', :'m', false);
-select test.ok(not exists (select 1 from public.staff_appeals()), 'not for moderators');
 select set_config('request.jwt.claim.sub', :'o', false);
+select public.set_staff_powers(:'pm', null);
+select set_config('request.jwt.claim.sub', :'m', false);
+select test.ok(not exists (select 1 from public.staff_appeals()) and (public.staff_waiting() ->> 'appeals')::int = 0, 'without the power there is nothing to see');
+select test.expect_error('select public.answer_appeal(1, true)', 'not_allowed');
+-- somebody who can't ban anyone can still say yes to an appeal
+select set_config('request.jwt.claim.sub', :'n', false);
+select test.expect_error(format('select public.unban_profile_owner(%L)', :'pp'), 'not_allowed');
 select public.answer_appeal((select id from public.staff_appeals()), true);
+select set_config('request.jwt.claim.sub', :'o', false);
+select test.ok(exists (select 1 from public.audit_log where action = 'user.unbanned' and target_profile = :'pp'), 'and it is logged');
 select test.ok(not public.profile_is_banned(:'pp'), 'not banned any more');
 -- the older way tells nothing that was meant for staff
 select public.limit_person(:'pp', true, false, false, null, 'told');

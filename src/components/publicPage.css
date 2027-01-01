@@ -79,3 +79,8 @@
   .pub-head > :nth-child(2) { animation-delay: .05s; } .pub-head > :nth-child(n+3) { animation-delay: .1s; } .pub-about { animation-delay: .15s; } .pub-links { animation-delay: .2s; }
   @keyframes pub-in { from { opacity: 0; transform: translateY(14px); } }
 }
+/* a group's link (PublicGroup.jsx) */
+.pub-group .cover { width: 100%; height: auto; aspect-ratio: 2.7; object-fit: cover; border-radius: 14px; }
+.pub-group .sign { display: grid; place-items: center; width: 84px; height: 84px; margin: 0 auto; border-radius: 50%; background: var(--line); }
+.pub-group .about { white-space: pre-line; overflow-wrap: anywhere; }
+.pub-group .group-meta { display: flex; align-items: center; justify-content: center; gap: 6px; }

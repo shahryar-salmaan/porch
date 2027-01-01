@@ -4,6 +4,7 @@ import { initialsOf } from '../lib/initials.js';
 import { Icon } from './Icons.jsx';
 import { supabase } from '../supabase.js';
 import { useApp } from '../lib/live.js';
+import { groupLink } from '../lib/publicPage.js';
 import { useT } from '../lib/i18n.jsx';
 import { uploadPhoto, friendlyError } from '../lib/util.js';
 import { PhotoCrop } from './PhotoCrop.jsx';
@@ -108,7 +109,7 @@ function NewCommunity() {
       <label>
         {t('groupAddress')}
         <input value={slug} onChange={(e) => setForm({ ...form, slug: slugify(e.target.value) })} pattern="[a-z0-9\-]{3,40}" required />
-        <span className="small muted">porch/#/g/{slug || '…'}</span>
+        <span className="small muted">porch.bd/g/{slug || '…'}</span>
       </label>
       <label>{t('groupDescription')}<textarea rows={2} maxLength={500} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} /></label>
       <div className="segmented">
@@ -162,6 +163,14 @@ export function GroupView({ slug }) {
   const admin = member && membership.role === 'admin';
   const canSee = group.privacy === 'public' || member;
 
+  async function share() {
+    const url = groupLink(group.slug);
+    try {
+      if (navigator.share) await navigator.share({ title: group.name, url });
+      else { await navigator.clipboard.writeText(url); toast(t('linkCopied')); }
+    } catch (e) { if (e?.name !== 'AbortError') toast(url); }
+  }
+
   async function join() {
     // private groups: agree to the rules and answer the group's question first (088)
     let answer = '';
@@ -206,6 +215,7 @@ export function GroupView({ slug }) {
         <div className="row wrap">
           {!membership && !banned && !me.is_page && <button className="btn primary" onClick={join}>{group.privacy === 'private' ? t('askToJoin') : t('joinGroup')}</button>}
           {membership?.status === 'requested' && <button className="btn" onClick={leave}>{t('requested')} · {t('cancel')}</button>}
+          <button className="btn" onClick={share}><Icon name="send" size={16} /> {t('groupShare')}</button>
           {member && <button className="btn" onClick={leave}>{t('leaveGroup')}</button>}
           {member && membership.role !== 'member' && <span className="pill">{t(`role_${membership.role}`)}</span>}
         </div>

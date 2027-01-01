@@ -27,6 +27,11 @@ private fun linkAt(url: String, siteUrl: String): PorchWebLink? {
         val name = it.groupValues[1].lowercase(Locale.ROOT)
         return if (USERNAME.matches(name) && !DOUBLE_SEPARATOR.containsMatchIn(name)) PorchWebLink("u", name) else null
     }
+    // a group's page, porch.bd/g/old-dhaka-walks (update 195)
+    GROUP_PAGE.matchEntire(target.rawPath.orEmpty())?.takeIf { target.rawFragment.isNullOrEmpty() }?.let {
+        return PorchWebLink("g", it.groupValues[1].lowercase(Locale.ROOT)).takeIf { g -> GROUP_SLUG.matches(g.id) }
+    }
+    CHAT_LINK.matchEntire(target.rawPath.orEmpty())?.takeIf { target.rawFragment.isNullOrEmpty() }?.let { return PorchWebLink("j", it.groupValues[1].lowercase(Locale.ROOT)) }
     if (target.rawPath.orEmpty().trimEnd('/') != site.rawPath.orEmpty().trimEnd('/')) return null
 
     val path = target.rawFragment?.split('/') ?: return null
@@ -36,11 +41,16 @@ private fun linkAt(url: String, siteUrl: String): PorchWebLink? {
         "u" -> USERNAME.matches(id) && !DOUBLE_SEPARATOR.containsMatchIn(id)
         "p" -> id.all { it in '0'..'9' } && (id.toLongOrNull() ?: 0) > 0
         "g" -> GROUP_SLUG.matches(id)
+        "j" -> CHAT_CODE.matches(id)
         else -> false
     }
     return if (valid) PorchWebLink(path[1], id) else null
 }
 
+/** The secret link of a group chat (update 195). */
+private val CHAT_LINK = Regex("/j/([A-Fa-f0-9]{20})/?")
+private val CHAT_CODE = Regex("[a-f0-9]{20}")
+private val GROUP_PAGE = Regex("/g/([A-Za-z0-9-]{3,40})/?")
 private val PUBLIC_PAGE = Regex("/@([A-Za-z0-9._-]+)/?")
 private val USERNAME = Regex("[a-z0-9][a-z0-9._-]{1,18}[a-z0-9]")
 private val DOUBLE_SEPARATOR = Regex("[._-]{2}")

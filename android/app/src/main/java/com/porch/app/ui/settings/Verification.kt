@@ -144,7 +144,7 @@ internal fun VerificationBody(
     if (verified != null) SettingsCard {
         ItemRow("$name is verified", if (verified == "identity") "ID verified. You proved who you are with an official ID." else verifiedLabel(verified),
             leading = { NameBadges(verified, size = 22.dp) })
-        if (verified == "identity" && !pending && !asking) ItemRow("Creator, business or organization?", "Apply for a badge that shows it", PorchIcons.Verified, onClick = { asking = true; kind = null })
+        if (verified == "identity" && !pending && !asking) ItemRow("Creator, business or organization?", "Apply for a tick that shows it", PorchIcons.Verified, onClick = { asking = true; kind = null })
     }
     if (pending) {
         SettingsCard(footer = if (latest.kind == "identity") "Your ID is deleted before the answer is given. You get a notification with the answer." else TEAM_NOTE) {
@@ -159,15 +159,15 @@ internal fun VerificationBody(
             ItemRow("Your last request was declined", listOfNotNull("${badgeName(latest.kind)} · sent ${dateText(latest.createdAt)}",
                 latest.declineReason.takeIf { it.isNotBlank() }?.let { "Reason: $it" }).joinToString("\n"), PorchIcons.Info)
         }
-        "approved" -> if (removedForSure) SettingsCard { ItemRow("Your badge was removed", "You can apply again below.", PorchIcons.Info) }
+        "approved" -> if (removedForSure) SettingsCard { ItemRow("Your tick was removed", "You can apply again below.", PorchIcons.Info) }
     }
     val canId = !isPage && verified != "identity"
     val link = LINK_BADGES.firstOrNull { it.key == kind }
     val chosen = link != null || kind == "identity" && canId
-    if (chosen) SettingsCard("Your badge") {
+    if (chosen) SettingsCard("Your tick") {
         // Only the picked one, so what to fill in is right below it.
         ItemRow(link?.title ?: "It's really me", link?.what ?: "Prove who you are with an official ID.", leading = { NameBadges(kind, size = 22.dp) })
-        ItemRow("Pick another badge", icon = PorchIcons.Undo, onClick = { kind = null })
+        ItemRow("Pick another tick", icon = PorchIcons.Undo, onClick = { kind = null })
     }
     if (canId && !chosen) SettingsCard("For everyone") { KindRow("identity", "It's really me", "Prove who you are with an official ID.", kind) { kind = it } }
     if (!chosen) SettingsCard("Known for what you do") { LINK_BADGES.forEach { b -> KindRow(b.key, b.title, b.what, kind) { kind = it } } }
@@ -187,7 +187,7 @@ internal val LINK_BADGES = listOf(
 )
 private const val TEAM_NOTE = "Someone from the Porch team may message you here on Porch to talk about it. They never ask for a password, code, money or your ID in a chat. You get a notification with the answer."
 
-/** How the top of your profile will look with the badge. */
+/** How the top of your profile will look with the tick. */
 @Composable
 internal fun ProfilePreview(name: String, username: String, avatar: String?, kind: String) = SettingsCard("How your profile will look") {
     Row(Modifier.fillMaxWidth().padding(Space.lg), verticalAlignment = Alignment.CenterVertically) {
@@ -365,13 +365,13 @@ internal fun RequestCard(r: VerifyQueueItem, owner: Boolean, busy: Boolean, onPr
     StaffCard {
         PersonLine(r.avatarUrl, r.displayName, null, "@${r.username} · ${wants(r.kind)} · ${timeAgo(r.createdAt)}", onProfile)
         Soft("${r.followers} followers · ${r.posts} posts · joined ${dateText(r.profileCreatedAt)}" + (if (r.previousDeclines > 0) " · declined ${r.previousDeclines}× before" else ""))
-        if (r.kind == "person") Soft("Asked before the ID badge existed. Approve only if they fit the blue badge.")
+        if (r.kind == "person") Soft("Asked before the ID tick existed. Approve only if they fit the blue tick.")
         Said(r.note, r.link)
         if (r.isMine) Text(if (owner) "This is your own request." else "This is your own request. Another staff member has to review it.", style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = Space.xs))
         when {
             r.isMine && !owner -> Unit
-            r.kind == "government" && !owner -> Soft("Only the owner can decide about a government badge.")
+            r.kind == "government" && !owner -> Soft("Only the owner can decide about a government tick.")
             r.kind != "identity" -> Buttons {
                 Button(enabled = !busy, onClick = onApprove, contentPadding = Slim) { Text("Approve") }
                 if (!r.isMine && !r.isPage) OutlinedButton(enabled = !busy, onClick = onMessage, contentPadding = Slim) { Text("Message") }
@@ -404,7 +404,7 @@ private fun IdCheck(r: VerifyQueueItem, onClose: () -> Unit, onDone: () -> Unit)
         busy = true
         scope.launch {
             attempt { Repo.deleteIds(pictures.orEmpty().map { it.first }); Repo.reviewVerification(r.id, approve, reason) }
-                .onSuccess { AppState.toast(if (approve) "${r.displayName} has the ID badge" else "Declined"); onDone() }
+                .onSuccess { AppState.toast(if (approve) "${r.displayName} has the ID tick" else "Declined"); onDone() }
                 .onFailure {
                     AppState.toast(Errors.message(it)); declining = false
                     if (listOf("id_not_deleted", "id_not_opened").any { w -> w in it.message.orEmpty() }) { pictures = null; code = true } // the ten minutes are over
@@ -440,7 +440,7 @@ internal fun IdLook(r: VerifyQueueItem, pictures: List<ByteArray>, busy: Boolean
             Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceContainer) { IdPicture(p, if (i == 0) "Front" else "Back", Modifier.fillMaxWidth(), own = true) }
         }
         Text("Does the photo look like them, and does the name match \"${r.displayName}\"? The pictures are deleted when you decide.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        BusyButton("Give ID badge", busy, enabled = pictures.isNotEmpty(), onClick = onApprove)
+        BusyButton("Give ID tick", busy, enabled = pictures.isNotEmpty(), onClick = onApprove)
         OutlinedButton(enabled = !busy, onClick = onDecline, modifier = Modifier.fillMaxWidth().height(52.dp)) { Text("Decline") }
     }
 }
@@ -466,7 +466,7 @@ private fun Recheck(onOpenProfile: (String) -> Unit) {
     }
     val list = rows ?: run { Loading(Modifier.fillMaxWidth().height(160.dp)); return }
     RecheckBody(list, all, busy, AppState.me?.staffRole == "owner", { all = !all }, onOpenProfile, { decide(it, true) }, { removing = it })
-    removing?.let { p -> ReasonDialog("Remove ${p.displayName}'s badge?", "They get a notice and can apply again. You can add a reason.", "Remove badge", busy != null, { removing = null }) { decide(p, false, it) } }
+    removing?.let { p -> ReasonDialog("Remove ${p.displayName}'s tick?", "They get a notice and can apply again. You can add a reason.", "Remove tick", busy != null, { removing = null }) { decide(p, false, it) } }
 }
 
 @Composable
@@ -480,15 +480,15 @@ internal fun RecheckBody(rows: List<VerifiedProfile>, all: Boolean, busy: String
     if (list.isEmpty()) Note(if (all) "Nobody is verified yet." else "Everyone has been checked.")
     list.forEach { p ->
         StaffCard {
-            PersonLine(p.avatarUrl, p.displayName, p.verified, "@${p.username} · ${if (p.verified == "person") "Old blue badge" else verifiedWords(p.verified)}") { onOpenProfile(p.username) }
+            PersonLine(p.avatarUrl, p.displayName, p.verified, "@${p.username} · ${if (p.verified == "person") "Old blue tick" else verifiedWords(p.verified)}") { onOpenProfile(p.username) }
             Soft("${p.followers} followers · ${p.posts} posts")
             p.oldName?.let { Text("Changed their name. It was \"$it\" when checked.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = Space.xs)) }
             Said(p.note.orEmpty(), p.link)
-            if (p.note.isNullOrBlank() && p.link.isNullOrBlank() && p.verified != "identity") Soft("Staff gave this badge. There was no request.")
-            if (p.isMine && !owner) Soft("This is your own badge. Another staff member has to check it.")
+            if (p.note.isNullOrBlank() && p.link.isNullOrBlank() && p.verified != "identity") Soft("Staff gave this tick. There was no request.")
+            if (p.isMine && !owner) Soft("This is your own tick. Another staff member has to check it.")
             else Buttons {
                 if (p.checkedAt == null) Button(enabled = busy != p.id, onClick = { onKeep(p) }) { Text("Keep") }
-                OutlinedButton(enabled = busy != p.id, onClick = { onRemove(p) }) { Text("Remove badge", color = MaterialTheme.colorScheme.error) }
+                OutlinedButton(enabled = busy != p.id, onClick = { onRemove(p) }) { Text("Remove tick", color = MaterialTheme.colorScheme.error) }
                 p.checkedAt?.let { Text("Checked ${timeAgo(it)}", Modifier.align(Alignment.CenterVertically), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
         }
@@ -497,7 +497,7 @@ internal fun RecheckBody(rows: List<VerifiedProfile>, all: Boolean, busy: String
 
 // ------------------------------------------------------------------ small parts
 
-private fun badgeName(kind: String) = if (kind == "identity") "ID badge" else if (kind == "person") "Blue badge" else "${verifiedLabel(kind)} badge"
+private fun badgeName(kind: String) = if (kind == "identity") "ID tick" else if (kind == "person") "Blue tick" else "${verifiedLabel(kind)} tick"
 
 /** What a request asks for, in words. */
 private fun wants(kind: String) = "Wants the ${badgeName(kind).replaceFirstChar { if (kind == "identity") it else it.lowercaseChar() }}"

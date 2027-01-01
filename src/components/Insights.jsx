@@ -98,7 +98,7 @@ export function StaffWork({ Log }) {
           <div key={w.actor_id}>
             <button className="ins-staff" aria-expanded={open === w.actor_id} onClick={() => setOpen(open === w.actor_id ? null : w.actor_id)}>
               <Avatar profile={{ id: w.profile_id, display_name: w.name, avatar_url: w.avatar }} size={44} />
-              <span className="grow"><strong>{w.name}</strong><span className="muted small block">{w.role ? t(`role_${w.role}`) : t('work_left')}{w.last_at ? ` · ${t.ago(w.last_at)}` : ''}</span></span>
+              <span className="grow"><strong>{w.name}</strong><span className="muted small block">{w.role ? t(`job_${w.role}`) : t('work_left')}{w.last_at ? ` · ${t.ago(w.last_at)}` : ''}</span></span>
               <span className="ins-total"><strong>{w.total}</strong><span className="muted small">{t(w.total === 1 ? 'work_action' : 'work_actions')}</span></span>
             </button>
             {open === w.actor_id && (

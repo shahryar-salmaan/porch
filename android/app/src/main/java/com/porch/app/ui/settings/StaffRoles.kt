@@ -40,37 +40,16 @@ import kotlinx.coroutines.launch
 /** The staff roles somebody can be given, as in STAFF.md. There is one owner, and nobody can be made owner. */
 internal val STAFF_ROLES = listOf(
     Pick("", "None", "Not staff"),
-    Pick("support", "Support", "Sees numbers, people and reports. Can't change anything"),
-    Pick("moderator", "Moderator", "Handles reports, removes posts and comments, stops someone's messages, comments or posts, suspends people"),
-    Pick("safety", "Safety lead", "A moderator who can also ban for good"),
-    Pick("verifier", "Badge reviewer", "Checks requests for the verified badge"),
-    Pick("community", "Community manager", "Messages to everyone, and how much a post shows"),
-    Pick("bots", "Bot reviewer", "Decides which bots may post and read (on the website)"),
-    Pick("admin", "Admin", "Almost everything: bans, verification, staff, the audit log"),
+    Pick("support", "Support Specialist", "Reads reports and answers problem reports"),
+    Pick("moderator", "Trust & Safety Officer", "Handles reports, removes posts and comments, limits and suspends people"),
+    Pick("safety", "Head of Trust & Safety", "The same, and can also ban for good"),
+    Pick("reviewer", "Integrity Manager", "Checks verified tick requests and answers appeals"),
+    Pick("verifier", "Verification Officer", "Only checks requests for a verified tick"),
+    Pick("appeals", "Appeals Officer", "Only answers people who ask to look again at a limit, suspension or ban"),
+    Pick("community", "Communications Manager", "Messages to everyone, and how much a post shows"),
+    Pick("bots", "Bot Platform Manager", "Decides which bots may post and read (on the website)"),
+    Pick("admin", "Operations Director", "Almost everything: bans, verification, staff, the audit log"),
 )
-/** The powers the owner can give one person or take away, in plain words. The same list is in the database (146). */
-internal val STAFF_POWERS = listOf(
-    Pick("reports.view", "See reports", "Also reported messages, never other chats"),
-    Pick("reports.resolve", "Close reports"),
-    Pick("content.remove", "Remove posts and comments", "Also stories and reported messages"),
-    Pick("users.restrict", "Limit messages, comments or posts", "Stop only one of them, for some days or until lifted"),
-    Pick("notice.send", "Message as Porch", "Write to one person or page; they see Porch, not the name"),
-    Pick("problems.handle", "Answer problem reports", "What people send in Settings → Report a problem"),
-    Pick("users.suspend", "Suspend people", "For up to 30 days"),
-    Pick("users.ban", "Ban for good"),
-    Pick("verification.review", "Check badge requests", "Never the ID pictures: only you open those"),
-    Pick("badges.manage", "Give and take badges", "The ones to collect, like Bug hunter. Only you, unless you turn this on"),
-    Pick("content.boost", "Reach in For You", "Show a post or person more or less"),
-    Pick("bots.review", "Look after bots"),
-    Pick("announce.send", "Message everyone", "It goes to every phone"),
-)
-/** Only with the admin role; the owner can take them away from one admin. */
-internal val ADMIN_POWERS = listOf(
-    Pick("users.email", "See email addresses"),
-    Pick("audit.view", "Read the audit log"),
-    Pick("roles.manage", "Choose staff", "Everyone but admins"),
-)
-
 internal fun roleLabel(role: String?) = if (role == "owner") "Owner" else STAFF_ROLES.firstOrNull { it.key == role.orEmpty() }?.label ?: role.orEmpty()
 
 /** The roles you may give someone who has [current] now; none when you can't change them. The database checks it again. */
@@ -86,17 +65,16 @@ internal fun rolesToGive(current: String?, can: (String) -> Boolean): List<Pick>
 internal fun ConfirmRole(id: String, name: String, role: String, onClose: () -> Unit, onDone: () -> Unit) {
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
-    val a = if (role == "admin") "an admin" else if (role == "support") "support staff" else "a ${roleLabel(role).lowercase()}"
     PorchDialog(
         onDismissRequest = { if (!busy) onClose() },
-        title = { Text(if (role.isEmpty()) "Remove $name from staff?" else "Make $name $a?") },
+        title = { Text(if (role.isEmpty()) "Remove $name from staff?" else "Make $name ${roleLabel(role)}?") },
         text = { Text(if (role.isEmpty()) "They lose every staff tool at once. Their account stays as it is." else STAFF_ROLES.first { it.key == role }.text + ". It covers all their profiles, and you can take it away any time.") },
         confirmButton = {
             DialogConfirm(danger = role.isEmpty(), enabled = !busy, onClick = {
                 busy = true
                 scope.launch {
                     attempt { Repo.setStaffRole(id, role.ifEmpty { null }) }
-                        .onSuccess { AppState.toast(if (role.isEmpty()) "$name is no longer staff" else "$name is now $a"); onDone(); onClose() }
+                        .onSuccess { AppState.toast(if (role.isEmpty()) "$name is no longer staff" else "$name is now ${roleLabel(role)}"); onDone(); onClose() }
                         .onFailure { AppState.toast(Errors.message(it)) }
                     busy = false
                 }
@@ -127,7 +105,7 @@ internal fun StaffTeam(onOpenProfile: (String) -> Unit) {
     }
     person?.let { p ->
         PorchSheet(p.displayName.orEmpty(), "Pick what they can do in Porch.", onDismiss = { person = null }) { close ->
-            if (p.role != null && me.staffRole == "owner") ItemRow("Choose what they may do", if (p.custom) "Changed by you" else "The usual for ${roleLabel(p.role).lowercase()}", PorchIcons.Settings) { close { person = null; powers = p } }
+            if (p.role != null && me.staffRole == "owner") ItemRow("Choose what they may do", if (p.custom) "Changed by you" else "The usual for ${roleLabel(p.role)}", PorchIcons.Settings) { close { person = null; powers = p } }
             PickList(rolesToGive(p.role, me::can).filter { p.role != null || it.key.isNotEmpty() }, p.role ?: "-") { r -> close { person = null; if (r != p.role) asking = p to r } }
         }
     }
@@ -152,34 +130,5 @@ internal fun StaffTeamBody(rows: List<StaffMember>?, failed: String?, me: String
                 Text(roleLabel(s.role) + if (s.custom) " *" else "", Modifier.padding(start = Space.sm), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-    }
-}
-
-/** The owner's switches for one person on the team. Saved together, with the button. */
-@Composable
-private fun PowersSheet(p: StaffMember, onDismiss: () -> Unit, onSaved: () -> Unit) {
-    val scope = rememberCoroutineScope()
-    var on by remember { mutableStateOf(p.permissions.toSet()) }
-    var busy by remember { mutableStateOf(false) }
-    PorchSheet(p.displayName.orEmpty(), "${roleLabel(p.role)}. Private chats, IDs, coins and safety reviews always stay with you.", onDismiss = onDismiss) { close ->
-        PowersBody(p, on, busy, onChange = { on = it }) {
-            busy = true
-            scope.launch {
-                attempt { Repo.setStaffPowers(p.id.orEmpty(), if (on == p.usual.toSet()) null else on.toList()) }
-                    .onSuccess { AppState.toast("Saved. They see it the next time they open Porch."); close(onSaved) }.onFailure { AppState.toast(Errors.message(it)) }
-                busy = false
-            }
-        }
-    }
-}
-
-@Composable
-internal fun PowersBody(p: StaffMember, on: Set<String>, busy: Boolean, onChange: (Set<String>) -> Unit, onSave: () -> Unit) = Column(Modifier.fillMaxWidth()) {
-    (STAFF_POWERS + if (p.role == "admin") ADMIN_POWERS else emptyList()).forEach { w ->
-        ToggleRow(w.label, w.key in on, w.text, enabled = !busy) { yes -> onChange(if (yes) on + w.key else on - w.key) }
-    }
-    Row(Modifier.fillMaxWidth().padding(horizontal = Space.lg, vertical = Space.md), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp)) {
-        androidx.compose.material3.OutlinedButton(onClick = { onChange(p.usual.toSet()) }, enabled = !busy && on != p.usual.toSet(), modifier = Modifier.weight(1f)) { Text("The usual") }
-        androidx.compose.material3.Button(onClick = onSave, enabled = !busy && on != p.permissions.toSet(), modifier = Modifier.weight(1f)) { Text("Save") }
     }
 }

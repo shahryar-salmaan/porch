@@ -384,7 +384,7 @@ export function StoryViewer({ groups, start, onClose, startStory = null }) {
         <StoryFace group={group} si={si} progress={progress} away={-turn} bare={bare} film={film} onPhoto={() => setReady((r) => (r[storyId] ? r : { ...r, [storyId]: true }))}
           stage={{ onPointerDown: stageDown, onPointerMove: stageMove, onPointerUp: stageUp, onPointerCancel: stageUp }}
           buttons={<>
-            {!mine && (can('content.remove') || viewAs) && (
+            {!mine && (can('stories.remove') || viewAs) && (
               <span className="story-more">
                 <button type="button" className="story-close" aria-label={t('more')} aria-expanded={menu} onClick={() => setMenu((v) => !v)}><Icon name="more" size={22} /></button>
                 {menu && <button type="button" className="story-menu" onClick={() => { setMenu(false); staffRemove(); }}><Icon name="trash" size={17} /> {t('removeStoryStaff')}</button>}

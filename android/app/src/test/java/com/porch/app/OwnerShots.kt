@@ -20,6 +20,7 @@ import com.porch.app.ui.profile.ReasonStep
 import org.junit.Before
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import com.porch.app.ui.settings.PowersBody as powersBodyOf
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
@@ -34,6 +35,25 @@ class OwnerShots {
     private val nadia get() = Fake.me.copy(id = "9", username = "nadia", displayName = "Nadia Rahman")
 
     /** Porch's own emoji in names, last lines, chips and badges. The pictures are fetched first, or the photo is taken too early. */
+    /** The chat with yourself: first in New chat, and how it starts. */
+    @Test @Config(sdk = [35], qualifiers = "w360dp-h520dp-xxhdpi") fun messageYourself() {
+        Fake.signIn()
+        val me = com.porch.app.data.AppState.me!!
+        val row = com.porch.app.data.ChatSummary(id = "c", kind = "direct", otherId = me.id, otherName = "Nadia Rahman")
+        org.junit.Assert.assertTrue(row.withMe); assertEquals("Nadia Rahman (You)", row.title)
+        org.junit.Assert.assertFalse(row.copy(otherId = "someone").withMe)
+        val people = listOf(com.porch.app.ui.chats.PickedPerson(me.id, "Nadia Rahman (You)", null, "nadia"), com.porch.app.ui.chats.PickedPerson("r", "Rafi Ahmed", null, "rafi"))
+        shot("message-yourself-new") { Column(Modifier.padding(top = 12.dp)) { com.porch.app.ui.chats.NewChatBody("", {}, com.porch.app.ui.chats.PeopleFound(people, false, null), null, {}) {} } }
+        shot("message-yourself") { Column(Modifier.padding(top = 60.dp)) { com.porch.app.ui.chats.ChatIntro(me.id, "Nadia Rahman (You)", null, "nadia", null, false, null, null, myself = true) } }
+    }
+
+    /** Somebody opened a group chat's secret link. */
+    @Test @Config(sdk = [35], qualifiers = "w360dp-h420dp-xxhdpi") fun groupLink() {
+        val g = com.porch.app.data.LinkedChat("ab12ab12ab12ab12ab12", "Weekend trips", null, false, 12)
+        for (dark in listOf(false, true)) shot("group-link", dark) { androidx.compose.foundation.layout.Box(Modifier.padding(top = 24.dp)) { com.porch.app.ui.chats.JoinChatBody(g, false, false) {} } }
+        shot("group-link-ask") { androidx.compose.foundation.layout.Box(Modifier.padding(top = 24.dp)) { com.porch.app.ui.chats.JoinChatBody(g.copy(approval = true), false, false) {} } }
+    }
+
     @Test fun emojiEverywhere() {
         val app = org.robolectric.RuntimeEnvironment.getApplication()
         kotlinx.coroutines.runBlocking { listOf("📚", "😊", "🍛", "🔥").forEach { e ->
@@ -83,16 +103,31 @@ class OwnerShots {
         shot("staff-team", dark) { com.porch.app.ui.settings.StaffTeamBody(listOf(s("Samir", "owner"), s("Nadia Rahman", "admin"), s("Rafi", "safety"), s("Mim", "community").copy(custom = true), s("Tisha", "support")), null, "Samir", { true }, {}, {}, {}, {}) }
     }
 
-    @Test fun staffPowers() = shot("staff-powers", true) {
-        val usual = listOf("stats.view", "users.view", "roles.view", "verification.review", "badges.manage")
-        com.porch.app.ui.settings.PowersBody(com.porch.app.data.StaffMember("m", "mim", "Mim", role = "verifier", permissions = usual, usual = usual), usual.toSet() + "bots.review", false, {}, {})
+    @androidx.compose.runtime.Composable
+    private fun androidx.compose.foundation.layout.ColumnScope.powersShot(p: com.porch.app.data.StaffMember, on: Set<String>, open: String?) {
+        androidx.compose.material3.Text(p.displayName.orEmpty(), style = androidx.compose.material3.MaterialTheme.typography.titleLarge)
+        powersBodyOf(p, on, if (open == null) 30 else 7, false, open, {}, {}, {})
+    }
+
+    @Test fun staffPowers() = listOf(false to null, true to "People").forEach { (dark, open) -> shot("staff-powers-" + (open ?: "closed"), dark) {
+        val usual = listOf("stats.view", "users.view", "roles.view", "reports.view", "reports.messages", "reports.resolve", "content.remove", "comments.remove", "stories.remove", "messages.remove", "users.restrict", "users.suspend", "notice.send")
+        androidx.compose.foundation.layout.Column { powersShot(com.porch.app.data.StaffMember("m", "mim", "Mim Akter", role = "moderator", permissions = usual, usual = usual), usual.toSet() - "stories.remove" + "appeals.handle", open) }
+    } }
+
+    /** The same examples as in tests/staff-powers.test.mjs. */
+    @Test fun powersThatNeedEachOther() {
+        fun f(on: Set<String>, key: String, yes: Boolean) = com.porch.app.ui.settings.turnPower(on, key, yes)
+        org.junit.Assert.assertEquals(setOf("users.view", "users.suspend"), f(emptySet(), "users.suspend", true))
+        org.junit.Assert.assertEquals(setOf("appeals.handle"), f(setOf("users.view", "users.ban", "users.email", "appeals.handle"), "users.view", false))
+        org.junit.Assert.assertEquals(setOf("reports.view"), f(setOf("reports.view", "messages.remove"), "messages.remove", false))
+        org.junit.Assert.assertEquals(setOf("appeals.handle"), f(emptySet(), "appeals.handle", true))
     }
 
     @Test fun whoMayGiveWhichRole() {
         val owner = { _: String -> true }; val admin = { p: String -> p == "roles.manage" }; val mod = { _: String -> false }
         fun keys(now: String?, can: (String) -> Boolean) = com.porch.app.ui.settings.rolesToGive(now, can).map { it.key }
-        org.junit.Assert.assertEquals(listOf("", "support", "moderator", "safety", "verifier", "community", "bots", "admin"), keys(null, owner))
-        org.junit.Assert.assertEquals(listOf("", "support", "moderator", "safety", "verifier", "community", "bots"), keys("support", admin))
+        org.junit.Assert.assertEquals(listOf("", "support", "moderator", "safety", "reviewer", "verifier", "appeals", "community", "bots", "admin"), keys(null, owner))
+        org.junit.Assert.assertEquals(listOf("", "support", "moderator", "safety", "reviewer", "verifier", "appeals", "community", "bots"), keys("support", admin))
         org.junit.Assert.assertEquals("an admin can't change an admin", emptyList<String>(), keys("admin", admin))
         org.junit.Assert.assertEquals("nobody can change the owner", emptyList<String>(), keys("owner", owner))
         org.junit.Assert.assertEquals(emptyList<String>(), keys(null, mod))

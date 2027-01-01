@@ -1,4 +1,4 @@
-import { atName } from './publicPage.js';
+import { atName, chatLinkAt, groupAt } from './publicPage.js';
 import { APP } from '../config.js';
 
 // Links to Porch itself, sent in a chat. The app does the same: `sharedProfileName` in SendPost.kt.
@@ -11,6 +11,10 @@ export function porchPlace(url) {
     const u = new URL(url);
     if (!HOSTS.includes(u.host) && u.host !== here()) return null;
     const name = atName(u.pathname); // their public page, porch.bd/@nadia
+    const group = groupAt(u.pathname); // a group, porch.bd/g/old-dhaka-walks
+    if (group && !u.hash) return `#/g/${group}`;
+    const secret = chatLinkAt(u.pathname);
+    if (secret && !u.hash) return `#/j/${secret}`;
     return name && !u.hash ? `#/u/${name}` : u.hash.startsWith('#/') ? u.hash : null;
   } catch { return null; }
 }
@@ -27,5 +31,5 @@ export const sharedProfileName = (body) => (/^https?:\/\/\S+$/.test((body || '')
 export function porchLabel(url) {
   const place = porchPlace(url);
   const name = nameIn(place);
-  return name ? `@${name}` : place ? `${APP.name} ${{ p: 'post', g: 'group' }[place.split('/')[1]] || 'link'}` : null;
+  return name ? `@${name}` : place ? `${APP.name} ${{ p: 'post', g: 'group', j: 'group chat' }[place.split('/')[1]] || 'link'}` : null;
 }

@@ -105,8 +105,8 @@ internal val AUDIT_KINDS: Map<String, AuditKind> = mapOf(
     "bot.access_reviewed" to AuditKind("people", PorchIcons.Bot, "Reviewed what the bot {who} can do"),
     "verification.approved" to AuditKind("badges", PorchIcons.Verified, "Verified {who}"),
     "verification.declined" to AuditKind("badges", PorchIcons.Verified, "Declined {who}'s verification request"),
-    "verification.kept" to AuditKind("badges", PorchIcons.Verified, "Rechecked {who}'s badge and kept it"),
-    "verification.removed" to AuditKind("badges", PorchIcons.Verified, "Removed {who}'s verified badge"),
+    "verification.kept" to AuditKind("badges", PorchIcons.Verified, "Rechecked {who}'s tick and kept it"),
+    "verification.removed" to AuditKind("badges", PorchIcons.Verified, "Removed {who}'s verified tick"),
     "verification.id_opened" to AuditKind("look", PorchIcons.Eye, "Opened the ID {who} sent"),
     "verification.id_cleanup" to AuditKind("badges", PorchIcons.Trash, "Deleted leftover ID pictures"),
     "verification.set" to AuditKind("badges", PorchIcons.Verified, "Changed {who}'s verification"),
@@ -170,7 +170,7 @@ internal fun auditDetail(r: AuditRow): String {
         "username.reserved", "username.released" -> return s("word")   // as it is, no capital
         "bot.paused" -> s("reason") + if (s("hours").isBlank()) " · until resumed" else " · ${s("hours")} h"
         "bot.access_reviewed" -> s("what") + if (s("approved") == "yes") " · approved" else " · declined"
-        "verification.approved", "verification.declined", "verification.kept", "verification.removed" -> s("kind").let { if (it.isBlank()) "" else if (it == "identity") "ID badge" else "$it badge" }
+        "verification.approved", "verification.declined", "verification.kept", "verification.removed" -> s("kind").let { if (it.isBlank()) "" else if (it == "identity") "ID tick" else "$it tick" }
         else -> listOf("kind", "name", "group", "title", "body", "key", "boost", "reach").firstNotNullOfOrNull { k -> s(k).ifBlank { null } }.orEmpty()
     }.replaceFirstChar { it.uppercase() }
 }
@@ -391,8 +391,8 @@ private fun OwnerOnLine(r: AuditRow, onUndone: () -> Unit) {
 
 internal fun undoWords(r: AuditRow): String = when (r.action) {
     "content.post_removed", "content.comment_removed", "report.remove" -> "It comes back where it was, and the person is told. Its reactions and comments don't come back."
-    "verification.removed" -> "The badge comes back, and the person is told."
-    "verification.approved" -> "The badge is taken away."
+    "verification.removed" -> "The tick comes back, and the person is told."
+    "verification.approved" -> "The tick is taken away."
     "user.suspended", "user.banned" -> "They can use Porch again at once."
     "user.unbanned" -> "They are locked out again, the way they were."
     "coins.given" -> "The coins are taken back, if they still have them."

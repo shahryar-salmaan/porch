@@ -1,28 +1,33 @@
 # Staff roles
 
-Porch has eight staff roles, one for each kind of job. Roles belong to an **account** (so they cover all of that person's profiles).
+Porch has ten staff roles, one for each kind of job. Roles belong to an **account** (so they cover all of that person's profiles).
 Everything is checked by the database, not by the app, so hiding a button never gives or takes away power.
 
-| Role | For whom | What they can do |
+| Title | In the database | What they can do |
 | --- | --- | --- |
-| **Owner** | You, only one | Everything, also what is listed under "Only the owner" |
-| **Admin** | Your right hand | Almost everything: bans, verified badges, bots, staff (not admins), email addresses, the audit log, messages to everyone |
-| **Safety lead** | Someone you trust with hard cases | All a moderator does, and banning for good |
-| **Moderator** | Keeps things friendly | Reports; removing posts, comments and reported messages; limits; suspending up to 30 days |
-| **Badge reviewer** | Checks who is who | Badge requests, the recheck list, messages as Porch. Never sees ID pictures |
-| **Community manager** | News and events | Messages to everyone, how much a post or person shows in For You, reading reports |
-| **Bot reviewer** | Bots | Watches over bots: what each one does, pausing it, what it may do; reading reports |
-| **Support** | Helps people | Looks people up and reads reports; can't change anything |
+| **Owner** | `owner` | Everything, also what is listed under "Only the owner". Only one |
+| **Operations Director** | `admin` | Almost everything: bans, appeals, verified ticks, bots, staff (not other Operations Directors), email addresses, the audit log, messages to everyone |
+| **Head of Trust & Safety** | `safety` | All a Trust & Safety Officer does, and banning for good |
+| **Trust & Safety Officer** | `moderator` | Reports; removing posts, comments, stories and reported messages; limits; suspending up to 30 days |
+| **Integrity Manager** | `reviewer` | Verified tick requests and appeals together, for a small team |
+| **Verification Officer** | `verifier` | Verified tick requests, the recheck list, messages as Porch. Never sees ID pictures |
+| **Appeals Officer** | `appeals` | Appeals, messages as Porch |
+| **Communications Manager** | `community` | Messages to everyone, how much a post or person shows in For You, reading reports |
+| **Bot Platform Manager** | `bots` | Watches over bots: what each one does, pausing it, what it may do; reading reports |
+| **Support Specialist** | `support` | Looks people up, reads reports, answers problem reports |
 
-Everyone on the team sees the overview numbers, can look people up and sees who is on the team.
+Further down, "moderator" and "admin" mean these roles.
 
-**Single powers (database update 146).** The owner can give one person a power beside their role, or take one away:
-Staff → tap the person → *Choose what they may do* (on the website: *What they may do*). For example a Badge reviewer who also
-approves bots, or an Admin who can't ban. Changing someone's role starts again with the usual powers of the new one.
-Email addresses, the audit log and choosing staff come only with the Admin role.
+**Single powers (database updates 146 and 194).** The owner can give one person a power beside their role, or take one away:
+Staff → tap the person → *Choose what they may do* (on the website: *What they may do*). For example a Trust & Safety Officer who
+can't remove stories, or one who can suspend for a week at most. Changing someone's role starts again with the usual powers of
+the new one. Only choosing staff comes only with the Operations Director role.
+
+**Appeals** are a power of their own: whoever limits or suspends people doesn't see them, unless you switch it on. Nobody
+answers an appeal about a decision they took themselves (except the owner).
 
 **Only the owner**, never to be given to anyone: safety reviews of chats and "See as them", ID pictures, the government and
-Porch Staff badges, giving coins, making admins, Porch's rules, correcting other people's posts, and the names of who is active or calls the most.
+Porch Staff ticks, giving coins, making admins, Porch's rules, correcting other people's posts, and the names of who is active or calls the most.
 
 Rules the database enforces:
 

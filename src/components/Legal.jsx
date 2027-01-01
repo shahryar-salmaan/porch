@@ -6,7 +6,7 @@ function RecoveryText({ name }) { const t = useT(); return <li>{t(name)}</li>; }
 // Terms of Service and Privacy Policy. Plain words on purpose.
 // When you change either one in a way that matters, bump TERMS_VERSION (src/config.js) and
 // the date: new accounts record which version they agreed to.
-const UPDATED = '1 January 2027';
+const UPDATED = '2 January 2027';
 
 function Page({ title, signedIn, children }) {
   const t = useT();
@@ -77,16 +77,16 @@ export function Terms({ signedIn }) {
       <p>The owner may also correct or remove content for support, safety and maintenance. This is recorded. {app} never signs in as you or writes in your name.</p>
       <p>We may share information with the police or courts when Bangladeshi law requires it, or to protect someone from serious harm.</p>
 
-      <h2>5. Verification, badges and pages</h2>
-      <p>There are two ways to get a verified badge:</p>
+      <h2>5. Verification and pages</h2>
+      <p>There are two ways to get a verified tick:</p>
       <ul>
-        <li><strong>With a link that shows who you are:</strong> for creators, public figures and businesses (blue), news and media (red), organizations such as charities, schools and clubs (purple), and government offices and officials (grey). Our team may message you on {app} about your request; they never ask for a password, code, money or your ID in a chat. (Gold is for {app}'s own official accounts, and the orange badge with the {app} logo shows that someone is on our team.)</li>
+        <li><strong>With a link that shows who you are:</strong> for creators, public figures and businesses (blue), news and media (red), organizations such as charities, schools and clubs (purple), and government offices and officials (grey). Our team may message you on {app} about your request; they never ask for a password, code, money or your ID in a chat. (Gold is for {app}'s own official accounts, and the orange tick with the {app} logo shows that someone is on our team.)</li>
         <li><strong>With an official ID (green):</strong> for anyone who wants to show they are really who they say. You apply with an official ID, such as a government ID, or the owner of {app} checks it with you directly, for example in person. It means that we compared the ID with your profile. It doesn't mean that we recommend you or vouch for what you post.</li>
       </ul>
       <p>
         Send only your own, real ID, and only through Settings → Verification; {app} never asks for it in a chat or by email. The privacy policy says who can see it and when it is
-        deleted. Badges are given at our discretion. We recheck them from time to time, also when you change your name, and can remove one that
-        doesn't fit any more, was given by mistake or is misused. We tell you if a recheck removes yours, and you can apply again. Badges are never sold.
+        deleted. Ticks are given at our discretion. We recheck them from time to time, also when you change your name, and can remove one that
+        doesn't fit any more, was given by mistake or is misused. We tell you if a recheck removes yours, and you can apply again. Ticks are never sold.
       </p>
 
       <p>
@@ -155,13 +155,13 @@ export function Privacy({ signedIn }) {
         <li><strong>Disappearing messages:</strong> a chat can set a timer for new text, starting when it is sent. Expired messages are hidden and their text is cleared from the conversation. Messages reported before expiry may be retained as safety evidence. Recipients can still copy or screenshot text, and backups can retain copies under their normal retention schedule.</li>
         <li><strong>Ignored chats:</strong> we remember which chats each profile ignores so we can put them in a separate inbox and silence their alerts.</li>
         <li><strong>Saved posts:</strong> we store which posts each profile saves so it can open them again. Your list is private and only includes posts that profile can still see.</li>
-        <li><strong>Verification:</strong> if you apply for a badge, what you write, your link and our decision. For the ID badge, also one or two photos of an official ID, and only if you choose to apply. They are kept apart from other photos, where only you and the owner of {app} can open them, never moderators, admins or other people. The owner needs a fresh security code, and each opening is recorded. We use them only to check that it's you, and delete them before we answer your request, or when you take it back or delete your account. Afterwards we keep only that you were checked, not the ID or its number. You can cover the ID number.</li>
+        <li><strong>Verification:</strong> if you apply for a verified tick, what you write, your link and our decision. For the ID tick, also one or two photos of an official ID, and only if you choose to apply. They are kept apart from other photos, where only you and the owner of {app} can open them, never moderators, admins or other people. The owner needs a fresh security code, and each opening is recorded. We use them only to check that it's you, and delete them before we answer your request, or when you take it back or delete your account. Afterwards we keep only that you were checked, not the ID or its number. You can cover the ID number.</li>
         <li><strong>When and how long you use {app}:</strong> when your app was last open, and how many minutes a day it is open (kept until you delete your account). Other people see when you were active only if your settings let them, and never how long. Staff see totals. The owner of {app} can also see who is active and how much each account uses {app} (time, how many posts, comments and messages, and how many calls and how long), to run it, spot misuse, and decide on things like staff roles and thank-you coins. Choosing Invisible, or letting no one see your status, hides it from other people, not from the owner.</li>
         <li><strong>Feed use:</strong> which posts appeared on your screen and for how long, and how many minutes a day you spend in the feed. We use this only to choose what "For you" shows (for example, to move posts you've already seen down or leave them out) and as totals for running {app}. If you say Interested or Not interested about a post, we keep that answer for the same reason; it counts for 90 days. No one else can see your list or your answers.</li>
         <li><strong>Roughly where you are:</strong> the country, region and city that your internet connection seems to come from, checked about once a week. It is a guess and can be wrong. It never comes from your phone's position (GPS), and we don't keep the internet address for this. Only the latest one is kept.</li>
         <li><strong>Gender:</strong> only if you tell us, and you can choose "Prefer not to say", change it or take it away in Edit profile, where you also choose who sees it. If you told us before it could be on a profile, that answer is only counted in our totals.</li>
         <li><strong>Totals:</strong> we count things like country, city, age group, gender, language, app and what people use, to understand who {app} is for and make it better. The owner of {app} sees these as numbers, not as a list of people.</li>
-        <li><strong>Limits and appeals:</strong> if we limit, suspend or ban an account, we keep what was decided, why and by whom, and your appeal with our answer. You see the reason and can appeal once for each decision, from the line at the top of Home. Only staff who take such decisions can read appeals. They are deleted with your account.</li>
+        <li><strong>Limits and appeals:</strong> if we limit, suspend or ban an account, we keep what was decided, why and by whom, and your appeal with our answer. You see the reason and can appeal once for each decision, from the line at the top of Home. Only the owner and the staff who answer appeals can read them. They are deleted with your account.</li>
         <li><strong>Problem reports:</strong> what you write in "Report a problem", the screenshots you add, and your app version and device. If the Android app closes unexpectedly, it asks before sending the technical details of what failed. Only you, the owner and the staff who answer reports can see them. They are kept until we delete the report or you delete your account.</li>
         <li><strong>Removed posts and comments:</strong> when our team removes one, a copy is kept for 30 days, only so the owner of {app} can put it back if it was a mistake.</li>
         <li><strong>Technical:</strong> a notification token for your phone, the app version, the kind of phone or browser and its language, and basic logs needed to keep the service secure.</li>
@@ -203,6 +203,8 @@ export function Privacy({ signedIn }) {
       <h2>Who can see what</h2>
       <ul>
         <li>Posts go to the audience you pick (everyone, friends, a custom list or a group). A private profile shows its posts only to friends and approved followers.</li>
+        <li>A group's link (porch.bd/g/ and its name) can be opened by anyone too. It shows the group's name, cover, number of members and, for public groups, what it is about; never who is in it or what they write.</li>
+        <li>Members of a group chat can make a secret link to invite people (porch.bd/j/ and a code). Whoever has it sees the chat's name, picture and number of people, and can join, or ask to. Messages are seen only after joining. An admin can stop the link at any time.</li>
         <li>Your public page (porch.bd/@ and your username) can be opened by anyone, also without an account. It shows your name, pictures, bio, number of followers, the style you wear, and only the details and latest posts you share with everyone. It never shows your gender, birthday, relationship, test results, friends, stories or comments. Private profiles have no public page. We ask search engines not to list these pages, and you can turn yours off in Settings → Privacy.</li>
         <li>Chats are seen only by the people in them. A safety review (see below) is the only exception. The owner can also see how many messages an account sends and in how many chats, but not to whom or what they say. A message you forward is marked as forwarded, without saying who wrote it first.</li>
         <li>Moderators see content that has been reported to them.</li>

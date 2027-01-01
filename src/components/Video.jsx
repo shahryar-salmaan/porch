@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { APP } from '../config.js';
 import { files } from '../lib/files.js';
 import { useT } from '../lib/i18n.jsx';
-import { watchVideo } from '../lib/autoPlay.js';
+import { stopsOutOfSight, watchVideo } from '../lib/autoPlay.js';
 import { isPostVideo, videoClock, videoEnded } from '../lib/videos.js';
 import { showError, toast } from '../lib/feedback.jsx';
 import { useAttachment } from '../lib/attachment.js';
@@ -35,6 +35,7 @@ export function VideoCard({ video, cover, until = false, auto = false }) {
       else if (!turn && now.current.alone) stop();
     });
   }, [auto, ended, video.name]);
+  useEffect(() => (src && !alone && film.current ? stopsOutOfSight(film.current) : undefined), [src, alone]);
   async function play(e) {
     e.stopPropagation();
     if (ended) return toast(t('videoEndedWhy'));

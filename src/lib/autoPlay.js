@@ -32,6 +32,27 @@ export function pickVideo(places, screen) {
   return best;
 }
 
+// Only one video is heard at a time: when one starts with sound, or its sound is turned on, every other one that can be heard stops.
+if (typeof document !== 'undefined') {
+  const alone = (e) => {
+    const on = e.target;
+    if (on?.tagName !== 'VIDEO' || on.muted || on.paused) return;
+    for (const v of document.querySelectorAll('video')) if (v !== on && !v.paused) v.pause();
+  };
+  document.addEventListener('play', alone, true);
+  document.addEventListener('volumechange', alone, true);
+}
+
+/** A video you listen to stops when you scroll it away (not in full screen or the browser's small window). Returns how to end this. */
+export function stopsOutOfSight(video) {
+  if (typeof IntersectionObserver === 'undefined') return () => {};
+  const look = new IntersectionObserver(([seen]) => {
+    if (seen.intersectionRatio < 0.25 && !video.paused && document.fullscreenElement !== video && document.pictureInPictureElement !== video) video.pause();
+  }, { threshold: [0, 0.25] });
+  look.observe(video);
+  return () => look.disconnect();
+}
+
 const cards = new Map();   // element -> tells the card whether its turn has come
 let chosen = null; let timer = 0;
 

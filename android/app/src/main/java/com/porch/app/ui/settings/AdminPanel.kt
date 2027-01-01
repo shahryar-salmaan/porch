@@ -469,7 +469,8 @@ private fun ReasonDialog(title: String, onDone: (String?) -> Unit) {
 /** Admin → Posts: the newest posts or comments (or search them); remove what breaks the rules. */
 @Composable
 fun AdminContent(onOpenProfile: (String) -> Unit) {
-    var comments by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    val both = listOf(false to "Posts", true to "Comments").filter { AppState.me?.can(if (it.first) "comments.remove" else "content.remove") == true }
+    var comments by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(both.firstOrNull()?.first == true) }
     var q by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
     var rows by remember { mutableStateOf<List<AdminItem>?>(null) }
     var removing by remember { mutableStateOf<AdminItem?>(null) }
@@ -479,7 +480,7 @@ fun AdminContent(onOpenProfile: (String) -> Unit) {
         runCatching { Repo.adminContent(comments, q.trim()) }.onSuccess { rows = it }.onFailure { rows = emptyList(); AppState.toast(Errors.message(it)) }
     }
     Column(Modifier.padding(vertical = Space.sm)) {
-        Box(Modifier.padding(horizontal = Space.lg, vertical = 4.dp)) { Choices(listOf(false to "Posts", true to "Comments"), comments) { if (it != comments) { rows = null; comments = it } } }
+        if (both.size > 1) Box(Modifier.padding(horizontal = Space.lg, vertical = 4.dp)) { Choices(both, comments) { if (it != comments) { rows = null; comments = it } } }
         SearchBox(q, { q = it }, "Search the text")
         Column(Modifier.padding(horizontal = if (rows == null) 0.dp else Space.lg, vertical = Space.sm)) {
             val list = rows
