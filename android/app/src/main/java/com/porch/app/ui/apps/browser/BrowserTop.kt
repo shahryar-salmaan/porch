@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -175,7 +176,7 @@ internal class GoOn(val title: String, val url: String, val picture: android.gra
 
 /** A new tab: search, the pages you open often, and the one you were at. */
 @Composable
-internal fun StartPage(private: Boolean, kept: BrowserKept, onType: () -> Unit, onOpen: (String) -> Unit, onLibrary: () -> Unit, onRemove: (Mark) -> Unit, onPrivate: (() -> Unit)? = null, goOn: GoOn? = null, onGoOn: () -> Unit = {}, sync: SyncStage = SyncStage.On, onSync: () -> Unit = {}, now: Long = System.currentTimeMillis()) {
+internal fun StartPage(private: Boolean, kept: BrowserKept, onType: () -> Unit, onOpen: (String) -> Unit, onLibrary: () -> Unit, onRemove: (Mark) -> Unit, onPrivate: (() -> Unit)? = null, goOn: GoOn? = null, onGoOn: () -> Unit = {}, sync: SyncStage = SyncStage.On, onSync: () -> Unit = {}, now: Long = System.currentTimeMillis(), onDone: () -> Unit = {}, onNotOften: (String) -> Unit = {}) {
     val soft = MaterialTheme.colorScheme.onSurfaceVariant
     val card = Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(MaterialTheme.colorScheme.surfaceContainerLow)
     var taking by remember { mutableStateOf<Mark?>(null) }
@@ -206,10 +207,10 @@ internal fun StartPage(private: Boolean, kept: BrowserKept, onType: () -> Unit, 
             Icon(PorchIcons.Right, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer)
         }
         val marks = kept.marks.filter { it.folder.isEmpty() }.take(12)
-        val often = remember(kept.visits, kept.marks) { if (private) emptyList() else oftenOpened(kept.visits, kept.marks, now) }
+        val often = remember(kept.visits, kept.marks, kept.notOften) { if (private) emptyList() else oftenOpened(kept.visits, kept.marks, now).filter { siteOf(it.url, true) !in kept.notOften } }
         if (marks.isNotEmpty() || often.isNotEmpty()) Column(card.padding(horizontal = 8.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             (marks + often).chunked(4).forEach { four -> Row {
-                four.forEach { m -> Column(Modifier.weight(1f).clip(RoundedCornerShape(18.dp)).combinedClickable(onClickLabel = "Open", onLongClickLabel = if (m in kept.marks) "Remove" else null, onLongClick = if (m in kept.marks) ({ taking = m }) else null) { onOpen(m.url) }.padding(vertical = 8.dp),
+                four.forEach { m -> Column(Modifier.weight(1f).clip(RoundedCornerShape(18.dp)).combinedClickable(onClickLabel = "Open", onLongClickLabel = "Remove", onLongClick = { taking = m }) { onOpen(m.url) }.padding(vertical = 8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally) {
                     SiteLetter(m, 50, round = true)
                     Text(m.title.ifBlank { siteOf(m.url, true) }, Modifier.padding(top = 8.dp, start = 2.dp, end = 2.dp), style = MaterialTheme.typography.labelMedium, color = soft, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
@@ -217,9 +218,12 @@ internal fun StartPage(private: Boolean, kept: BrowserKept, onType: () -> Unit, 
                 repeat(4 - four.size) { Spacer(Modifier.weight(1f)) }
             } }
         }
-        if (goOn != null) Column(card.clickable(onClickLabel = "Open", onClick = onGoOn).padding(Space.lg)) {
-            Text("Continue", style = MaterialTheme.typography.titleSmall, color = soft)
-            Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (goOn != null) Column(card.clickable(onClickLabel = "Open", onClick = onGoOn).padding(start = Space.lg, end = Space.lg, top = 6.dp, bottom = Space.lg)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Continue", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = soft)
+                IconButton(onClick = onDone, Modifier.offset(x = 12.dp).size(44.dp)) { Icon(PorchIcons.Close, "Take this away", Modifier.size(20.dp), tint = soft) }
+            }
+            Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (goOn.picture != null) Image(goOn.picture.asImageBitmap(), null, Modifier.size(width = 104.dp, height = 92.dp).clip(RoundedCornerShape(16.dp)).border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(16.dp)), contentScale = ContentScale.Crop, alignment = Alignment.TopCenter)
                 else SiteLetter(Mark(goOn.url, siteOf(goOn.url, true)), 50)
                 Column(Modifier.weight(1f).padding(start = 16.dp)) {
@@ -233,7 +237,8 @@ internal fun StartPage(private: Boolean, kept: BrowserKept, onType: () -> Unit, 
             Text(if (kept.stopped == 0L) "Ads and trackers are stopped" else "${java.text.NumberFormat.getIntegerInstance(java.util.Locale.ENGLISH).format(kept.stopped)} ads and trackers stopped", Modifier.padding(start = 8.dp), style = MaterialTheme.typography.bodySmall, color = soft)
         }
     }
-    taking?.let { m -> PorchSheet(m.title, siteOf(m.url, true), onDismiss = { taking = null }) { close -> com.porch.app.ui.settings.ItemRow("Remove bookmark", icon = PorchIcons.Trash, danger = true) { close { onRemove(m) } } } }
+    taking?.let { m -> PorchSheet(m.title, siteOf(m.url, true), onDismiss = { taking = null }) { close -> if (m in kept.marks) com.porch.app.ui.settings.ItemRow("Remove bookmark", icon = PorchIcons.Trash, danger = true) { close { onRemove(m) } }
+        else com.porch.app.ui.settings.ItemRow("Don't show this site here", icon = PorchIcons.Close) { close { onNotOften(siteOf(m.url, true)) } } } }
 }
 
 @Composable

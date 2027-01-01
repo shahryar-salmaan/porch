@@ -197,8 +197,9 @@ fun BrowserScreen(onBack: () -> Unit) {
                     trouble != null -> TroublePage(trouble, siteOf(tab.troubleAt), onAgain = { w.reload(tab) }, onAnyway = { tab.letThrough = siteOf(tab.troubleAt); b.open(tab, tab.troubleAt) },
                         onOther = { openElsewhere(context, tab.troubleAt) }, onLeave = ::leavePage)
                     tab.empty -> StartPage(tab.private, store.kept, onType = { typing = true }, onOpen = { b.open(tab, it) }, onLibrary = { over = Over.Library }, onRemove = { m -> store.change { it.copy(marks = it.marks - m) }; b.sync.push() },
-                        onPrivate = if (BrowserTabs.keepsApart) ({ b.add(true) }) else null, goOn = tab.ahead ?: store.kept.visits.firstOrNull()?.takeIf { !tab.private }?.let { GoOn(it.title, it.url) },
-                        onGoOn = { if (tab.ahead != null) b.goOn(tab) else store.kept.visits.firstOrNull()?.let { b.open(tab, it.url) } }, sync = b.sync.stage, onSync = { over = Over.Phones })
+                        onPrivate = if (BrowserTabs.keepsApart) ({ b.add(true) }) else null, goOn = tab.ahead ?: store.kept.visits.firstOrNull()?.takeIf { !tab.private && it.at > store.kept.doneAt }?.let { GoOn(it.title, it.url) },
+                        onGoOn = { if (tab.ahead != null) b.goOn(tab) else store.kept.visits.firstOrNull()?.let { b.open(tab, it.url) } }, sync = b.sync.stage, onSync = { over = Over.Phones },
+                        onDone = { takenAway(b, tab) }, onNotOften = { site -> store.change { it.copy(notOften = (it.notOften + site).distinct()) } })
                 }
                 if (typing) Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).pointerInput(Unit) {}) {
                     val clips = remember { context.getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager }
@@ -335,4 +336,13 @@ fun LinksInBrowser(open: () -> Unit) = DisposableEffect(Unit) { PorchLinks.here(
 /** Opens links the usual way, or in Porch's own Browser when the person chose that. */
 class PorchUriHandler(private val context: Context, private val usual: androidx.compose.ui.platform.UriHandler) : androidx.compose.ui.platform.UriHandler {
     override fun openUri(uri: String) { if (!PorchLinks.take(context, uri)) usual.openUri(uri) }
+}
+
+/** "Continue" goes from the start page, and if the person wants, its page from the history too. */
+private fun takenAway(b: BrowserTabs, tab: Tab) {
+    val url = tab.ahead?.url ?: b.store.kept.visits.firstOrNull()?.url
+    tab.ahead = null; tab.kept = null
+    if (tab.private) return
+    b.store.change { it.copy(doneAt = System.currentTimeMillis()) }
+    if (url != null && b.store.kept.visits.any { it.url == url }) AppState.toast("Taken away", "Delete from history") { b.store.change { k -> k.copy(visits = k.visits.filter { it.url != url }) } }
 }

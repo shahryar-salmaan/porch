@@ -178,6 +178,12 @@ test('wallet: accounts, cards and the calendar (the Android app has the same exa
   assert.deepEqual(W.haveAndOwe(accounts, { a: 100, v: -40, d: 50.5, u: 9 }, 'BDT'), [150.5, 40]);
   assert.deepEqual([W.dueNext(20, '2026-12-20'), W.dueNext(15, '2026-12-20'), W.dueNext(31, '2027-02-03')], ['2026-12-20', '2027-01-15', '2027-02-28']);
   assert.equal(W.withBalance(accounts[0], 100, 200).opening, 130);
+  // the last month with something in it, in all accounts or one
+  const old = [{ account_id: 'a', happened_on: '2026-09-30' }, { account_id: 'b', to_account_id: 'c', happened_on: '2026-10-02' }, { account_id: 'a', happened_on: '2026-11-30', deleted: true }, { account_id: 'a', happened_on: '2027-01-01' }];
+  assert.equal(W.monthBefore(old, '2027-01'), '2026-10');
+  assert.equal(W.monthBefore(old, '2027-01', 'a'), '2026-09');
+  assert.equal(W.monthBefore(old, '2027-01', 'c'), '2026-10');
+  assert.equal(W.monthBefore(old, '2026-09'), null);
   const due = (day, ...paid) => W.cardsDue([{ id: 'v', name: 'Visa', kind: 'card', due_day: 31 }, { id: 'd', kind: 'card', due_day: 31 }, { id: 'n', kind: 'card' }], { v: -40, n: -5 }, paid.map((d) => e('transfer', 5, d, '', 'v')), day).map((p) => [p.next_on, p.amount]);
   assert.deepEqual([due('2026-12-20'), due('2026-12-20', '2026-12-05'), due('2026-12-20', '2026-11-30'), due('2027-02-01', '2027-01-30')], [[['2026-12-31', 40]], [['2027-01-31', 40]], [['2026-12-31', 40]], [['2027-02-28', 40]]]);
   const list = [e('expense', 30, '2026-12-02'), e('expense', 5.5, '2026-12-02', 'Rent'), e('income', 90, '2026-12-02', 'Salary'), e('transfer', 7, '2026-12-03', '', 'b'), e('expense', 1, '2026-11-30', 'Rent'), e('expense', 2, '2026-08-01', 'Fun')];

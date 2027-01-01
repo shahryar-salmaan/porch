@@ -62,6 +62,12 @@ export function spentByMonth(entries, last, n = 6) {
   for (const e of entries) if (e.kind === 'expense') { const m = e.happened_on.slice(0, 7); sums[m] = (sums[m] || 0) + Number(e.amount); }
   return Array.from({ length: n }, (_, i) => addMonths(last, i - n + 1)).map((m) => [m, round2(sums[m] || 0)]);
 }
+/** The last month before `month` with something in it (in one account, when one is open); null when there is none. */
+export function monthBefore(entries, month, account = null) {
+  let last = '';
+  for (const e of entries) if (!e.deleted && (!account || e.account_id === account || e.to_account_id === account) && e.happened_on < `${month}-01` && e.happened_on > last) last = e.happened_on;
+  return last ? last.slice(0, 7) : null;
+}
 /** Spent this month up to today against the month before up to the same day: [now, then]; null with nothing to compare. */
 export function paceOf(entries, today) {
   const month = today.slice(0, 7), before = addMonths(month, -1);

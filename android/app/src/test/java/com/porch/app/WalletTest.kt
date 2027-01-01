@@ -34,6 +34,12 @@ class WalletCardsTest {
         assertEquals("2027-02-28", com.porch.app.ui.apps.dueNext(31, java.time.LocalDate.of(2027, 2, 3)).toString())
         assertEquals(130.0, com.porch.app.ui.apps.withBalance(accounts[0].copy(opening = 30.0), 100.0, 200.0).opening, 0.0)
     }
+    @Test fun `the last month with something in it, in all accounts or one`() {
+        fun e(a: String, on: String, to: String? = null, gone: Boolean = false) = WalletEntry(a + on, "me", a, "expense", 1.0, to, happenedOn = on, deleted = gone)
+        val old = listOf(e("a", "2026-09-30"), e("b", "2026-10-02", "c"), e("a", "2026-11-30", gone = true), e("a", "2027-01-01"))
+        fun before(m: String, a: String? = null) = com.porch.app.ui.apps.monthBefore(old, java.time.YearMonth.parse(m), a)?.toString()
+        assertEquals("2026-10", before("2027-01")); assertEquals("2026-09", before("2027-01", "a")); assertEquals("2026-10", before("2027-01", "c")); assertEquals(null, before("2026-09"))
+    }
     @Test fun `a card is due until something is paid into it`() {
         val visa = WalletAccount("v", "me", "Visa", "card", dueDay = 31); val now = mapOf("v" to -40.0)
         fun due(day: java.time.LocalDate, vararg paid: String) = com.porch.app.ui.apps.cardsDue(listOf(visa, visa.copy(id = "d"), visa.copy(id = "n", dueDay = null)), now, paid.map { e("transfer", 5.0, it, "", "v") }, day).map { it.nextOn to it.amount }

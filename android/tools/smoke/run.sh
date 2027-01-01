@@ -174,7 +174,7 @@ look notification-words "Save me some cha"; tap Reply; look notification-reply "
 go friends friends "Friends"
 go notes apps/notes "Notes"; tap "New note"; look new-note "Title"; sh_ input keyevent 4; sh_ input keyevent 4
 go calendar apps/calendar "Calendar"
-go wallet apps/wallet "Wallet"; look wallet-new "How much do you have"; tap Cash; sleep 2; sh_ input text 900; sleep 2; look wallet-typing "How much do you have"; sh_ input keyevent 4; sleep 1; look wallet-typed "How much do you have"; tap Start; look wallet-home "Total balance"; tap "Add money in or out"; look wallet-entry "What for"; tap 5; tap 000; tap Food; tap Save; look wallet-spent "Where it went"; tap Cash; look wallet-account "Set balance"; sh_ input keyevent 4
+go wallet apps/wallet "Wallet"; look wallet-new "How much do you have"; tap Cash; sleep 2; sh_ input text 900; sleep 2; look wallet-typing "How much do you have"; sh_ input keyevent 4; sleep 1; look wallet-typed "How much do you have"; tap Start; look wallet-home "Total balance"; tap "Add money in or out"; look wallet-entry "What for"; tap 5; tap 000; tap Food; tap Save; look wallet-spent "Where it went"; tap Cash; look wallet-account "Set balance"; tap Edit; look wallet-edit "Mobile money"; sh_ input keyevent 4; sleep 1; sh_ input keyevent 4
 look wallet-after "Total balance"; tap "Categories and budgets"; look wallet-categories "Health"; tap "New category"; look wallet-new-category "Or an emoji of your own"; tap Cancel; sleep 1; sh_ input keyevent 4
 go games apps/games "Coin match"; tap Ludo; look how-to-play "Find a player"
 go chess game/solo:chess "Your move"; tap "e2, white pawn"; tap e4; look chess-move "e4, white pawn"; tap "Turn sounds off"; look chess-quiet "Turn sounds on"
@@ -220,6 +220,9 @@ tap_at 929 $BAR; look browser-small-menu "Minimize"; sh_ input keyevent 4; sleep
 sh_ input keyevent 4; look browser-back "Continue"
 # "Continue" opens the page again, the house goes back to the start page
 tap Continue; sleep 4; look browser-again "Browser menu"; tap_at 71 $BAR; look browser-home "Search or type an address"
+# the cross takes "Continue" away
+tap "Take this away"; sleep 2; case $(words) in *"|Continue|"*) fail "\"Continue\" is still there after taking it away.";; esac
+look browser-taken "Search or type an address"
 echo "== another account, there and back"
 sh_ am force-stop $PKG; sh_ am start -n $PKG/.MainActivity > /dev/null
 # sliding between the main tabs, at the top, where there are no photos that slide themselves

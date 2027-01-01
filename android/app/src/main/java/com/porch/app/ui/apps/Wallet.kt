@@ -146,7 +146,7 @@ fun balance(account: WalletAccount, entries: List<WalletEntry>): Double {
 }
 
 internal fun symbol(currency: String) = when (currency) { "BDT" -> "৳"; "USD" -> "$"; "EUR" -> "€"; "GBP" -> "£"; "INR" -> "₹"; "SAR" -> "SAR "; "AED" -> "AED "; "MYR" -> "RM"; else -> "$currency " }
-private val walletCurrencies = listOf("BDT", "USD", "EUR", "GBP", "INR", "SAR", "AED", "MYR", "SGD", "CAD", "AUD", "JPY")
+internal val walletCurrencies = listOf("BDT", "USD", "EUR", "GBP", "INR", "SAR", "AED", "MYR", "SGD", "CAD", "AUD", "JPY")
 
 /** Your money: accounts, what came in and went out, where it went, how months compare, and search. */
 @Composable
@@ -303,7 +303,7 @@ fun WalletScreen(onBack: () -> Unit) {
                 val thisMonth = ym == YearMonth.now()
                 val which = if (thisMonth) "this month" else "· " + ym.format(DateTimeFormatter.ofPattern("MMMM", java.util.Locale.ENGLISH))
                 if (opened != null) item(key = "account") {
-                    AccountHead(opened, now[opened.id] ?: 0.0, earned, spent, which, kindIcon(opened.kind), live.size > 1 && !opened.archived, { move(opened) }, { setting = opened }) { editingAccount = opened }
+                    AccountHead(opened, now[opened.id] ?: 0.0, earned, spent, which, kindIcon(opened.kind), live.size > 1 && !opened.archived, { move(opened) }, { setting = opened }, if (opened.archived) ({ MiniApps.accounts.put(opened.copy(archived = false)) }) else null) { editingAccount = opened }
                 } else {
                 item(key = "total") {
                     // the total, by currency
@@ -356,8 +356,8 @@ fun WalletScreen(onBack: () -> Unit) {
                 }
             }
             if (shown.isEmpty()) item(key = "none") {
-                Text(if (finding) "Nothing found." else if (searching) "Type a note, a category, an account or an amount." else if (onlyDay != null) "Nothing on this day." else "Nothing this month yet. Tap + when you spend or get money.",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(Space.lg))
+                EmptyMonth(if (finding) "Nothing found." else if (searching) "Type a note, a category, an account or an amount." else if (onlyDay != null) "Nothing on this day." else if (ym == YearMonth.now()) "Nothing this month yet. Tap + when you spend or get money." else "Nothing in this month.",
+                    if (searching || onlyDay != null || category != null) null else remember(entries, month, accountFilter) { monthBefore(entries, ym, accountFilter) }) { month = it.toString(); category = null; day = null }
             }
             if (!searching && category != null) item(key = "only") {
                 Row(Modifier.animateItem().padding(horizontal = Space.lg)) {
@@ -388,7 +388,7 @@ fun WalletScreen(onBack: () -> Unit) {
     setting?.let { a -> SetBalanceDialog(a, now[a.id] ?: 0.0, { setting = null }, MiniApps.accounts::put) }
     if (bringing) WalletImportSheet(me.id, accounts, entries, cats, main, onDismiss = { bringing = false })
     if (managing) CategoriesSheet(me.id, cats, onDismiss = { managing = false })
-    editingAccount?.let { a -> androidx.compose.runtime.key(a.id) { AccountSheet(a, entries, onAnother = { editingAccount = WalletAccount(MiniApps.newId(), me.id, "", "cash") }, onDismiss = { if (editingAccount?.id == a.id) editingAccount = null }) } }
+    editingAccount?.let { a -> androidx.compose.runtime.key(a.id) { AccountSheet(a, entries, onDismiss = { if (editingAccount?.id == a.id) editingAccount = null }) } }
 }
 
 private fun removeEntry(e: WalletEntry) {
@@ -536,6 +536,13 @@ private fun EntryRow(e: WalletEntry, names: Map<String, String>, cats: List<com.
     }
 }
 
+/** A short word standing beside its choices, so both rows of a move are in sight above the number pad. */
+@Composable
+private fun Beside(word: String?, choices: @Composable () -> Unit) = Row(verticalAlignment = Alignment.CenterVertically) {
+    if (word != null) Text(word, Modifier.width(48.dp), style = MaterialTheme.typography.labelLarge)
+    choices()
+}
+
 @Composable
 internal fun EntrySheet(start: WalletEntry, accounts: List<WalletAccount>, cats: List<com.porch.app.data.WalletCategory>, entries: List<WalletEntry>, onDismiss: () -> Unit, onSaved: (WalletEntry) -> Unit = {}) {
     var newCategory by remember { mutableStateOf(false) }
@@ -551,6 +558,7 @@ internal fun EntrySheet(start: WalletEntry, accounts: List<WalletAccount>, cats:
     val other = if (e.kind == "transfer") (accounts.firstOrNull { it.id == e.toAccountId } ?: e.toAccountId?.let { MiniApps.accounts.get(it) })?.currency?.takeIf { it != currency } else null
     val arrived = calc(arrives)
     var fee by remember { mutableStateOf("") }
+    var hasFee by remember { mutableStateOf(false) }
     var typing by remember { mutableStateOf(false) }   // the phone's keyboard is for the note: then the number pad makes room
     val focus = androidx.compose.ui.platform.LocalFocusManager.current
     @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class) val keyboard = androidx.compose.foundation.layout.WindowInsets.isImeVisible
@@ -574,18 +582,17 @@ internal fun EntrySheet(start: WalletEntry, accounts: List<WalletAccount>, cats:
                     usual.forEach { u -> AssistChip({ e = e.copy(category = u.category, note = u.note, accountId = u.accountId); amount = money(u.amount).replace(",", "") },
                         { Text("${u.note.ifBlank { u.category }.take(24)} · ${money(u.amount)}") }, leadingIcon = { SmallSign(categoryEmoji(u.category, cats)) }) }
                 }
-                if (e.kind == "transfer") Text("From", style = MaterialTheme.typography.labelLarge)
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (hasFee && e.kind == "transfer") AmountField(fee, symbol(currency), { fee = it }, label = "Fee, if it cost something")
+                Beside(if (e.kind == "transfer") "From" else null) { Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     accounts.forEach { a -> FilterChip(e.accountId == a.id, {
                         e = e.copy(accountId = a.id, toAccountId = if (e.kind != "transfer") null else e.toAccountId?.takeIf { t -> t != a.id }
                             ?: accounts.filter { it.id != a.id }.maxByOrNull { it.currency == a.currency }?.id)
                     }, { Text(a.name) }, leadingIcon = { Icon(kindIcon(a.kind), null, Modifier.size(16.dp)) }) }
-                }
+                } }
                 if (e.kind == "transfer") {
-                    Text("To", style = MaterialTheme.typography.labelLarge)
-                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        targets.forEach { a -> FilterChip(e.toAccountId == a.id, { e = e.copy(toAccountId = a.id) }, { Text(a.name) }) }
-                    }
+                    if (targets.isNotEmpty()) Beside("To") { Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        targets.forEach { a -> FilterChip(e.toAccountId == a.id, { e = e.copy(toAccountId = a.id) }, { Text(a.name) }, leadingIcon = { Icon(kindIcon(a.kind), null, Modifier.size(16.dp)) }) }
+                    } }
                     if (other != null) AmountField(arrives, symbol(other), { arrives = it }, label = "How much arrives there?")
                     if (targets.isEmpty()) Text("Add a second account to move money between them.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 } else {
@@ -595,7 +602,6 @@ internal fun EntrySheet(start: WalletEntry, accounts: List<WalletAccount>, cats:
                     }
                     CategoryGrid(list, e.category, cats, { newCategory = true }) { e = e.copy(category = it) }
                 }
-                if (e.kind == "transfer" && !exists) AmountField(fee, symbol(currency), { fee = it }, label = "Fee, if it cost something")
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(true, { picking = true }, { Text(dayLabel(LocalDate.parse(e.happenedOn))) }, leadingIcon = { Icon(PorchIcons.Calendar, null, Modifier.size(16.dp)) })
@@ -610,7 +616,7 @@ internal fun EntrySheet(start: WalletEntry, accounts: List<WalletAccount>, cats:
                         val again = ready().copy(id = MiniApps.newId(), planId = null, happenedOn = LocalDate.now().toString(), createdAt = null, updatedAt = null)
                         close { MiniApps.entries.put(again); if (!com.porch.app.data.ViewAs.on) AppState.toast("Added again for today", "Undo") { MiniApps.entries.put(again.copy(deleted = true)) } }
                     }) { Text("Add again") }
-                }
+                } else if (e.kind == "transfer" && !hasFee && targets.isNotEmpty()) TextButton(onClick = { hasFee = true }) { Icon(PorchIcons.Plus, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text("Add a fee") }
                 Spacer(Modifier.weight(1f))
                 Button(onClick = { val row = ready(); close {
                     MiniApps.entries.put(row)
@@ -622,79 +628,6 @@ internal fun EntrySheet(start: WalletEntry, accounts: List<WalletAccount>, cats:
     if (picking) PickDate(LocalDate.parse(e.happenedOn), allowClear = false, onDismiss = { picking = false }) { d -> if (d != null) e = e.copy(happenedOn = d.toString()); picking = false }
     if (newCategory) CategoryDialog(null, e.kind, start.profileId, cats, onDismiss = { newCategory = false }) { name -> e = e.copy(category = name); newCategory = false }
 }
-
-@Composable
-internal fun AccountSheet(start: WalletAccount, entries: List<WalletEntry>, onAnother: () -> Unit = {}, onDismiss: () -> Unit) {
-    var a by remember { mutableStateOf(start) }
-    val owes = start.kind == "card" && (start.creditLimit != null || start.opening < 0)   // a credit card: what you owe is written as it is, and kept as a minus
-    var opening by remember { mutableStateOf(if (start.opening == 0.0) "" else money(if (owes) -start.opening else start.opening).replace(",", "")) }
-    var confirm by remember { mutableStateOf(false) }
-    val exists = remember { MiniApps.accounts.get(start.id) != null }
-    var credit by remember { mutableStateOf(owes || !exists) }
-    var limit by remember { mutableStateOf(start.creditLimit?.takeIf { it > 0 }?.let { money(it).replace(",", "") } ?: "") }
-    var due by remember { mutableStateOf(start.dueDay?.toString() ?: "") }
-    val card = a.kind == "card" && credit
-    val typed = if (opening.isBlank()) 0.0 else opening.toDoubleOrNull()
-    val openingValue = if (card && typed != null && typed != 0.0) -typed else typed
-    val limitValue = if (limit.isBlank()) 0.0 else limit.toDoubleOrNull(); val dueValue = due.toIntOrNull()
-    val ok = a.name.isNotBlank() && openingValue != null && (!card || limitValue != null && limitValue < 1e12 && (due.isBlank() || dueValue in 1..31))
-    val inside = remember(entries) { entries.filter { it.accountId == start.id || it.toAccountId == start.id } }
-    PorchSheet(if (exists) "Account" else "New account", onDismiss = onDismiss) { close ->
-        Column(Modifier.padding(horizontal = Space.lg), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
-            OutlinedTextField(a.name, { a = a.copy(name = it.take(40)) }, Modifier.fillMaxWidth(), label = { Text("Name") }, singleLine = true,
-                placeholder = { Text("Like Cash, bKash or DBBL") })
-            Text("What kind of account is it?", style = MaterialTheme.typography.labelLarge)
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("cash" to "Cash", "mobile" to "Mobile money", "bank" to "Bank", "card" to "Card", "savings" to "Savings", "other" to "Other").forEach { (k, l) ->
-                    FilterChip(a.kind == k, { a = a.copy(kind = k) }, { Text(l) }, leadingIcon = { Icon(kindIcon(k), null, Modifier.size(16.dp)) })
-                }
-            }
-            if (exists && !com.porch.app.data.ViewAs.on) Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(start = 14.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("This account has one amount. Keep money somewhere else too?", Modifier.weight(1f).padding(vertical = 10.dp), style = MaterialTheme.typography.bodySmall)
-                TextButton(onClick = { close(onAnother) }) { Text("Add another") }
-            }
-            if (a.kind == "card") Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(credit, { credit = true }, { Text("Credit card") }); FilterChip(!credit, { credit = false }, { Text("Debit card") })
-            }
-            Text("Colour", style = MaterialTheme.typography.labelLarge)
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                walletColors.forEachIndexed { i, c ->
-                    val on = accountColor(a) == c
-                    Box(Modifier.size(44.dp).clip(CircleShape).background(colorOf(c)).clickable(onClickLabel = "Colour ${i + 1}") { a = a.copy(color = c) }, contentAlignment = Alignment.Center) { if (on) Icon(PorchIcons.Check, "Chosen", tint = Color.White) }
-                }
-            }
-            Text("Currency", style = MaterialTheme.typography.labelLarge)
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                (listOf(start.currency) + walletCurrencies).distinct().forEach { c -> FilterChip(a.currency == c, { a = a.copy(currency = c) }, { Text(c) }) }
-            }
-            OutlinedTextField(opening, { v -> opening = v.filter { it.isDigit() || it == '.' || it == '-' }.take(14) }, Modifier.fillMaxWidth(),
-                label = { Text(if (card) (if (exists) "What you owed at the start" else "What do you owe on it now?") else if (exists) "Starting balance" else "How much is in it now?") }, prefix = { Text(symbol(a.currency) + " ") }, singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
-            if (card) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(limit, { v -> limit = v.filter { it.isDigit() || it == '.' }.take(13) }, Modifier.weight(1f), singleLine = true, label = { Text("Limit") }, prefix = { Text(symbol(a.currency) + " ") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
-                OutlinedTextField(due, { v -> due = v.filter { it.isDigit() }.take(2) }, Modifier.weight(1f), singleLine = true, label = { Text("Pay by day") }, placeholder = { Text("Like 15") }, isError = due.isNotBlank() && dueValue !in 1..31, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (exists) {
-                    TextButton(onClick = { close { MiniApps.accounts.put(start.copy(archived = !start.archived)) } }) { Text(if (a.archived) "Show again" else "Hide") }
-                    TextButton(onClick = { confirm = true }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
-                }
-                Spacer(Modifier.weight(1f))
-                Button(onClick = { close { MiniApps.accounts.put(a.copy(name = a.name.trim(), opening = openingValue ?: 0.0, creditLimit = if (card) limitValue ?: 0.0 else null, dueDay = if (card) dueValue else null)) } }, enabled = ok) { Text("Save") }
-            }
-        }
-    }
-    if (confirm) PorchDialog(
-        onDismissRequest = { confirm = false },
-        title = { Text("Delete ${start.name}?") },
-        text = { Text(if (inside.isEmpty()) "It goes from all your devices." else "Its ${if (inside.size == 1) "1 entry goes" else "${inside.size} entries go"} too, from all your devices. To keep them, hide the account instead.") },
-        confirmButton = { DialogConfirm(danger = true, onClick = {
-            MiniApps.entries.putAll(inside.map { it.copy(deleted = true) }); MiniApps.accounts.put(start.copy(deleted = true)); confirm = false; onDismiss()
-        }) { Text("Delete") } },
-        dismissButton = { DialogCancel(onClick = { confirm = false }) { Text("Cancel") } },
-    )
-}
-
 
 /** The first character as a person sees it (one emoji, even one made of several parts). */
 private fun firstGrapheme(text: String): String {

@@ -38,6 +38,10 @@ internal fun paceOf(entries: List<WalletEntry>, today: LocalDate): Pair<Double, 
     return if (then == 0.0) null else sum(month, today.toString()) to then
 }
 
+/** The last month before [month] with something in it (in one account, when one is open). */
+internal fun monthBefore(entries: List<WalletEntry>, month: YearMonth, account: String? = null): YearMonth? =
+    entries.filter { !it.deleted && (account == null || it.accountId == account || it.toAccountId == account) && it.happenedOn < "$month-01" }.maxOfOrNull { it.happenedOn }?.let { YearMonth.parse(it.take(7)) }
+
 /** What you add again and again (the same thing for the same amount, twice or more lately), most often first. */
 internal fun usuals(entries: List<WalletEntry>, kind: String, today: LocalDate, accounts: Set<String>): List<WalletEntry> =
     entries.filter { it.kind == kind && kind != "transfer" && it.accountId in accounts && it.happenedOn >= today.minusDays(90).toString() }

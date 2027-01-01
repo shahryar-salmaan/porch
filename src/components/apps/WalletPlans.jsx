@@ -213,7 +213,7 @@ export function ReportsPage({ month, flows, entries, accounts, byId, cats, sign,
       {r.changes.length > 0 && <Part title={t('wp_against')} side={month === isoDay().slice(0, 7) && t('wp_notOver')}>
         <div className="wallet-box">{r.changes.map(([c, a, b]) => <div key={c} className="wallet-change"><span className="row"><WalletSign emoji={categoryEmoji(c, cats)} color={categoryColor(c)} size={30} /> {c}</span><span className="row"><Icon name={a > b ? 'up' : 'down'} size={17} /> {t(a > b ? 'wp_more' : 'wp_less', { a: sign + seen(round2(Math.abs(a - b))) })}</span></div>)}</div>
       </Part>}
-      <Part title={t('wp_together')} side={t('wp_monthEnds')}><WorthLine worth={worth} signed={signed} />
+      <Part title={t('wp_together')} side={t('wp_monthEnds')}>{accounts.some((a) => a.kind === 'card' && a.credit_limit != null) && <p className="muted small" style={{ margin: '0 0 8px' }}>{t('wp_lessCards')}</p>}<WorthLine worth={worth} signed={signed} />
         {worth.length > 1 && <div className="ma-two" style={{ marginTop: 10 }}>{[['wp_began', worth.at(-2)[1]], [month === isoDay().slice(0, 7) ? 'wp_now' : 'wp_ended', worth.at(-1)[1]]].map(([k, v]) => <span key={k}><span className="muted small">{t(k)}</span><br /><strong>{signed(v)}</strong></span>)}</div>}</Part>
       {!viewAs && <button type="button" className="btn" style={{ marginTop: 12 }} onClick={table}><Icon name="download" size={18} /> {t('wp_table')}</button>}
       {!viewAs && <button type="button" className="btn" style={{ marginTop: 8 }} onClick={onImport}><Icon name="fileIn" size={18} /> {t('wi_title')}</button>}

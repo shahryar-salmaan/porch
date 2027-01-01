@@ -124,7 +124,7 @@ class WalletLookTest {
         rule.onNodeWithContentDescription("Add money in or out").performClick(); rule.waitForIdle()
         listOf("7", "000").forEach { rule.onAllNodesWithText(it).onLast().performClick() }
         save("wallet-small"); rule.onNodeWithText("Save").assertIsDisplayed(); rule.onNodeWithText("What for?").assertIsDisplayed()
-        rule.onNodeWithText("Moved").performClick(); rule.waitForIdle(); save("wallet-small-move")
+        rule.onNodeWithText("Moved").performClick(); rule.waitForIdle(); save("wallet-small-move"); rule.onNodeWithText("To").assertIsDisplayed(); rule.onNodeWithText("Add a fee").assertIsDisplayed()
         val screen = 640f; val at = rule.onNodeWithText("Save").fetchSemanticsNode().boundsInWindow
         org.junit.Assert.assertTrue("Save ends at ${at.bottom / 2}", at.bottom / 2 <= screen && at.height / 2 >= 16)
         rule.onNodeWithText("Save").performClick(); rule.waitForIdle()
@@ -143,7 +143,7 @@ class WalletLookTest {
         rule.onNodeWithText("Moved").assertExists()
     }
 
-    /** The first time: each place filled in is an account of its own; an old account says how to add another. */
+    /** The first time: each place filled in is an account of its own; its sheet has no note about others (the owner took it out). */
     @Test fun firstTime() {
         MiniApps.accounts.showForTests("me", emptyList()); MiniApps.entries.showForTests("me", emptyList())
         start()
@@ -151,8 +151,8 @@ class WalletLookTest {
         rule.onNodeWithText("Start").performClick(); rule.waitForIdle()
         assertEquals(listOf("Cash" to 500.0, "bKash" to 1200.0), MiniApps.accounts.rows.value.map { it.name to it.opening }.sortedBy { it.second })
         rule.onNodeWithText("bKash").performClick(); rule.waitForIdle(); rule.onNodeWithText("Edit").performClick(); rule.waitForIdle(); save("wallet-another")
-        rule.onNodeWithText("Add another").performClick(); rule.waitForIdle()
-        rule.onNodeWithText("New account").assertExists(); assertEquals(2, MiniApps.accounts.rows.value.size)
+        rule.onNodeWithText("Add another").assertDoesNotExist(); rule.onAllNodesWithText("In it now").onLast().assertExists(); rule.onAllNodesWithText("1200").onLast().assertExists()
+        assertEquals(2, MiniApps.accounts.rows.value.size)
     }
 
     @Test fun setBalance() {
