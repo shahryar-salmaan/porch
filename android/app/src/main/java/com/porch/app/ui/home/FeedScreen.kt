@@ -473,11 +473,13 @@ fun PostList(
             // Keep the chronological cursor independent from the pinned item.
             val displayed = if (pin == null) model.posts else listOf(pin) + model.posts.filterNot { it.id == pin.id && it.repostedBy == null }
             val firstAgain = if (model.homeFeed) displayed.firstOrNull { it.again }?.id else null
+            val people = if (model.forYou) PeopleRest.above(displayed, AppState.me?.id) else null
             // a card of the same kind that left the screen is used again for the next one
             items(displayed, key = { if (it.repostedBy != null) "r${it.id}" else it.id },
                 contentType = { (if (it.imageUrl != null) 1 else 0) + (if (it.poll != null) 2 else 0) + (if (it.quoteOf != null) 4 else 0) }) { p ->
                 Column {
-                if (model.homeFeed && p.again && p.id == firstAgain) { CaughtUp(); SomePeople(onOpenProfile, onFindPeople) }
+                if (model.homeFeed && p.again && p.id == firstAgain) { CaughtUp(); if (people == null) SomePeople(onOpenProfile, onFindPeople) }
+                if (p.id == people) SomePeople(onOpenProfile, onFindPeople)
                 if (model.homeFeed && p.back) BackAgain()
                 // No sliding into place: when something above changed size, posts slid across it.
                 MutedFold(p, Modifier.animateItem(placementSpec = null)) {

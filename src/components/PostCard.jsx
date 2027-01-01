@@ -19,6 +19,7 @@ import { Avatar, NameBadges, ProfileLink } from './Bits.jsx';
 import { ask, askText, showError, toast, toastAction } from '../lib/feedback.jsx';
 import { MentionInput, MentionText } from './Mentions.jsx';
 import { Icon } from './Icons.jsx';
+import { PostTalk } from './FeedCards.jsx';
 import { SendPostSheet } from './SendPost.jsx';
 import { GiftSheet } from './GiftSheet.jsx';
 import { CollectionSheet } from './Saved.jsx';
@@ -488,6 +489,7 @@ export default function PostCard({ post, pinned, onPin, onChanged, startOpen = f
               </div>
             )}
           </div>
+          {!open && <PostTalk post={post} likes={likeCount} onLikes={() => setWhoReacted(true)} onComments={() => setOpen(true)} />}
           {open && <Comments postId={post.id} postAuthor={post.author_id || post.author?.id} authorName={post.author?.display_name} onChanged={onChanged} />}
         </div>
       </div>

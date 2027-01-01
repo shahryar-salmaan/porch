@@ -248,6 +248,18 @@ class OwnerShots {
         } finally { wear(Fake.me.id); wear(Fake.posts[0].authorId) }
     }
 
+    /** One quiet line under a post (183): a comment, or somebody you follow who liked it; never both, and never with a muted word. */
+    @Test fun talk() {
+        val peek = com.porch.app.data.CommentPeek(1, "s1", "riya", "Riya Sen", text = "Save me a cup, I'm ten minutes away and the traffic is terrible")
+        val posts = listOf(Fake.posts[0].copy(peek = peek), Fake.posts[1].copy(likedBy = com.porch.app.data.TagRef("s2", "tanvir", "Tanvir Ahmed")), Fake.posts[2])
+        listOf(false, true).forEach { dark -> shot("feed-talk", dark) { Column { posts.forEach { com.porch.app.ui.components.PostCard(it, {}, {}, {}) } } } }
+        org.junit.Assert.assertEquals(listOf("A liked this", "A and 1 other liked this", "A and 4 others liked this"), listOf(1L, 2L, 5L).map { com.porch.app.ui.home.likedWords("A", it) })
+        val many = List(8) { Fake.posts[0].copy(id = 100L + it, fewFollowed = it == 0) }
+        val rest = com.porch.app.ui.home.PeopleRest
+        fun above(p: List<com.porch.app.data.FeedPost>, may: Boolean = true) = rest.above(p, "me") { may }
+        org.junit.Assert.assertEquals(listOf(null, null, null, null, 105L), listOf(above(many.take(3)), above(many.drop(1)), above(many.map { it.copy(again = it.id > 102) }), above(many, false), above(many)))
+    }
+
     /** For You: the question under a post, the answer, and people to follow where the new posts end (112). */
     @Test fun interest() {
         val people = listOf(
