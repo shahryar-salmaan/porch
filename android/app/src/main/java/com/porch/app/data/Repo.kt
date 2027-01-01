@@ -732,6 +732,18 @@ object Repo {
         else db.from("profiles").select(Columns.raw(MINI)) { filter { isIn("id", ids.toList()) } }.decodeList<Profile>().associateBy { it.id }
     suspend fun ludoStart(friends: List<String>): String =
         rpcText("ludo_start", buildJsonObject { putJsonArray("p_friends") { friends.forEach { add(it) } } })
+    // Snakes and ladders and Last card (200)
+    suspend fun myTables(): List<TableGame> = db.from("table_games").select { order("updated_at", Order.DESCENDING); limit(40) }.decodeList()
+    private suspend fun table(name: String, id: String, more: kotlinx.serialization.json.JsonObjectBuilder.() -> Unit = {}): TableGame = db.rpc(name, buildJsonObject { put("p_game", id); more() }).decodeAs<TableGame>()
+    suspend fun tableLook(id: String) = table("table_look", id)
+    suspend fun tableSkip(id: String) = table("table_skip", id)
+    suspend fun snakesRoll(id: String) = table("snakes_roll", id)
+    suspend fun cardsDraw(id: String) = table("cards_draw", id)
+    suspend fun cardsPass(id: String) = table("cards_pass", id)
+    suspend fun cardsPlay(id: String, card: String, color: String?, said: Boolean) = table("cards_play", id) { put("p_card", card); put("p_color", color); put("p_said", said) }
+    suspend fun tableStart(kind: String, friends: List<String>): String = rpcText("table_start", buildJsonObject { put("p_kind", kind); putJsonArray("p_friends") { friends.forEach { add(it) } } })
+    suspend fun tableLeave(id: String) { db.rpc("table_leave", buildJsonObject { put("p_game", id) }) }
+    suspend fun tableHide(id: String) { db.rpc("table_hide", buildJsonObject { put("p_game", id) }) }
     suspend fun ludoRoll(id: String): LudoGame = db.rpc("ludo_roll", buildJsonObject { put("p_game", id) }).decodeAs<LudoGame>()
     suspend fun ludoMove(id: String, piece: Int): LudoGame = db.rpc("ludo_move", buildJsonObject { put("p_game", id); put("p_piece", piece) }).decodeAs<LudoGame>()
     /** Gives up a Coin match, also right after the first roll: the other player gets the coins (update 164). */

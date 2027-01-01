@@ -183,6 +183,8 @@ tap Calendar; look wallet-calendar "Went out"; tap Plans; look wallet-plans "Len
 tap More; look wallet-menu "Categories and budgets"; tap "Categories and budgets"; look wallet-categories "Health"; tap "New category"; look wallet-new-category "Or an emoji of your own"; tap Cancel; sleep 1; sh_ input keyevent 4
 go games apps/games "Coin match"; tap Ludo; look how-to-play "Find a player"
 go chess game/solo:chess "Your move"; tap "e2, white pawn"; tap e4; look chess-move "e4, white pawn"; tap "Turn sounds off"; look chess-quiet "Turn sounds on"
+go snakes game/solo:snakes "Your turn, tap the dice"; tap "Roll the dice"; sleep 5; look snakes-rolled "Square "
+go cards game/solo:cards "How to play"; look cards-deck "On the table: "; tap "How to play"; look cards-rules "Hide the rules"
 # typed <box> <text> <button>: the button moves up with the keyboard, so look again where it is before pressing it
 typed() { tap "$1"; sleep 2; sh_ input text "$2"; sleep 2; words > /dev/null; tap "$3"; }
 # playing with someone new, a Coin match with them, and the chat over a game with a friend

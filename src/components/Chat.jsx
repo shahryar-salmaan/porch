@@ -1315,6 +1315,7 @@ function OneChat({ chatId }) {
                 pinned={pinIds.has(m.id)}
                 first={firstOfRun}
                 last={lastOfRun}
+                dotsBelow={dotsJoin && !next}
                 m={m}
                 fromMe={fromMe}
                 sender={sender}
@@ -1481,7 +1482,7 @@ function QuoteThumb({ ref_, viewer }) {
   return <span className="quote-thumb">{url && <img src={url} alt="" loading="lazy" />}</span>;
 }
 
-function Message({ m: msg, removes = false, info = false, pick = null, onPick, onJump = null, flash = false, canPin, pinned, fromMe, sender, inGroup = false, showSender, showAvatar, first, last, replied, repliedSender, members, onAction, reacts, meId, onReact: saveReact, onRetry, onDiscard, canCall = false }) {
+function Message({ m: msg, removes = false, info = false, pick = null, onPick, onJump = null, flash = false, canPin, pinned, fromMe, sender, inGroup = false, showSender, showAvatar, first, last, dotsBelow = false, replied, repliedSender, members, onAction, reacts, meId, onReact: saveReact, onRetry, onDiscard, canCall = false }) {
   // the one you just picked pops up; the ones that load with the chat are simply there
   const [picked, setPicked] = useState(null);
   const onReact = (kind) => { setPicked(kind); saveReact(kind); };
@@ -1567,7 +1568,7 @@ function Message({ m: msg, removes = false, info = false, pick = null, onPick, o
   const onPerson = inGroup ? (e) => { if (e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); onAction('person', m); } : undefined;
 
   // their bubble from the shop, or yours; pictures, cards and big emoji have a look of their own
-  const worn = bubbleOf(useWorn(m.sender_id, 'bubble'), first, last);
+  const worn = bubbleOf(useWorn(m.sender_id, 'bubble'), first, last || dotsBelow);   // (what is drawn below the last one stays while they type on)
   const plain = deleted || m.poll || m.coins || m.call || m.image_url || sharedPostId(m.body) || sharedProfileName(m.body) || sharedGroup(m.body) || (!replied && (bigEmoji(m.body) || (!m.audio_url && isOnlyLink(m.body))));
   const bubble = plain ? null : worn;
 

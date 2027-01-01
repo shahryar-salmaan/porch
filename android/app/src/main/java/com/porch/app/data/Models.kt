@@ -1135,6 +1135,21 @@ data class LudoGame(
     @SerialName("coins_by") val coinsBy: String? = null,
 )
 
+/** What happened last in a [TableGame]; the numbers are places in its list of players. */
+@Serializable
+data class TableLast(val by: Int = 0, val what: String = "", val n: Int = 0, val from: Int = 0, val step: Int = 0, val to: Int = 0,
+    val card: String? = null, val color: String? = null, val forgot: Boolean = false, val said: Boolean = false, val hit: Int? = null, val take: Int = 0)
+
+/** Snakes and ladders ("snakes") or Last card ("cards") with 2 to 4 friends (update 200). [hand], [drawn] and [left] are only what you may see. */
+@Serializable
+data class TableGame(
+    val id: String, val kind: String, val players: List<String>, val turn: Int = 0, val places: List<Int>? = null, val sixes: Int = 0,
+    val top: String? = null, val color: String? = null, val dir: Int = 1, val counts: List<Int>? = null, val drew: Boolean = false, val last: TableLast? = null,
+    @SerialName("out_players") val outPlayers: List<String> = emptyList(), val status: String = "playing", val winner: String? = null, val moves: Int = 0,
+    @SerialName("hidden_by") val hiddenBy: List<String> = emptyList(), @SerialName("updated_at") val updatedAt: String? = null,
+    val hand: List<String> = emptyList(), val drawn: String? = null, val left: Int = 0,
+)
+
 /** A friendship streak in a one-to-one chat: days in a row you both wrote (update 064). */
 @Serializable
 data class Streak(

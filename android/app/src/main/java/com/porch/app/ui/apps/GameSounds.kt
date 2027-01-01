@@ -22,7 +22,7 @@ import kotlinx.coroutines.delay
 
 /** The games' sounds. Porch's own, made with android/tools/game_sounds.py. */
 enum class GameSound(val file: Int) {
-    Move(R.raw.game_move), Take(R.raw.game_take), Mark(R.raw.game_mark), Drop(R.raw.game_drop), Dice(R.raw.game_dice), Hop(R.raw.game_hop),
+    Move(R.raw.game_move), Take(R.raw.game_take), Mark(R.raw.game_mark), Drop(R.raw.game_drop), Dice(R.raw.game_dice), Land(R.raw.game_land), Six(R.raw.game_six), Out(R.raw.game_out), Hop(R.raw.game_hop),
     Back(R.raw.game_back), Home(R.raw.game_home), Check(R.raw.game_check), Turn(R.raw.game_turn), Win(R.raw.game_win), Lose(R.raw.game_lose), Draw(R.raw.game_draw),
 }
 
@@ -47,7 +47,7 @@ object GameSounds {
         audio = app.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
         // a phone without working sound still plays the game
         runCatching {
-            val p = SoundPool.Builder().setMaxStreams(4).setAudioAttributes(
+            val p = SoundPool.Builder().setMaxStreams(6).setAudioAttributes(
                 AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()).build()
             pool = p
             ids = GameSound.entries.associateWith { p.load(app, it.file, 1) }
@@ -63,12 +63,13 @@ object GameSounds {
 
     fun turn(to: Boolean) { on = to; prefs?.edit()?.putBoolean("sounds", to)?.apply(); if (to) play(GameSound.Mark) }
 
-    fun play(sound: GameSound?) {
+    /** [pitch]: 1 as it was made, up to 2 is higher. */
+    fun play(sound: GameSound?, pitch: Float = 1f) {
         if (sound == null || !on) return
         val p = pool ?: return
         runCatching {
             if (audio?.ringerMode != AudioManager.RINGER_MODE_NORMAL) return
-            p.play(ids[sound] ?: return, 1f, 1f, 1, 0, 1f)
+            p.play(ids[sound] ?: return, 1f, 1f, 1, 0, pitch.coerceIn(0.5f, 2f))
         }
     }
 }
@@ -84,7 +85,7 @@ fun WithGameSounds(content: @Composable () -> Unit) {
         activity?.volumeControlStream = AudioManager.STREAM_MUSIC
         onDispose { GameSounds.leave(); if (before != null) activity.volumeControlStream = before }
     }
-    content()
+    androidx.compose.foundation.layout.Box { content(); WinShower() }
 }
 
 /** The speaker in a game's top bar. */
@@ -115,7 +116,12 @@ internal fun chessSound(before: Chess.Pos?, after: Chess.Pos): GameSound? = when
 @Composable
 internal fun BoardSounds(kind: String, board: String) {
     var before by remember(kind) { mutableStateOf<String?>(null) }
-    LaunchedEffect(kind, board) { GameSounds.play(boardSound(kind, before, board)); before = board }
+    LaunchedEffect(kind, board) {
+        val old = before; before = board
+        val sound = boardSound(kind, old, board) ?: return@LaunchedEffect
+        if (sound == GameSound.Drop) delay(fallMs((justPut(old, board) ?: 0) / 7).toLong())     // heard as it lands
+        GameSounds.play(sound)
+    }
 }
 
 /**
@@ -123,11 +129,11 @@ internal fun BoardSounds(kind: String, board: String) {
  * Only what happens while you watch: opening a finished game is quiet.
  */
 @Composable
-internal fun GameEndSounds(over: GameSound?, myTurn: Boolean? = null) {
+internal fun GameEndSounds(over: GameSound?, myTurn: Boolean? = null, wait: Int = 350) {
     var going by remember { mutableStateOf(false) }
     LaunchedEffect(over) {
         if (over == null) going = true
-        else if (going) { going = false; delay(350); GameSounds.play(over) }
+        else if (going) { going = false; delay(wait.toLong()); GameSounds.play(over); if (over == GameSound.Win) GameShow.wins++ }
     }
     var waited by remember { mutableStateOf(false) }
     LaunchedEffect(myTurn, over) {

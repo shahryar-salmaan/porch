@@ -1093,7 +1093,7 @@ function CommentRow({ c, lit, pinned, onPin, isReply, reactions, canDelete, onRe
             </span>
             {pinned && <small>{t('pinnedComment')}</small>}
             {onPin && <button type="button" className="link-btn" onClick={onPin}>{t(pinned ? 'unpinItem' : 'pinItem')}</button>}
-            <button type="button" className="link-btn muted" style={{ minHeight: 44 }} onClick={onReply}>{t('reply')}</button>
+            <button type="button" className="comment-reply" onClick={onReply}><Icon name="reply" size={14} /> {t('reply')}</button>
             {(c.author_id === me.id || isOwner) && <button type="button" className="link-btn muted" style={{ minHeight: 44 }} onClick={onEdit}>{t('edit')}</button>}
             {reactions.length > 0 && (
               <button type="button" className="comment-react-sum" title={t('whoReacted')} aria-label={`${t('whoReacted')}: ${reactions.length}`} onClick={() => setWho(true)}>

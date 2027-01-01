@@ -1684,12 +1684,7 @@ internal fun CommentRow(
                 Text("Couldn't post", style = action, color = MaterialTheme.colorScheme.error, modifier = Modifier.weight(1f))
                 Text("Retry", style = action, color = MaterialTheme.colorScheme.primary, modifier = Modifier.clickable(onClick = onRetry).padding(horizontal = 6.dp, vertical = 12.dp))
                 Text("Remove", style = action, color = grey, modifier = Modifier.clickable(onClick = onDiscard).padding(horizontal = 6.dp, vertical = 12.dp))
-            } else if (!c.pending) Row(verticalAlignment = Alignment.CenterVertically) {
-                c.author?.username?.let { u -> Text("Reply", style = action, color = grey,
-                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { onReply(u) }.padding(top = 8.dp, bottom = 8.dp, end = Space.md)) }
-                Icon(PorchIcons.MoreRow, "More options", Modifier.clip(CircleShape).clickable { menu = true }.padding(8.dp).size(18.dp), tint = grey)
-                if (reactions.isNotEmpty()) { Spacer(Modifier.weight(1f)); ReactedPill(reactions) { who = true } }
-            }
+            } else if (!c.pending) CommentButtons(reactions, c.author?.username?.let { u -> { onReply(u) } }, onMore = { menu = true }) { who = true }
         }
         // React: tap for a heart (tap again to take it back), hold to pick another. How many, and who: the pill below the words.
         if (!c.pending && !c.failed) {
@@ -1747,12 +1742,25 @@ internal fun CommentRow(
 @Composable
 private fun ReactedPill(reactions: List<com.porch.app.data.CommentReaction>, onOpen: () -> Unit) {
     val kinds = reactions.groupingBy { it.emoji }.eachCount().entries.sortedByDescending { it.value }.take(3).map { it.key }
-    androidx.compose.material3.Surface(onClick = onOpen, shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        modifier = Modifier.semantics { contentDescription = "${reactions.size} ${if (reactions.size == 1) "reaction" else "reactions"}, see who" }) {
-        Row(Modifier.padding(start = 7.dp, end = 9.dp, top = 5.dp, bottom = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-            Row(horizontalArrangement = Arrangement.spacedBy((-3).dp)) { kinds.forEach { com.porch.app.ui.components.Emoji(com.porch.app.data.reactionEmoji(it), 16.dp) } }
-            Text("${reactions.size}", Modifier.padding(start = 5.dp), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+    Row(Modifier.clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh).clickable(onClick = onOpen).height(30.dp)
+        .semantics { contentDescription = "${reactions.size} ${if (reactions.size == 1) "reaction" else "reactions"}, see who" }.padding(start = 8.dp, end = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(horizontalArrangement = Arrangement.spacedBy((-3).dp)) { kinds.forEach { com.porch.app.ui.components.Emoji(com.porch.app.data.reactionEmoji(it), 16.dp) } }
+        Text("${reactions.size}", Modifier.padding(start = 5.dp), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+/** Right under a comment's words: a real Reply button, who reacted beside it, and the rest behind the dots (the owner's wish, 2 Jan 2027). */
+@Composable
+private fun CommentButtons(reactions: List<com.porch.app.data.CommentReaction>, onReply: (() -> Unit)?, onMore: () -> Unit, onWho: () -> Unit) {
+    val soft = MaterialTheme.colorScheme.surfaceContainerHigh
+    Row(Modifier.padding(top = 6.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (onReply != null) Row(Modifier.clip(CircleShape).background(soft).clickable(onClick = onReply).height(30.dp).padding(start = 9.dp, end = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(PorchIcons.Reply, null, Modifier.size(15.dp))
+            Text("Reply", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
         }
+        if (reactions.isNotEmpty()) ReactedPill(reactions, onWho)
+        Icon(PorchIcons.MoreRow, "More options", Modifier.clip(CircleShape).clickable(onClick = onMore).padding(7.dp).size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 

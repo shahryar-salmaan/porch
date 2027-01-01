@@ -35,7 +35,7 @@ import com.porch.app.ui.components.Text
 import com.porch.app.ui.theme.Space
 
 /** One of your games as the list says it: with whom, which game and how it stands. */
-internal data class GameLine(val name: String, val picture: String?, val line: String, val mine: Boolean, val ludoSeat: Int? = null)
+internal data class GameLine(val name: String, val picture: String?, val line: String, val mine: Boolean, val ludoSeat: Int? = null, val art: String? = null)
 
 internal fun GameMatch.asLine(me: String): GameLine {
     val o = other(me)
@@ -58,6 +58,16 @@ internal fun LudoGame.asLine(me: String, people: Map<String, Profile>): GameLine
         else -> if (me in outPlayers) "You left" else if (mine) "Your move" else "Waiting for ${people[turnOf]?.displayName ?: "them"}"
     }
     return GameLine(players.filter { it != me }.joinToString { people[it]?.displayName ?: "A friend" }, null, "Ludo · $how", mine, seats.getOrNull(players.indexOf(me).coerceAtLeast(0)) ?: 0)
+}
+
+internal fun com.porch.app.data.TableGame.asLine(me: String, people: Map<String, Profile>): GameLine {
+    val turnOf = players.getOrNull(turn); val mine = status == "playing" && turnOf == me && me !in outPlayers
+    val how = when (status) {
+        "cancelled" -> "Cancelled"
+        "won" -> if (winner == me) "You won 🎉" else "${people[winner]?.displayName ?: "They"} won"
+        else -> if (me in outPlayers) "You left" else if (mine) "Your move" else "Waiting for ${people[turnOf]?.displayName ?: "them"}"
+    }
+    return GameLine(players.filter { it != me }.joinToString { people[it]?.displayName ?: "A friend" }, null, "${gameName(kind)} · $how", mine, art = kind)
 }
 
 /** With many games at once each list shows the newest few, so the screen never gets long. */
@@ -85,7 +95,8 @@ internal fun GameList(title: String, rows: List<Pair<String, GameLine>>, onClear
 @Composable
 private fun GameListRow(l: GameLine, onRemove: (() -> Unit)?, onClick: () -> Unit) =
     Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(start = Space.md, end = if (onRemove == null) Space.md else Space.xs, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (l.ludoSeat != null) Box(Modifier.size(44.dp).clip(CircleShape).background(LudoColors[l.ludoSeat]), contentAlignment = Alignment.Center) { Text("🎲", fontSize = 20.sp) }
+        if (l.ludoSeat != null) Box(Modifier.size(44.dp).clip(CircleShape).background(LudoColors[l.ludoSeat]), contentAlignment = Alignment.Center) { androidx.compose.foundation.Canvas(Modifier.size(44.dp)) { dice(center, size.width * 0.21f, 0f, 90f, LudoColors[0]) } }
+        else if (l.art != null) GameArt(l.art, Modifier.size(44.dp).clip(CircleShape))
         else Avatar(l.picture, l.name, 44.dp)
         Column(Modifier.weight(1f).padding(horizontal = Space.md)) {
             Text(l.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge)

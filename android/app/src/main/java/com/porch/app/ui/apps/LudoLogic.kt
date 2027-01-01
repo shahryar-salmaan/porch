@@ -106,9 +106,8 @@ object Ludo {
     /** Centre of a piece on the board, in squares (0..15), for seat [seat], piece [k] at [pos]. */
     fun spot(seat: Int, k: Int, pos: Int): Pair<Float, Float> = when {
         pos == -1 -> yard(seat).let { (x, y) -> (x + 2f + (k % 2) * 2f) to (y + 2f + (k / 2) * 2f) }
-        pos == HOME -> when (seat) {
-            0 -> 6.6f to 7.5f; 1 -> 7.5f to 6.6f; 2 -> 8.4f to 7.5f; else -> 7.5f to 8.4f
-        }.let { (x, y) -> (x + (k % 2 - 0.5f) * 0.3f) to (y + (k / 2 - 0.5f) * 0.3f) }
+        // side by side along the edge of their own triangle, so all that are home can be counted
+        pos == HOME -> ((k - 1.5f) * 0.44f).let { a -> when (seat) { 0 -> 6.45f to 7.5f + a; 1 -> 7.5f + a to 6.5f; 2 -> 8.55f to 7.5f + a; else -> 7.5f + a to 8.6f } }
         pos >= 51 -> homeColumn(seat)[pos - 51].let { (c, r) -> c + 0.5f to r + 0.5f }
         else -> track[(seat * 13 + pos) % 52].let { (c, r) -> c + 0.5f to r + 0.5f }
     }
