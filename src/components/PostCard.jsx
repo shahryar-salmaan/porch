@@ -82,12 +82,14 @@ export default function PostCard({ post, pinned, onPin, onChanged, startOpen = f
   const top = reaction && !post.topReactions.includes(reaction) ? [reaction, ...post.topReactions].slice(0, 3) : post.topReactions;
   const canRepost = post.audience === 'public' && !post.community_id;
 
+  const [hop, setHop] = useState(null); // the heart jumps only when you tapped it, never while the page loads
   async function react(kind) {
     setPicker(false);
     if (busy) return;
     setBusy(true);
     const prev = reaction;
     const next = prev === kind ? null : kind;
+    setHop(next ? 'in' : 'out');
     setLocal({ reaction: next, count: likeCount + (prev ? -1 : 0) + (next ? 1 : 0) });
     let res;
     if (!next) res = await supabase.from('likes').delete().match({ post_id: post.id, user_id: me.id });
@@ -440,8 +442,10 @@ export default function PostCard({ post, pinned, onPin, onChanged, startOpen = f
                 aria-label={reactionLabel(t, reaction || 'love')}
                 aria-pressed={Boolean(reaction)}
               >
-                {reaction && reaction !== 'love' ? <span className="r-emoji"><Emoji e={reactionEmoji(reaction)} /></span>
-                  : <Icon name={reaction ? 'heartFilled' : 'heart'} size={22} /> /* always the heart: your quick reaction is for chats */}
+                <span key={hop && `${reaction}`} className={`react-heart ${hop ? `hop-${hop}` : ''}`}>
+                  {reaction && reaction !== 'love' ? <span className="r-emoji"><Emoji e={reactionEmoji(reaction)} /></span>
+                    : <Icon name={reaction ? 'heartFilled' : 'heart'} size={22} /> /* always the heart: your quick reaction is for chats */}
+                </span>
               </button>
               {/* the count sits right next to the heart, as in the app */}
               {likeCount > 0 && (

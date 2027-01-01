@@ -1310,23 +1310,29 @@ object Repo {
      * Of these people, the ones to offer "Follow" to on For You: not you, not bots,
      * not friends, not already followed, and only people who let anyone follow them.
      */
-    suspend fun followSuggestions(me: String, ids: Collection<String>): Set<String> {
+    suspend fun followSuggestions(me: String, ids: Collection<String>): Set<String> = coroutineScope {
         val want = ids.filter { it != me }.toSet()
-        if (want.isEmpty()) return emptySet()
-        val followed = db.from("follows").select(Columns.raw("followee")) {
+        if (want.isEmpty()) return@coroutineScope emptySet()
+        val followed = async { db.from("follows").select(Columns.raw("followee")) {
             filter { eq("follower", me); isIn("followee", want.toList()) }
-        }.decodeList<JsonObject>().mapNotNull { it["followee"]?.jsonPrimitive?.contentOrNull }
-        val friends = db.from("friendships").select(Columns.raw("requester, addressee")) {
+        }.decodeList<JsonObject>().mapNotNull { it["followee"]?.jsonPrimitive?.contentOrNull } }
+        val friends = async { db.from("friendships").select(Columns.raw("requester, addressee")) {
             filter { eq("status", "accepted"); or { eq("requester", me); eq("addressee", me) } }
         }.decodeList<JsonObject>().mapNotNull { f ->
             val a = f["requester"]?.jsonPrimitive?.contentOrNull
             val b = f["addressee"]?.jsonPrimitive?.contentOrNull
             if (a == me) b else a
-        }
+        } }
         val open = db.from("profiles").select(Columns.raw("id")) {
             filter { isIn("id", want.toList()); eq("follow_privacy", "everyone"); eq("is_bot", false) }
         }.decodeList<JsonObject>().mapNotNull { it["id"]?.jsonPrimitive?.contentOrNull }
-        return open.toSet() - followed.toSet() - friends.toSet()
+        open.toSet() - followed.await().toSet() - friends.await().toSet()
+    }
+
+    /** Whom of these you can follow, and who of them follows you already ("Follow back"): asked together, so the buttons are there sooner. */
+    suspend fun followOffers(me: String, ids: Collection<String>): Pair<Set<String>, Set<String>> {
+        val (open, back) = together({ followSuggestions(me, ids) }, { followersAmong(me, ids) })
+        return open to (back intersect open)
     }
 
     @kotlinx.serialization.Serializable
@@ -1878,15 +1884,14 @@ object Repo {
         // "*" also brings `video`, and nothing breaks while the database doesn't have it yet (update 144)
         val cols = Columns.raw("*, author:profiles!stories_profile_id_fkey($MINI)")
         // the row shows you and people you follow (update 025); older databases: every story you may see
-        val stories = runCatching { db.rpc("story_tray") { select(cols) }.decodeList<Story>() }.getOrElse {
+        val (stories, seen) = together({ attempt { db.rpc("story_tray") { select(cols) }.decodeList<Story>() }.getOrElse {
             db.from("stories").select(cols) {
                 filter { gt("expires_at", java.time.Instant.now().toString()) }
                 order("created_at", Order.ASCENDING)
                 limit(300)
             }.decodeList<Story>()
-        }
-        val seen = db.from("story_views").select(Columns.raw("story_id")) { filter { eq("viewer", me) } }
-            .decodeList<JsonObject>().mapNotNull { it["story_id"]?.jsonPrimitive?.longOrNull }.toSet()
+        } }, { db.from("story_views").select(Columns.raw("story_id")) { filter { eq("viewer", me) } }
+            .decodeList<JsonObject>().mapNotNull { it["story_id"]?.jsonPrimitive?.longOrNull }.toSet() })
         val groups = stories.filter { it.author != null }.groupBy { it.profileId }
             .map { (pid, list) -> StoryGroup(list.first().author!!, list, if (pid == me) list.map { it.id }.toSet() else seen) }
         val mine = groups.firstOrNull { it.profile.id == me }

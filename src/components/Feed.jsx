@@ -25,7 +25,7 @@ import { PlacePicker } from './PlacePicker.jsx';
 import { didAsk, mayAsk, pickAsk } from '../lib/feedAsk.js';
 import { viewAs } from '../lib/viewAs.js';
 import { mutedMatch, useMutedWords } from '../lib/mutedWords.js';
-import { followSuggestions, followersAmong, groupNames } from '../lib/feedExtras.js';
+import { followOffers, groupNames } from '../lib/feedExtras.js';
 
 export default function Feed() {
   const t = useT();
@@ -517,11 +517,10 @@ export function PostList({ authorId = null, friendsOnly = false, followingOnly =
       groupNames(posts.map((p) => p.community_id)).then((g) => setGroups((old) => ({ ...old, ...g }))).catch(() => {});
     }
     if (ranked) {
-      followSuggestions(me.id, posts.map((p) => p.author))
-        .then(async (s) => {
-          const back = await followersAmong(me.id, [...s]).catch(() => new Set());
+      followOffers(me.id, posts.map((p) => p.author))
+        .then(({ can, back }) => {
           setFollowers((old) => new Set([...old, ...back]));
-          setCanFollow((old) => (add ? new Set([...old, ...s]) : s));
+          setCanFollow((old) => (add ? new Set([...old, ...can]) : can));
         }).catch(() => {});
     }
   }, [communityId, ranked, me.id]);

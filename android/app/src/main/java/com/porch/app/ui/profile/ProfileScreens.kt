@@ -1019,7 +1019,7 @@ fun GroupsScreen(onBack: () -> Unit, onOpenGroup: (String) -> Unit, onCreate: ()
     var joining by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     suspend fun load() {
-        attempt { Repo.myCommunities() to Repo.discoverCommunities() }
+        attempt { com.porch.app.data.together({ Repo.myCommunities() }, { Repo.discoverCommunities() }) }
             .onSuccess { (m, d) -> mine = m; discover = d.filter { c -> m.none { it.id == c.id } }; error = null }
             .onFailure { error = Errors.message(it) }
     }
@@ -1138,7 +1138,7 @@ fun GroupScreen(slug: String, onBack: () -> Unit, onOpenProfile: (String) -> Uni
     var group by remember { mutableStateOf<Community?>(null) }
     var missing by remember { mutableStateOf(false) }
     var membership by remember { mutableStateOf<MyCommunity?>(null) }
-    var count by remember { mutableStateOf(0L) }
+    var count by remember { mutableStateOf<Long?>(null) }   // null until known
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var confirmLeave by remember { mutableStateOf(false) }
@@ -1147,13 +1147,12 @@ fun GroupScreen(slug: String, onBack: () -> Unit, onOpenProfile: (String) -> Uni
     var joining by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     suspend fun load() {
-        attempt { Repo.communityBySlug(slug) }
-            .onSuccess { c ->
+        // The page shows once it is known whether you are in: a member saw "Join group" for a moment (1 Jan 2027).
+        attempt { com.porch.app.data.together({ Repo.communityBySlug(slug) }, { Repo.myCommunities() }) }
+            .onSuccess { (c, mine) ->
+                membership = mine.firstOrNull { it.id == c?.id }?.also { count = it.members }
                 group = c; missing = c == null; error = null
-                if (c != null) {
-                    membership = runCatching { Repo.myCommunities().firstOrNull { it.id == c.id } }.getOrNull()
-                    count = runCatching { Repo.communityMemberCount(c.id) }.getOrDefault(0)
-                }
+                if (c != null && membership == null) attempt { Repo.communityMemberCount(c.id) }.onSuccess { count = it }
             }.onFailure { error = Errors.message(it) }
     }
     LaunchedEffect(slug) { load() }
@@ -1199,9 +1198,12 @@ fun GroupScreen(slug: String, onBack: () -> Unit, onOpenProfile: (String) -> Uni
                                     Icon(if (g.privacy == "private") PorchIcons.Lock else PorchIcons.Globe, null,
                                         Modifier.size(15.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                                     Spacer(Modifier.width(4.dp))
-                                    Text("${if (g.privacy == "private") "Private" else "Public"} group · ", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    Text(compactCount(count), fontWeight = FontWeight.Bold)
-                                    Text(if (count == 1L) " member" else " members", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text("${if (g.privacy == "private") "Private" else "Public"} group", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    count?.let { n ->
+                                        Text(" · ", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text(compactCount(n), fontWeight = FontWeight.Bold)
+                                        Text(if (n == 1L) " member" else " members", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
                                 }
                                 if (g.description.isNotBlank()) Text(g.description, Modifier.padding(top = Space.sm))
                                 if (g.rules.isNotBlank()) GroupRulesCard(g.rules, Modifier.padding(top = Space.md))
@@ -1453,7 +1455,7 @@ private fun BadgeEditor(p: Profile, onDone: () -> Unit) {
     var busy by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     LaunchedEffect(p.id) {
-        attempt { Repo.allBadges() to Repo.badgeKeys(p.id) }
+        attempt { com.porch.app.data.together({ Repo.allBadges() }, { Repo.badgeKeys(p.id) }) }
             .onSuccess { (a, h) -> all = a; has = h }
             .onFailure { AppState.toast(Errors.message(it)); onDone() }
     }

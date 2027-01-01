@@ -31,6 +31,13 @@ export async function followSuggestions(meId, authors) {
   return new Set((open.data || []).map((p) => p.id).filter((id) => !skip.has(id)));
 }
 
+// Whom of these you can follow, and who of them follows you already: asked together, so the buttons are there sooner.
+export async function followOffers(meId, authors) {
+  const ids = [...new Set(authors.filter((a) => a && a.id !== meId && !a.is_bot).map((a) => a.id))];
+  const [can, back] = await Promise.all([followSuggestions(meId, authors), followersAmong(meId, ids).catch(() => new Set())]);
+  return { can, back: new Set([...back].filter((id) => can.has(id))) };
+}
+
 // Which of these people follow you (a request still waiting doesn't count): their button says "Follow back".
 export async function followersAmong(meId, ids) {
   if (!ids.length) return new Set();

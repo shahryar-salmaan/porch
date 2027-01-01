@@ -24,7 +24,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import com.porch.app.ui.components.Text
-import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -40,14 +39,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.porch.app.BuildConfig
 
 /*
  * Small pieces of motion and touch feedback used across the app, so every
- * screen feels the same: things shrink a little under your finger, numbers
- * roll instead of jumping, and a heart pops when you tap it.
+ * screen feels the same: things shrink a little under your finger, and a heart
+ * jumps when you tap it ([ReactionHeart]).
  */
 
 /** How much to shrink a button while it is pressed, like a real button. */
@@ -65,28 +65,6 @@ fun pressedScale(source: MutableInteractionSource, pressed: Float = 0.92f): Floa
     return anim.value
 }
 
-/** A number that rolls up or down when it changes (counts of likes, comments...). */
-@Composable
-fun RollingCount(value: Long, modifier: Modifier = Modifier, color: Color = LocalContentColor.current) {
-    val style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium)
-    // plain words until it changes the first time (most counts on screen never do)
-    val first = remember { longArrayOf(value, 0) }
-    if (first[0] != value) first[1] = 1
-    if (first[1] == 0L) { Text(compactCount(value), modifier, style = style, color = color); return }
-    AnimatedContent(
-        targetState = value,
-        transitionSpec = {
-            val up = targetState > initialState
-            (slideInVertically(tween(220)) { if (up) it else -it } + fadeIn(tween(220))) togetherWith
-                (slideOutVertically(tween(220)) { if (up) -it else it } + fadeOut(tween(160)))
-        },
-        modifier = modifier,
-        label = "count",
-    ) { n ->
-        Text(compactCount(n), style = style, color = color)
-    }
-}
-
 /** 1234 -> 1.2K, 2500000 -> 2.5M */
 fun compactCount(n: Long): String = when {
     n < 1000 -> "$n"
@@ -98,9 +76,37 @@ private fun trimZero(d: Double): String {
     return s.removeSuffix(".0")
 }
 
+/** How big the heart is, [ms] after the tap: starts small, grows past its size, rests a moment and settles. The same steps are in styles.css (heart-in). */
+internal val HeartSteps = listOf(0 to 0.3f, 168 to 1.24f, 218 to 1.24f, 320 to 0.94f, 420 to 1f)
+
 /**
- * One action under a post: an icon and its count in one soft, round touch area.
- * [pop] goes up by one each time the action is switched on, to play a small bounce.
+ * Your reaction on a post, a comment or in a notification: the empty heart, the red one, or the emoji you chose. It jumps when
+ * it changes, never when a list shows it for the first time.
+ */
+@Composable
+fun ReactionHeart(reaction: String?, size: androidx.compose.ui.unit.Dp = 22.dp, tint: Color = LocalContentColor.current, says: String? = null) {
+    val grow = remember { Animatable(1f) }
+    val seen = remember { arrayOf(reaction) }
+    LaunchedEffect(reaction) {
+        if (seen[0] == reaction) return@LaunchedEffect
+        seen[0] = reaction
+        if (reaction == null) { grow.snapTo(0.7f); grow.animateTo(1f, tween(200)) }
+        else { grow.snapTo(HeartSteps.first().second); grow.animateTo(1f, androidx.compose.animation.core.keyframes {
+            durationMillis = HeartSteps.last().first
+            HeartSteps.forEach { (ms, to) -> to at ms }
+        }) }
+    }
+    val m = Modifier.graphicsLayer { scaleX = grow.value; scaleY = grow.value }
+    when (reaction) {
+        null -> androidx.compose.material3.Icon(PorchIcons.Heart, says, m.size(size), tint = tint)   // always the heart: your quick reaction is for chats
+        "love", "like" -> androidx.compose.material3.Icon(PorchIcons.HeartFull, says, m.size(size), tint = com.porch.app.ui.theme.LikeRed)
+        else -> Emoji(com.porch.app.data.reactionEmoji(reaction), size, m)
+    }
+}
+
+/**
+ * One action under a post: an icon and its count in one round touch area, which is never seen: the icon shrinks under the
+ * finger, and nothing lights up around it (the owner's wish, 1 Jan 2027; on newer phones the patch stayed for a second).
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -113,23 +119,17 @@ fun ActionPill(
     longClickLabel: String? = null,
     enabled: Boolean = true,
     tint: Color = MaterialTheme.colorScheme.onSurface,
-    pop: Int = 0,
     icon: @Composable () -> Unit,
 ) {
     val source = remember { MutableInteractionSource() }
     val press = pressedScale(source, 0.9f)
-    val bounce = remember { Animatable(1f) }
-    if (pop > 0) LaunchedEffect(pop) {
-        bounce.snapTo(0.6f)
-        bounce.animateTo(1f, spring(dampingRatio = 0.35f, stiffness = Spring.StiffnessMedium))
-    }
     Row(
         modifier
             .heightIn(min = 40.dp)
             .clip(RoundedCornerShape(50))
             .combinedClickable(
                 interactionSource = source,
-                indication = ripple(bounded = true),
+                indication = null,
                 enabled = enabled,
                 onClickLabel = label,
                 onClick = onClick,
@@ -141,8 +141,8 @@ fun ActionPill(
         horizontalArrangement = Arrangement.spacedBy(5.dp),
     ) {
         CompositionLocalProvider(LocalContentColor provides tint) {
-            androidx.compose.foundation.layout.Box(Modifier.scale(press * bounce.value)) { icon() }
-            if (count > 0) RollingCount(count, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            androidx.compose.foundation.layout.Box(Modifier.scale(press)) { icon() }
+            if (count > 0) Text(compactCount(count), style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium), color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

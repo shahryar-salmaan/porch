@@ -247,7 +247,7 @@ fun CloseFriendsSheet(onDismiss: () -> Unit) {
     LaunchedEffect(me.id, tries) {
         problem = null
         // both or nothing: a list that didn't load must not look like an empty one
-        attempt { Repo.closeFriendIds(me.id) to Repo.friendLists().filter { it.relation == "friends" && !it.isBot } }
+        attempt { com.porch.app.data.together({ Repo.closeFriendIds(me.id) }, { Repo.friendLists().filter { it.relation == "friends" && !it.isBot } }) }
             .onSuccess { (ids, people) -> chosen = ids.toSet(); friends = people }
             .onFailure { problem = com.porch.app.data.Errors.message(it) }
     }

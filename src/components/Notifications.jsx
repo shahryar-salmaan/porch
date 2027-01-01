@@ -7,7 +7,7 @@ import { useT } from '../lib/i18n.jsx';
 import { acceptRequest, declineRequest, noteFollow, removeFriendship } from '../lib/friends.js';
 import { Avatar, LoadFailed } from './Bits.jsx';
 import { Icon } from './Icons.jsx';
-import { followSuggestions, followersAmong } from '../lib/feedExtras.js';
+import { followOffers } from '../lib/feedExtras.js';
 import { coinNews } from '../lib/coinNews.js';
 import { askComment, saidLine, withComments } from '../lib/commentNotes.js';
 import { useMutedWords } from '../lib/mutedWords.js';
@@ -57,21 +57,25 @@ export default function Notifications() {
     if (error?.code) ({ data, error } = await query(base));
     setFailed(error || null);
     if (error) return; // keep what is already on screen
-    const rows = await withComments(supabase, me.id, (data || []).filter((n) => n.actor));
+    const list = (data || []).filter((n) => n.actor);
+    const liked = list.filter((n) => n.kind === 'like' && n.post_id);
+    // the comments' words and which reaction it was, asked together
+    const [rows, { data: found }] = await Promise.all([
+      withComments(supabase, me.id, list),
+      liked.length ? supabase.from('likes').select('post_id, user_id, kind')
+        .in('post_id', [...new Set(liked.map((n) => n.post_id))])
+        .in('user_id', [...new Set(liked.map((n) => n.actor.id))]) : { data: [] },
+    ]);
     for (const n of rows) if (n.kind === 'notice' && n.notice) { n.kind = 'broadcast'; n.broadcast = n.notice; }
     // "reacted 😂 to your post": which reaction each person left on your post
     const likes = rows.filter((n) => n.kind === 'like' && n.post_id);
     if (likes.length) {
-      const { data: found } = await supabase.from('likes').select('post_id, user_id, kind')
-        .in('post_id', [...new Set(likes.map((n) => n.post_id))])
-        .in('user_id', [...new Set(likes.map((n) => n.actor.id))]);
       const map = Object.fromEntries((found || []).map((l) => [`${l.post_id}/${l.user_id}`, l.kind]));
       for (const n of likes) n.reaction = map[`${n.post_id}/${n.actor.id}`] || null;
     }
     setFresh((old) => new Set([...old, ...rows.filter((n) => !n.read).map((n) => n.id)]));
     setItems(rows);
-    followSuggestions(me.id, rows.filter((n) => n.kind === 'follow').map((n) => n.actor))
-      .then((s) => followersAmong(me.id, [...s])).then(setBack).catch(() => {});
+    followOffers(me.id, rows.filter((n) => n.kind === 'follow').map((n) => n.actor)).then(({ back: ids }) => setBack(ids)).catch(() => {});
     // Opening this page marks everything as read.
     if (rows.some((n) => !n.read)) {
       await supabase.from('notifications').update({ read: true }).eq('user_id', me.id).is('chat_id', null).eq('read', false);
