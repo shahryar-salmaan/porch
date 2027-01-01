@@ -12,7 +12,9 @@ class PorchWebLinkTest {
         assertEquals("porch://u/lumi_bot", porchWebLink("$site/#/u/lumi_bot", site)?.appUri())
         assertEquals("porch://u/nadia", porchWebLink("https://porch.bd/@Nadia", site)?.appUri())
         assertEquals("porch://u/lumi_bot", porchWebLink("https://www.porch.bd/@lumi_bot/", site)?.appUri())
-        listOf("https://porch.bd/@", "https://porch.bd/@nadia/x", "https://porch.bd/@a..b", "https://porch.bd/get/", "https://example.com/@nadia", "http://porch.bd/@nadia").forEach { assertNull(it, porchWebLink(it, site)) }
+        assertEquals("porch://g/old-dhaka-walks", porchWebLink("https://porch.bd/g/Old-Dhaka-walks/", site)?.appUri())
+        assertEquals("porch://j/ab12ab12ab12ab12ab12", porchWebLink("https://porch.bd/j/ab12ab12ab12ab12ab12", site)?.appUri())
+        listOf("https://porch.bd/g/", "https://porch.bd/j/abc", "https://porch.bd/g/ab", "https://porch.bd/g/walks/x", "https://porch.bd/@", "https://porch.bd/@nadia/x", "https://porch.bd/@a..b", "https://porch.bd/get/", "https://example.com/@nadia", "http://porch.bd/@nadia").forEach { assertNull(it, porchWebLink(it, site)) }
         assertEquals("porch://p/123", porchWebLink("$site/#/p/123", site)?.appUri())
         assertEquals("porch://g/porch-news", porchWebLink("$site/#/g/porch-news", site)?.appUri())
         assertEquals("porch://u/lumi_bot", porchWebLink("$site/?utm_source=chat#/u/Lumi_Bot", site)?.appUri())

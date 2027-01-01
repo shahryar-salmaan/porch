@@ -1255,8 +1255,6 @@ a.composer-name { display: inline-block; color: inherit; }
 /* staff */
 .role-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; }
 .role-help { margin: 0 0 12px; } .role-help summary { cursor: pointer; padding: 10px 2px; font-weight: 600; }
-.staff-powers { display: grid; gap: 10px; padding: 12px 14px 16px; }
-.staff-powers label { display: flex; align-items: center; gap: 10px; }
 .staff-powers-btn { margin: 0 0 8px 8px; }
 .role-card { margin: 0; display: flex; flex-direction: column; gap: 4px; padding: 14px; }
 .audit-item { display: flex; align-items: flex-start; gap: 10px; padding: 10px 8px; overflow-wrap: anywhere; }
@@ -2996,3 +2994,26 @@ h3 + .quest-row, .row + .quest-row { border-top: 0; }
 .limit-sheet .wrap-chips .chip { font-size: 14px; padding: 8px 14px; }
 .limit-sheet textarea { width: 100%; }
 .limit-sheet > .btn.primary { width: 100%; margin-top: 12px; justify-content: center; text-align: center; }
+
+/* What one person on the team may do (the owner): groups of powers */
+.powers-sheet .power-groups { display: grid; gap: 10px; margin: 12px 0; }
+.power-group { border-radius: 16px; background: var(--soft, rgba(127,127,127,.1)); overflow: hidden; }
+.power-head { display: flex; align-items: center; gap: 12px; padding-right: 14px; }
+.power-head > button { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 8px 0 8px 14px; border: 0; background: none; color: inherit; text-align: left; cursor: pointer; }
+.power-head > button > span { flex: 1; min-width: 0; }
+.power-head small, .power-days small { display: block; color: var(--muted); font-size: 13px; }
+.power-head small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.power-head .turned { rotate: 90deg; }
+.power-group label.set-row { margin: 0; cursor: pointer; min-height: 52px; }
+.power-days { padding: 6px 14px 16px; }
+.power-days .chip-row { margin-top: 8px; }
+.power-foot { position: sticky; bottom: -24px; display: flex; gap: 10px; margin-bottom: -24px; padding: 10px 0 24px; background: var(--card, var(--bg)); }
+.power-foot .btn { flex: 1; justify-content: center; }
+.invitation { text-align: center; }
+.invitation > .avatar, .invitation .sheet-body > .avatar { margin: 8px auto; }
+.invitation h3 { margin: 8px 0 2px; }
+.invitation-faces { display: flex; justify-content: center; gap: 8px; margin: 14px 0 8px; }
+.join-chat { display: grid; justify-items: center; gap: 8px; margin-top: 24px; padding: 32px 20px; }
+.join-chat .wide { width: 100%; max-width: 320px; margin-top: 8px; justify-content: center; }
+.group-link { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 10px 0; }
+.group-link small { flex-basis: 100%; }

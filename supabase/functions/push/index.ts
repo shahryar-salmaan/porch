@@ -284,7 +284,7 @@ async function onNotification(n: Row) {
     title = short(String(b.title), 80);
     text = short(String(b.body), 200);
     broadcastLink = "notifications";
-  } else if (kind === "verified") text = "Your verification was approved. Your badge now shows on your profile.";
+  } else if (kind === "verified") text = "Your verification was approved. Your tick now shows beside your name.";
   else if (kind === "verify_declined") text = "Your verification request was declined. Open Settings to see why.";
   else { title = actor?.display_name ?? "Someone"; text = `${title} ${words[kind] ?? "sent you a notification"}`; }
   if (kind === "like" && n.post_id) {
@@ -331,10 +331,13 @@ async function onNotification(n: Row) {
 
 /** Pictures of stories that ended (migration 144): deleted from storage. When it fails the line stays, and the hourly job asks again. */
 async function onFiles(r: Row) {
-  const names = (Array.isArray(r.names) ? r.names : []).filter((n): n is string => typeof n === "string" && /^[0-9a-f-]{36}\/[\w./-]+$/.test(n));
-  if (names.length) {
-    const { error } = await db.storage.from("photos").remove(names);
-    if (error) throw new Error("couldn't delete a story's picture");
+  const all = (Array.isArray(r.names) ? r.names : []).filter((n): n is string => typeof n === "string");
+  // files of a chat somebody had with themselves (197) say their bucket in front
+  for (const [bucket, before] of [["photos", ""], ["chat-media", "chat-media/"]]) {
+    const names = all.filter((n) => n.startsWith(before)).map((n) => n.slice(before.length)).filter((n) => /^[0-9a-f-]{36}\/[\w./-]+$/.test(n));
+    if (!names.length) continue;
+    const { error } = await db.storage.from(bucket).remove(names);
+    if (error) throw new Error("couldn't delete a picture");
   }
   await db.from("files_to_delete").delete().eq("id", r.id);
 }

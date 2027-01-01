@@ -18,7 +18,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** Someone who had just been approved saw a staff member's picture and "Your badge was removed" (26 Dec 2026). */
+/** Someone who had just been approved saw a staff member's picture and "Your tick was removed" (26 Dec 2026). */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35], qualifiers = "w411dp-h1200dp-420dpi")
@@ -37,6 +37,6 @@ class VerifyAnswerTest {
         VerificationBody("Mim", null, false, VerificationRequest(1, "creator", "approved", t), {}, { _, _, _ -> }, {}, removedForSure = sure)
     } } }
 
-    @Test fun notSaidWhenOnlyThePhoneIsBehind() { approved(false); rule.onNodeWithText("Your badge was removed").assertDoesNotExist() }
-    @Test fun saidWhenItReallyWas() { approved(true); rule.onNodeWithText("Your badge was removed").assertExists() }
+    @Test fun notSaidWhenOnlyThePhoneIsBehind() { approved(false); rule.onNodeWithText("Your tick was removed").assertDoesNotExist() }
+    @Test fun saidWhenItReallyWas() { approved(true); rule.onNodeWithText("Your tick was removed").assertExists() }
 }

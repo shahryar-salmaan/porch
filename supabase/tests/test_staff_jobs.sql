@@ -25,13 +25,13 @@ select test.expect_error($$update public.staff_roles set extra = array['users.ba
 -- one more power, one less
 select set_config('request.jwt.claim.sub', :'alice', false);
 select test.expect_error(format($$select public.set_staff_powers(%L, array['platform.config'])$$, :'p_bob'), 'bad_power');
-select test.expect_error(format($$select public.set_staff_powers(%L, array['users.email'])$$, :'p_bob'), 'bad_power');
+select test.expect_error(format($$select public.set_staff_powers(%L, array['roles.manage_admins'])$$, :'p_bob'), 'bad_power');
 select test.expect_error(format($$select public.set_staff_powers(%L, array['roles.manage'])$$, :'p_bob'), 'bad_power');
 select test.expect_error(format($$select public.set_staff_powers(%L, array[null]::text[])$$, :'p_bob'), 'bad_power');
 select test.expect_error(format($$select public.set_staff_powers(%L, array['users.ban'])$$, :'p_alice'), 'cannot_change_owner');
 select public.set_staff_powers(:'p_bob', array['verification.review', 'bots.review', 'announce.send']);
 select set_config('request.jwt.claim.sub', :'bob', false);
-select test.ok(public.has_perm('bots.review') and public.has_perm('verification.review') and not public.has_perm('badges.manage') and public.has_perm('stats.view'), 'given and taken');
+select test.ok(public.has_perm('bots.review') and public.has_perm('verification.review') and not public.has_perm('badges.manage') and not public.has_perm('stats.view') and public.has_perm('roles.view'), 'given and taken');
 select test.ok((public.my_staff() ->> 'permissions') like '%bots.review%' and (public.my_staff() ->> 'permissions') not like '%badges.manage%', 'the apps are told the same');
 select test.ok(public.bot_requests() is not null, 'bots can be reviewed now');
 select test.ok(public.bot_requests()::text not like '%owner_id%', 'without whose they are');

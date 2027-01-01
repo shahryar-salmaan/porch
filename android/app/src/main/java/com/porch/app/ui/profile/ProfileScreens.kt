@@ -322,6 +322,7 @@ fun ProfileScreen(
                 if (p == null) {
                     profile = null; missing = true; error = null
                     ProfileMemory.forget(me.id, username); com.porch.app.data.KnownPeople.forget(me.id, username)
+                    guess?.let { com.porch.app.data.AppState.peopleGone.tryEmit(it) }
                     return@coroutineScope
                 }
                 val asked = rest ?: async { profileExtras(me.id, p.id, first) }
@@ -1377,7 +1378,7 @@ private fun PrivacyOption(icon: androidx.compose.ui.graphics.vector.ImageVector,
 /** Opens the share sheet with a link to this group. */
 private fun shareGroup(context: android.content.Context, g: Community) {
     val site = BuildConfig.SITE_URL.trimEnd('/')
-    val link = if (site.startsWith("http")) "$site/#/g/${g.slug}" else g.name
+    val link = if (site.startsWith("http")) "$site/g/${g.slug}" else g.name
     val send = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, link) }
     context.startActivity(Intent.createChooser(send, "Share ${g.name}"))
 }

@@ -214,6 +214,8 @@ object AppState {
     }
     /** A post was deleted: every list it is in lets it go, not only the one it was deleted from. */
     val postsGone = MutableSharedFlow<Long>(extraBufferCapacity = 8)
+    /** A profile that turned out to be gone: its posts leave the lists that still show them. */
+    val peopleGone = MutableSharedFlow<String>(extraBufferCapacity = 8)
 
     fun bump() = bumpGeneral(refreshHomeFeed = true)
 

@@ -416,7 +416,7 @@ private fun StoryTop(v: Viewing, group: StoryGroup, story: Story, si: Int, mine:
                 Icon(audienceIcon(story.audience), if (story.audience == "close_friends") "Close friends" else null,
                     Modifier.size(13.dp), tint = if (story.audience == "close_friends") CloseRing else Color.White.copy(alpha = 0.75f))
             }
-            if (!mine && (AppState.me?.can("content.remove") == true || ViewAs.on)) {
+            if (!mine && (AppState.me?.can("stories.remove") == true || ViewAs.on)) {
                 var open by remember { mutableStateOf(false) }
                 Box {
                     IconButton(onClick = { open = true; v.menu = true }) { Icon(PorchIcons.MoreRow, "More", tint = Color.White) }

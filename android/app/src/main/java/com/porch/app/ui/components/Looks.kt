@@ -386,7 +386,7 @@ internal fun DrawScope.drawEffect(item: ShopItem, seconds: Float, fade: Boolean 
 }
 
 // Percent through a six-second cycle, opacity, translation in art units and rotation.
-// Groups in migration 193 match Steed.css. Only interpolate during the active part.
+// Groups in migration 198 match Steed.css. Only interpolate during the active part.
 private val steedTracks = listOf(
     floatArrayOf(0f, 0f, 28f, 0f, 0f,  12f, 1f, 0f, 0f, 0f,  56f, 0f, -9f, -8f, -8f),
     floatArrayOf(0f, 0f, 48f, 12f, -28f,  17f, 1f, 3f, 4f, -10f,  29f, 1f, 0f, 0f, 0f,  40f, 1f, 1f, 2f, -13f,  48f, 0f, -15f, 0f, 23f),

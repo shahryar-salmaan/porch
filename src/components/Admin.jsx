@@ -13,6 +13,7 @@ import { spent } from '../lib/spent.js';
 import { PersonNumbers, usePersonStats } from './PersonNumbers.jsx';
 import { LINK_KINDS, deleteIds, deleteLeftoverIds, openIds } from '../lib/verification.js';
 import { AuditFilter, Investigate, OwnerCheck, OwnerEditGroup, TopPeople, auditFold, auditGroup } from './OwnerTools.jsx';
+import { StaffPowers } from './StaffPowers.jsx';
 import { AppealsAdmin } from './AppealsAdmin.jsx';
 import { InsightsPanel, ProblemsAdmin, StaffWork } from './Insights.jsx';
 import { canUndo } from '../lib/insights.js';
@@ -31,8 +32,8 @@ const TABS = [
   ['overview', 'stats.view', 'home'],
   ['users', 'users.view', 'people'],
   ['reports', 'reports.view', 'shield'],
-  ['appeals', 'appeals', 'undo'],
-  ['content', 'content.remove', 'page'],
+  ['appeals', 'appeals.handle', 'undo'],
+  ['content', 'content', 'page'],
   ['groups', 'content.remove', 'friends'],
   ['verification', 'verification.review', 'verified'],
   ['bots', 'bots.review', 'bot'],
@@ -72,7 +73,7 @@ export default function Admin({ tab: wanted }) {
   const t = useT();
   const { can, staff, version } = useApp();
   // Announcements: the banner is the owner's; messages to everyone are for admins too.
-  const allowed = (perm) => (perm === 'announce' ? can('platform.config') || can('announce.send') : perm === 'appeals' ? can('users.restrict') || can('users.suspend') || can('users.ban') : perm === 'videos' ? staff.role === 'owner' : can(perm));
+  const allowed = (perm) => (perm === 'announce' ? can('platform.config') || can('announce.send') : perm === 'content' ? can('content.remove') || can('comments.remove') : perm === 'videos' ? staff.role === 'owner' : can(perm));
   const tabs = TABS.filter(([, perm]) => allowed(perm));
   // The open tab lives in the address (#/admin/verification), so Back from a
   // profile opened here returns to the same tab, at the same place.
@@ -100,7 +101,7 @@ export default function Admin({ tab: wanted }) {
       <aside className="admin-nav">
         <div className="admin-brand">
           <strong>{t('adm_title')}</strong>
-          <span className="pill">{t(`role_${staff.role}`)}</span>
+          <span className="pill">{t(`job_${staff.role}`)}</span>
         </div>
         <nav>
           {tabs.map(([key, , icon]) => (
@@ -217,7 +218,7 @@ function Overview({ go, counts, openPerson }) {
     ['problems', counts.problems, 'adm_wait_problems', 'markUnread'],
     ['verification', counts.verification, 'adm_wait_verification', 'verified'],
     ['bots', counts.bots, 'adm_wait_bots', 'bot'],
-  ].filter(([key, n]) => TABS.find(([k, p]) => k === key && p !== 'announce' && (can(p) || k === 'appeals' && n > 0)));
+  ].filter(([key]) => TABS.find(([k, p]) => k === key && p !== 'announce' && can(p)));
   const tiles = [
     ['accounts', s.accounts, `+${s.new_accounts_7d} ${t('adm_this_week')}`, 'people'],
     ['active_7d', s.active_7d, null, 'people'],
@@ -408,7 +409,7 @@ function Users({ openPerson }) {
         {rows?.map((u) => (
           <PersonLine key={u.id} p={u} onOpen={openPerson}>
             <span className="admin-tags">
-              {u.role && <span className="pill">{t(`role_${u.role}`)}</span>}
+              {u.role && <span className="pill">{t(`job_${u.role}`)}</span>}
               {u.is_page && <span className="pill">{t('adm_page')}</span>}
               {u.is_bot && <span className="pill">{t('adm_bot')}</span>}
               {!u.is_main && !u.is_page && !u.is_bot && <span className="pill">{t('adm_altProfile')}</span>}
@@ -488,7 +489,7 @@ function PersonPanel({ id, onClose }) {
     if ((await rpc('set_verified', { p_profile: d.id, p_kind: kind || null })).ok) { toast(t('saved')); load(); }
   }
   async function role(newRole) {
-    const text = newRole ? t('adm_roleConfirm', { name: d.display_name, role: t(`role_${newRole}`) }) : t('adm_roleRemoveConfirm', { name: d.display_name });
+    const text = newRole ? t('adm_roleConfirm', { name: d.display_name, role: t(`job_${newRole}`) }) : t('adm_roleRemoveConfirm', { name: d.display_name });
     if (!(await ask(text, { danger: !newRole }))) return;
     if ((await rpc('set_staff_role', { p_profile: d.id, p_role: newRole || null })).ok) { toast(t('adm_done')); load(); }
   }
@@ -518,7 +519,7 @@ function PersonPanel({ id, onClose }) {
             </div>
           </div>
           <div className="admin-tags">
-            {d.role && <span className="pill">{t(`role_${d.role}`)}</span>}
+            {d.role && <span className="pill">{t(`job_${d.role}`)}</span>}
             {d.verified && <span className="pill">{t(`verified_${d.verified}`)}</span>}
             {d.is_page && <span className="pill">{t('adm_page')}</span>}
             {d.is_bot && <span className="pill">{t('adm_bot')}</span>}
@@ -586,7 +587,7 @@ function PersonPanel({ id, onClose }) {
               <h4><Icon name="crown" size={16} /> {t('adm_staffRole')}</h4>
               <div className="segmented wrap">
                 <button className={!d.role ? 'on' : ''} onClick={() => d.role && role(null)}>{t('adm_noRole')}</button>
-                {assignable.map((r) => <button key={r} className={d.role === r ? 'on' : ''} onClick={() => d.role !== r && role(r)}>{t(`role_${r}`)}</button>)}
+                {assignable.map((r) => <button key={r} className={d.role === r ? 'on' : ''} onClick={() => d.role !== r && role(r)}>{t(`job_${r}`)}</button>)}
               </div>
             </div>
           )}
@@ -705,6 +706,7 @@ function Reports({ openPerson }) {
                 {r.author_open_reports > 1 && <span className="pill danger">{t('adm_moreReports', { n: r.author_open_reports })}</span>}
               </p>
             )}
+            {r.kind === 'message' && !can('reports.messages') && <p className="muted small">{t('adm_noMessages')}</p>}
             {r.reported_body && <p>{r.reported_body}</p>}
             {r.reported_image && <img className="post-img" src={r.reported_image} alt="" />}
             {!r.still_exists && <p className="muted small">{t('adm_alreadyGone')}</p>}
@@ -712,7 +714,7 @@ function Reports({ openPerson }) {
           </blockquote>
           {open && can('reports.resolve') && (
             <div className="row">
-              {r.still_exists && can('content.remove') && (
+              {r.still_exists && can({ comment: 'comments.remove', message: 'messages.remove' }[r.kind] || 'content.remove') && (
                 <button className="btn small danger" onClick={() => resolve(r, 'remove')}><Icon name="trash" size={15} /> {t('adm_removeAndClose')}</button>
               )}
               <button className="btn small" onClick={() => resolve(r, 'dismiss')}>{t('dismiss')}</button>
@@ -733,7 +735,9 @@ function Reports({ openPerson }) {
 function Content({ openPerson }) {
   const t = useT();
   const { can } = useApp();
-  const [kind, setKind] = useKept('content-kind', 'posts');
+  const kinds = [['posts', 'content.remove'], ['comments', 'comments.remove']].filter(([, power]) => can(power)).map(([k]) => k);
+  const [kept, setKind] = useKept('content-kind', 'posts');
+  const kind = kinds.includes(kept) ? kept : kinds[0];
   const [q, setQ] = useKept('content-q', '');
   const [rows, setRows] = useState(null);
   const load = useCallback(async () => {
@@ -770,7 +774,7 @@ function Content({ openPerson }) {
   return (
     <>
       <Head title={t('adm_tab_content')} sub={t('adm_contentSub')}>
-        <Seg value={kind} onChange={(k) => { setRows(null); setKind(k); }} options={[['posts', t('adm_posts')], ['comments', t('adm_comments')]]} />
+        <Seg value={kind} onChange={(k) => { setRows(null); setKind(k); }} options={kinds.map((k) => [k, t(`adm_${k}`)])} />
       </Head>
       <div className="admin-search">
         <Icon name="search" size={18} />
@@ -1313,38 +1317,7 @@ function Recheck() {
 
 // ------------------------------------------------------------------ staff
 
-const ROLES = ['owner', 'admin', 'safety', 'moderator', 'verifier', 'community', 'bots', 'support'];
-// What the owner can give one person or take away (the same list is in the database, migration 146).
-const POWERS = ['reports.view', 'reports.resolve', 'content.remove', 'users.restrict', 'notice.send', 'problems.handle', 'users.suspend', 'users.ban', 'verification.review', 'badges.manage', 'content.boost', 'bots.review', 'announce.send'];
-// Only with the admin role.
-const ADMIN_POWERS = ['users.email', 'audit.view', 'roles.manage'];
-
-function Powers({ person, onSaved }) {
-  const t = useT();
-  const [on, setOn] = useState(() => new Set(person.permissions));
-  const [busy, setBusy] = useState(false);
-  const same = (list) => on.size === list.length && list.every((x) => on.has(x));
-  const flip = (key) => setOn((old) => { const next = new Set(old); if (!next.delete(key)) next.add(key); return next; });
-  async function save() {
-    setBusy(true);
-    const r = await rpc('set_staff_powers', { p_profile: person.profile_id, p_powers: same(person.usual) ? null : [...on] });
-    setBusy(false);
-    if (r.ok) { toast(t('adm_powersSaved')); onSaved(); }
-  }
-  return (
-    <div className="staff-powers">
-      <p className="muted small">{t('adm_powersNote')}</p>
-      {[...POWERS, ...(person.role === 'admin' ? ADMIN_POWERS : [])].map((key) => (
-        <label key={key}><input type="checkbox" checked={on.has(key)} disabled={busy} onChange={() => flip(key)} /> {t(`power_${key}`)}</label>
-      ))}
-      <div className="row wrap">
-        <button type="button" className="btn small" disabled={busy || same(person.usual)} onClick={() => setOn(new Set(person.usual))}>{t('adm_powersUsual')}</button>
-        <button type="button" className="btn small primary" disabled={busy || same(person.permissions)} onClick={save}>{t('save')}</button>
-      </div>
-    </div>
-  );
-}
-
+const ROLES = ['owner', 'admin', 'safety', 'moderator', 'reviewer', 'verifier', 'appeals', 'community', 'bots', 'support'];
 function Staff({ openPerson }) {
   const t = useT();
   const { can, staff } = useApp();
@@ -1364,7 +1337,7 @@ function Staff({ openPerson }) {
     const name = username.trim().replace(/^@/, '').toLowerCase();
     const { data: p } = await supabase.from('profiles').select('id, display_name').eq('username', name).maybeSingle();
     if (!p) return toast(t('noUser'), 'error');
-    if (!(await ask(t('adm_roleConfirm', { name: p.display_name, role: t(`role_${role}`) }), { danger: false }))) return;
+    if (!(await ask(t('adm_roleConfirm', { name: p.display_name, role: t(`job_${role}`) }), { danger: false }))) return;
     if ((await rpc('set_staff_role', { p_profile: p.id, p_role: role })).ok) { toast(t('adm_done')); setUsername(''); load(); }
   }
 
@@ -1375,8 +1348,8 @@ function Staff({ openPerson }) {
       <div className="role-cards">
         {ROLES.map((r) => (
           <div key={r} className="card role-card">
-            <strong>{t(`role_${r}`)}</strong>
-            <span className="muted small">{t(`role_${r}_help`)}</span>
+            <strong>{t(`job_${r}`)}</strong>
+            <span className="muted small">{t(`job_${r}_help`)}</span>
           </div>
         ))}
       </div>
@@ -1387,13 +1360,13 @@ function Staff({ openPerson }) {
           <div key={s.profile_id}>
           <PersonLine p={{ ...s, id: s.profile_id }} onOpen={openPerson}>
             <span className="muted small block">
-              {t(`role_${s.role}`)}{s.custom ? ` (${t('adm_powersOwn')})` : ''} · {t.ago(s.granted_at)}{s.granted_by_username ? ` · ${t('adm_grantedBy', { user: s.granted_by_username })}` : ''}
+              {t(`job_${s.role}`)}{s.custom ? ` (${t('adm_powersOwn')})` : ''} · {t.ago(s.granted_at)}{s.granted_by_username ? ` · ${t('adm_grantedBy', { user: s.granted_by_username })}` : ''}
             </span>
           </PersonLine>
           {staff.role === 'owner' && s.role !== 'owner' && (
-            <button type="button" className="btn small staff-powers-btn" aria-expanded={open === s.profile_id} onClick={() => setOpen(open === s.profile_id ? null : s.profile_id)}>{t('adm_powers')}</button>
+            <button type="button" className="btn small staff-powers-btn" aria-expanded={open === s.profile_id} onClick={() => setOpen(s.profile_id)}>{t('adm_powers')}</button>
           )}
-          {open === s.profile_id && <Powers person={s} onSaved={() => { setOpen(null); load(); }} />}
+          {open === s.profile_id && <StaffPowers person={s} onClose={() => setOpen(null)} onSaved={() => { setOpen(null); load(); }} />}
           </div>
         ))}
       </section>
@@ -1403,7 +1376,7 @@ function Staff({ openPerson }) {
           <form className="row wrap" onSubmit={add}>
             <input value={username} onChange={(e) => setUsername(e.target.value)} placeholder={t('adm_usernamePlaceholder')} required style={{ flex: 1, minWidth: 180 }} />
             <select value={role} onChange={(e) => setRole(e.target.value)}>
-              {assignable.map((r) => <option key={r} value={r}>{t(`role_${r}`)}</option>)}
+              {assignable.map((r) => <option key={r} value={r}>{t(`job_${r}`)}</option>)}
             </select>
             <button className="btn primary">{t('adm_addStaff')}</button>
           </form>
@@ -1503,7 +1476,7 @@ function Audit({ actor }) {
             <div className="grow small">
               {auditWords(t, r, who)}{r.times > 1 && <span className="muted"> × {r.times}</span>}
               {r.details?.reason?.trim() && <span className="block">“{r.details.reason.trim()}”</span>}
-              <span className="muted block">{who(r.actor_profile) || t('adm_system')}{r.actor_role ? ` · ${t(`role_${r.actor_role}`)}` : ''}</span>
+              <span className="muted block">{who(r.actor_profile) || t('adm_system')}{r.actor_role ? ` · ${t(`job_${r.actor_role}`)}` : ''}</span>
               {Object.keys(r.details || {}).length > 0 && (
                 <span className="muted block">{Object.entries(r.details).filter(([k, v]) => k !== 'reason' && v !== null && v !== '' && v !== false).map(([k, v]) => `${k}: ${typeof v === 'object' ? JSON.stringify(v) : v}`).join(' · ')}</span>
               )}

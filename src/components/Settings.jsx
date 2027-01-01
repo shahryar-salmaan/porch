@@ -1,5 +1,4 @@
 import { callFirst } from '../lib/callFirst.js';
-import { files, myPhotoNames } from '../lib/files.js';
 import { deleteMyIds } from '../lib/verification.js';
 import CloseFriendsEditor from './CloseFriends.jsx';
 import { addMutedWord, cleanMutedWord, removeMutedWord, useMutedWords } from '../lib/mutedWords.js';
@@ -92,9 +91,9 @@ function AccountCategory() {
   async function deleteAccount() {
     const typed = await askText(t('deletePrompt'), { danger: true, confirm: t('deleteAccount'), required: true });
     if (typed !== 'DELETE') return;
-    // Remove your photo files first, then the account itself.
+    // Only what the database can't delete itself goes first. The photos go with the account, in one step (update 196): deleted
+    // before it, they were lost when the account couldn't be deleted.
     for (const p of profiles) {
-      await files.remove('photos', await myPhotoNames(p.id)).catch(() => {});
       await deleteMyIds(p.id);
       await deleteMyProblemPictures(p.id).catch(() => {});
     }

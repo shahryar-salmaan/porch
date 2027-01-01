@@ -155,7 +155,8 @@ internal fun SendPostSheet(post: FeedPost?, onDismiss: () -> Unit, forward: List
         }
         val inChat = chats.mapNotNull { it.otherId }.toSet()
         val first = shared?.chat?.removePrefix("chat_")   // picked already in the phone's own list
-        targets = list.sortedByDescending { it.chatId == first } + friends.filter { it.id !in inChat }.map { SendTarget("f-${it.id}", null, it.id, it.displayName, "@${it.username}", it.avatarUrl) }
+        val you = me.active?.takeIf { it.id !in inChat }?.let { listOf(SendTarget("f-${it.id}", null, it.id, com.porch.app.data.youName(it.displayName), "Message yourself", it.avatarUrl)) }.orEmpty()
+        targets = list.sortedByDescending { it.chatId == first } + you + friends.filter { it.id !in inChat }.map { SendTarget("f-${it.id}", null, it.id, it.displayName, "@${it.username}", it.avatarUrl) }
     }
 
     // what came from another app goes through the outbox, like anything written in the chat: also without internet

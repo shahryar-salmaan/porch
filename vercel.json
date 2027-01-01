@@ -60,6 +60,14 @@
     {
       "source": "/@:u",
       "destination": "/api/page?u=:u"
+    },
+    {
+      "source": "/g/:g",
+      "destination": "/api/page?g=:g"
+    },
+    {
+      "source": "/j/:j",
+      "destination": "/api/page?j=:j"
     }
   ]
 }

@@ -61,19 +61,20 @@ export function SendPostSheet({ post, messages = [], onClose }) {
     const list = (chats || []).map((c) => ({
       key: `c-${c.id}`,
       chatId: c.id,
-      name: c.kind === 'group' ? c.name || t('group') : c.other_nickname || c.other_name || c.other_username || '',
+      name: c.kind === 'group' ? c.name || t('group') : c.other_id === me.id ? t('nameYou', { name: c.other_name }) : c.other_nickname || c.other_name || c.other_username || '',
       sub: c.kind === 'group' ? t('groupChat') : `@${c.other_username || ''}`,
       avatar: c.kind === 'group' ? { display_name: c.name || 'G', avatar_url: c.avatar_url } : { display_name: c.other_name || '', avatar_url: c.other_avatar, verified: c.other_verified },
       otherId: c.other_id,
     }));
     const inChat = new Set(list.map((r) => r.otherId).filter(Boolean));
+    if (chats && !inChat.has(me.id)) list.push({ key: `f-${me.id}`, profileId: me.id, name: t('nameYou', { name: me.display_name }), sub: t('messageYourself'), avatar: me });
     for (const f of friends) {
       if (inChat.has(f.id) || f.is_bot) continue;
       list.push({ key: `f-${f.id}`, profileId: f.id, name: f.display_name, sub: `@${f.username}`, avatar: f });
     }
     const q = query.trim().toLowerCase();
     return q ? list.filter((r) => r.name.toLowerCase().includes(q) || r.sub.toLowerCase().includes(q)) : list;
-  }, [chats, friends, query, t]);
+  }, [chats, friends, query, t, me]);
 
   async function send(r) {
     if (sent[r.key]) return;

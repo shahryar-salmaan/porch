@@ -33,8 +33,8 @@ import com.porch.app.ui.theme.Space
 import kotlinx.coroutines.launch
 
 /** The words to ask somebody to show that a page or account elsewhere is theirs. */
-internal fun proofWords(username: String) = "Your badge request" to
-    "Thanks for asking for a verified badge. To be sure the page you sent us is yours, please write \"porch @$username\" in its bio or intro, or post it there, and leave it for two days. We'll look again. You don't need to answer this message."
+internal fun proofWords(username: String) = "Your tick request" to
+    "Thanks for asking for a verified tick. To be sure the page you sent us is yours, please write \"porch @$username\" in its bio or intro, or post it there, and leave it for two days. We'll look again. You don't need to answer this message."
 
 /** Writes to one person or page as Porch (power notice.send, database update 148). [badge]: from a badge request, with words to ask for proof. */
 @Composable

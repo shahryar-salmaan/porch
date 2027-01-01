@@ -8,6 +8,8 @@ import { ownerRemove } from '../lib/ownerRemove.js';
 import { usePinnedMessages } from '../lib/pins.js';
 import { nextPin } from '../lib/pinWords.js';
 import { PinnedBar, PinnedList } from './Pins.jsx';
+import { GroupLinkRow } from './JoinChat.jsx';
+import { GroupInvited } from './GroupInvites.jsx';
 import { DeclinedBar, DeclinedList, RequestBar, RequestCard, WaitingBar, declinedToast } from './Requests.jsx';
 import { PhotoCrop } from './PhotoCrop.jsx';
 import { parseNoteReply } from '../lib/notes.js';
@@ -270,7 +272,7 @@ export function ChatList({ section }) {
 
       {mainInbox && mode === 'direct' && (
         <div className="card">
-          <PeoplePicker onPick={openDirect} />
+          <PeoplePicker onPick={openDirect} withMe />
         </div>
       )}
       {mainInbox && mode === 'group' && <NewGroup onDone={() => setMode(null)} />}
@@ -291,7 +293,7 @@ export function ChatList({ section }) {
       {inbox !== 'requests' && rows?.length > 0 && (
         <div className="card chat-list">
           {rows.map((c) => {
-            const title = c.kind === 'group' ? c.name : c.other_nickname || c.other_name || t('deletedUser');
+            const title = c.kind === 'group' ? c.name : c.other_id === me.id ? t('nameYou', { name: c.other_name }) : c.other_nickname || c.other_name || t('deletedUser');
             const pic = c.kind === 'group'
               ? { id: null, display_name: c.name, avatar_url: c.avatar_url }
               : { id: c.other_id, display_name: c.other_name, avatar_url: c.other_avatar };
@@ -341,7 +343,7 @@ export function ChatList({ section }) {
 }
 
 // Search for people (and bots) to chat with or add to a group.
-function PeoplePicker({ onPick, exclude = [], multi = false, picked = [] }) {
+function PeoplePicker({ onPick, exclude = [], multi = false, picked = [], withMe = false }) {
   const { me } = useApp();
   const t = useT();
   const [query, setQuery] = useState('');
@@ -368,6 +370,12 @@ function PeoplePicker({ onPick, exclude = [], multi = false, picked = [] }) {
     <div className="picker">
       <input autoFocus placeholder={t('searchPeople')} value={query} onChange={(e) => setQuery(e.target.value)} />
       <div className="picker-list">
+        {withMe && !query.trim() && (
+          <button type="button" className="picker-row" onClick={() => onPick(me)}>
+            <Avatar profile={me} size={32} />
+            <span className="grow">{t('nameYou', { name: me.display_name })} <span className="muted small">{t('messageYourself')}</span></span>
+          </button>
+        )}
         {results.filter((p) => !exclude.includes(p.id)).map((p) => {
           const on = picked.includes(p.id);
           return (
@@ -431,10 +439,11 @@ const chatTimerLabels = [[0, 'disappearingOff'], [3600, 'disappearingHour'], [86
 const messageExpired = (m, now = Date.now()) => m?.expires_at && Date.parse(m.expires_at) <= now;
 
 async function loadChatRow(chatId) {
-  const base = 'id, kind, name, avatar_url';
+  const base = 'id, kind, name, avatar_url, direct_key';
   const style = `${base}, theme, quick_emoji`;
   const select = (cols) => supabase.from('chats').select(cols).eq('id', chatId).maybeSingle();
-  let { data, error } = await select(`${style}, disappearing_seconds`);
+  let { data, error } = await select(`${style}, disappearing_seconds, add_approval`);
+  if (error?.code === '42703') ({ data, error } = await select(`${style}, disappearing_seconds`));
   if (error?.code === '42703') ({ data, error } = await select(style));
   if (error?.code === '42703') ({ data, error } = await select(base));
   return { data, error };
@@ -1183,7 +1192,7 @@ function OneChat({ chatId }) {
     if (seen) (seenAt[seen.id] ||= []).push(m.profile);
   }
   const myLast = newestFirst.find((x) => x.sender_id === me.id && x.id > 0 && !x.sending && !x.failed);
-  const myLastState = !myLast || othersIn.some((o) => (o.last_read_id || 0) >= myLast.id) ? null
+  const myLastState = !myLast || othersIn.length === 0 && chat.kind === 'direct' || othersIn.some((o) => (o.last_read_id || 0) >= myLast.id) ? null
     : othersIn.some((o) => (o.last_delivered_id || 0) >= myLast.id) ? t('delivered') : t('sent');
   const typers = Object.keys(typing).map((id) => memberById[id]?.profile).filter(Boolean);
 
@@ -1191,7 +1200,8 @@ function OneChat({ chatId }) {
   const pinned = !mine ? [] : pins.list.map((m) => byId[m.id] || m)
     .filter((m) => m.id > (mine.cleared_id || 0) && !m.deleted_at && !m.expires_at);
 
-  const title = chat.kind === 'group' ? chat.name : other?.display_name || t('deletedUser');
+  const myself = chat.direct_key === `${me.id}:${me.id}`; // the chat with yourself (197)
+  const title = chat.kind === 'group' ? chat.name : myself ? t('nameYou', { name: me.display_name }) : other?.display_name || t('deletedUser');
   const shown = [
     ...visibleMessages.map((m) => {
       const sent = sentAs(m);
@@ -1225,10 +1235,10 @@ function OneChat({ chatId }) {
           </a>
         ) : (
           <button className="row grow plain" onClick={() => setShowInfo(!showInfo)}>
-            <Avatar profile={{ display_name: chat.name, avatar_url: chat.avatar_url }} size={36} />
+            <Avatar profile={myself ? me : { display_name: chat.name, avatar_url: chat.avatar_url }} size={36} />
             <span className="ellipsis">
               <strong>{title}</strong>
-              <span className="muted small"> · {t('membersCount', { n: members.length })}</span>
+              {!myself && <span className="muted small"> · {t('membersCount', { n: members.length })}</span>}
             </span>
           </button>
         )}
@@ -1275,7 +1285,7 @@ function OneChat({ chatId }) {
             <a className="btn small ghost" href={`#/u/${encodeURIComponent(other.username)}`}>{t('viewProfile')}</a>
             <p className="muted small">{t('sayHi')}</p>
           </div>
-        ) : <p className="muted center empty">{t('sayHi')}</p>)}
+        ) : <p className="muted center empty">{myself ? t('messageYourselfHint') : t('sayHi')}</p>)}
         {shown.map((m, i) => {
           const prev = shown[i - 1];
           const next = shown[i + 1];
@@ -2322,13 +2332,37 @@ function ChatInfo({ chat, members, onPerson, clearedId = 0, pinnedCount = 0, onP
     onStyle({ disappearing_seconds: seconds });
   }
 
-  const myName = members.find((m) => m.profile.id === me.id)?.profile.real_name || me.display_name;
   async function call(fn, args, line = null) {
     const done = onEvent(line);
     const { error } = await supabase.rpc(fn, args);
     if (error) showError(error, /not_allowed/.test(error.message) ? t('cantAdd') : null);
     done(!error);
     onChanged();
+  }
+
+  // who was asked to come in and isn't here yet (database update 193)
+  const [invited, setInvited] = useState([]);
+  const isGroup = chat.kind === 'group';
+  const loadInvited = useCallback(async (added = null) => {
+    if (!isGroup) return;
+    const { data } = await supabase.rpc('group_invited', { p_chat: chat.id });
+    if (!data) return;
+    setInvited(data);
+    const one = added && data.find((p) => p.id === added.id);
+    if (one) toast(t(one.asked ? 'inv_toAdmin' : 'inv_sent', { name: one.display_name }));
+  }, [chat.id, isGroup, t]);
+  useEffect(() => { loadInvited(); }, [loadInvited, members.length]);
+  async function answerInvited(p, yes) {
+    if (p.asked) await call('answer_group_add', { p_chat: chat.id, p_profile: p.id, p_yes: yes });
+    else await call('take_back_invite', { p_chat: chat.id, p_profile: p.id });
+    loadInvited();
+  }
+  async function setApproval(on) {
+    onStyle({ add_approval: on });
+    const done = onEvent(null);
+    const { error } = await supabase.rpc('set_group_approval', { p_chat: chat.id, p_on: on });
+    if (error) { onStyle({ add_approval: !on }); showError(error); }
+    done(!error);
   }
 
   async function rename() {
@@ -2410,17 +2444,24 @@ function ChatInfo({ chat, members, onPerson, clearedId = 0, pinnedCount = 0, onP
               {m.role === 'admin' && <span className={`pill${m.creator ? ' creator-pill' : ''}`}>{m.creator && <Icon name="star" size={12} />}{t(m.creator ? 'groupCreator' : 'groupAdmin')}</span>}
             </button>
           ))}
-          {isGroupAdmin && (
-            <div className="row wrap">
-              <button className="btn small" onClick={() => setAdding(!adding)}>{t('addPeople')}</button>
-              <button className="btn small" onClick={rename}>{t('renameGroup')}</button>
-            </div>
-          )}
+          <GroupInvited people={invited} admin={isGroupAdmin} onAnswer={answerInvited} />
+          <div className="row wrap">
+            <button className="btn small" onClick={() => setAdding(!adding)}>{t('addPeople')}</button>
+            {isGroupAdmin && <button className="btn small" onClick={rename}>{t('renameGroup')}</button>}
+          </div>
+          {chat.kind === 'group' && <GroupLinkRow chat={chat.id} name={chat.name} admin={isGroupAdmin} />}
           {adding && (
-            <PeoplePicker
-              exclude={members.map((m) => m.profile.id)}
-              onPick={(p) => call('add_group_member', { p_chat: chat.id, p_profile: p.id }, t('evAdded', { a: myName, b: p.display_name }))}
-            />
+            <>
+              <p className="small muted">{t('groupAddHint')}</p>
+              <PeoplePicker exclude={[...members.map((m) => m.profile.id), ...invited.map((p) => p.id)]}
+                onPick={async (p) => { await call('add_group_member', { p_chat: chat.id, p_profile: p.id }); loadInvited(p); }} />
+            </>
+          )}
+          {isGroupAdmin && (
+            <label className="set-row group-approval">
+              <span className="grow"><strong>{t('inv_approval')}</strong><small>{t(chat.add_approval ? 'inv_approvalOn' : 'inv_approvalOff')}</small></span>
+              <input type="checkbox" className="switch" checked={Boolean(chat.add_approval)} onChange={(e) => setApproval(e.target.checked)} />
+            </label>
           )}
         </>
       )}
