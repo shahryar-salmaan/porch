@@ -260,7 +260,12 @@ data class NotificationRow(
     val reaction: String? = null,
     /** The story a reaction is on (161). It may have ended since. */
     @SerialName("story_id") val storyId: Long? = null,
+    /** The comment it is about, with its words (found by [Repo.withComments]). */
+    @kotlinx.serialization.Transient val said: Said? = null,
 )
+
+/** The comment behind a notification; [mine]: your reaction to it. */
+data class Said(val id: Long, val body: String, val photo: Boolean = false, val mine: String? = null)
 
 /** A message from the Porch team: to everyone (broadcast) or to one person (notice). */
 @Serializable

@@ -1248,6 +1248,12 @@ private fun PostDiscussion(postId: Long, sheet: Boolean, onBack: () -> Unit, onO
     }
     val version by AppState.version.collectAsState()
 
+    fun answer(c: Comment) {
+        val u = c.author?.username ?: return
+        editing = null; replyingTo = c
+        text = TextFieldValue("@$u ", TextRange(u.length + 2)); runCatching { focus.requestFocus() }
+    }
+
     suspend fun load() {
         attempt {
             kotlinx.coroutines.coroutineScope {
@@ -1256,7 +1262,11 @@ private fun PostDiscussion(postId: Long, sheet: Boolean, onBack: () -> Unit, onO
                 p.await() to c.await()
             }
         }
-            .onSuccess { (p, c) -> post = p; gone = p == null; comments = c; error = null }
+            .onSuccess { (p, c) ->
+                post = p; gone = p == null; comments = c; error = null
+                // "Reply" on a notification: answering that comment, once the box is there
+                com.porch.app.ui.people.AnswerTo.take(postId)?.let { id -> c.firstOrNull { it.id == id } }?.let { scope.launch { kotlinx.coroutines.delay(300); answer(it) } }
+            }
             .onFailure { error = Errors.message(it) }
         comments?.let { list ->
             val taps = reactTaps
@@ -1307,7 +1317,7 @@ private fun PostDiscussion(postId: Long, sheet: Boolean, onBack: () -> Unit, onO
                             mine = mine.map { if (it.id == c.id) it.copy(imageUrl = up) else it }
                         }
                     }
-                    Repo.addComment(postId, me.id, c.body, c.replyTo, url).also { AppState.commentChanges.tryEmit(postId to 1) }
+                    Repo.addComment(postId, me.id, c.body, c.replyTo, url).also { AppState.commentChanges.tryEmit(postId to 1); if (c.replyTo == null) com.porch.app.data.PostMemory.said(me.id, postId, c.body) }
                 }
             }
                 .onSuccess { id ->
@@ -1341,7 +1351,7 @@ private fun PostDiscussion(postId: Long, sheet: Boolean, onBack: () -> Unit, onO
             val before = comments
             comments = comments?.map { if (it.id == e.id) it.copy(body = body, editedAt = java.time.Instant.now().toString()) else it }
             scope.launch {
-                attempt { Repo.editComment(e.id, body) }.onFailure { comments = before; AppState.toast(Errors.message(it)) }
+                attempt { Repo.editComment(e.id, body) }.onSuccess { com.porch.app.data.PostMemory.said(me.id, postId, null) }.onFailure { comments = before; AppState.toast(Errors.message(it)) }
             }
             return
         }
@@ -1447,10 +1457,7 @@ private fun PostDiscussion(postId: Long, sheet: Boolean, onBack: () -> Unit, onO
                                 canEdit = c.id > 0 && !com.porch.app.data.ViewAs.on && (c.authorId == me.id || me.staffRole == "owner"),
                                 canReport = c.authorId != me.id,
                                 onOpenProfile = onOpenProfile,
-                                onReply = { u ->
-                                    editing = null; replyingTo = c
-                                    text = TextFieldValue("@$u ", TextRange(u.length + 2)); runCatching { focus.requestFocus() }
-                                },
+                                onReply = { answer(c) },
                                 onEdit = { if (c.authorId != me.id) ownerEditing = c else { editing = c; text = TextFieldValue(c.body, TextRange(c.body.length)); runCatching { focus.requestFocus() } } },
                                 onDelete = { deleting = c },
                                 onReport = { reporting = c },
@@ -1505,6 +1512,7 @@ private fun PostDiscussion(postId: Long, sheet: Boolean, onBack: () -> Unit, onO
                     com.porch.app.ui.chats.PastePhotoChip(editing == null && photo == null) {
                         com.porch.app.ui.chats.ClipPhotos.take(context).firstOrNull()?.let(::keepPhoto) ?: AppState.toast("There's no photo to paste.")
                     }
+                    QuickEmojiRow(text, editing == null) { text = it }
                     com.porch.app.ui.components.GrowIn(photo.takeIf { editing == null }) { p -> CommentPhotoPreview(p) { photo = null } }
                     Row(
                         Modifier.fillMaxWidth().padding(horizontal = Space.md, vertical = Space.sm),
@@ -1547,6 +1555,7 @@ private fun PostDiscussion(postId: Long, sheet: Boolean, onBack: () -> Unit, onO
                     // its replies go with it, and its photo
                     .onSuccess {
                         if (!asStaff && c.authorId == me.id && c.imageUrl != null) AppState.finish { Repo.deleteMyPhotos(me.id, listOf(c.imageUrl)) }
+                        if (c.authorId == me.id) com.porch.app.data.PostMemory.said(me.id, postId, null)
                         AppState.commentChanges.tryEmit(postId to -(1 + before.orEmpty().count { it.replyTo == c.id }))
                     }
                     .onFailure { comments = before; AppState.toast(Errors.message(it)) }

@@ -151,7 +151,7 @@ go post p/1 "The light in this one"
 sh_ input swipe 540 1300 540 900 400; look comments "3 reactions, see who"; tap "3 reactions, see who"; look who-reacted "All 3"; sh_ input keyevent 4; look post-again "The light in this one"
 # the Send sheet (it closed the whole app until 1 Jan 2027)
 # by its place: Android tells no name for the buttons under a post
-tap_at 490 559; look send-sheet "Search"; sh_ input keyevent 4; sleep 1; look post-after-send "The light in this one"
+tap_at 490 505; look send-sheet "Search"; sh_ input keyevent 4; sleep 1; look post-after-send "The light in this one"
 tap Photo; look photo "1 of 3"
 sh_ input swipe 900 1000 150 1000 200; look next-photo "2 of 3"
 sh_ input keyevent 4
@@ -169,6 +169,8 @@ sh_ input keyevent 4; look edit-again "Pronouns"; sh_ input keyevent 4; look my-
 tap More; look menu "View as"; tap "View as"; look view-as "connected to you sees"
 sh_ input keyevent 4
 go notifications notifications "Porch has a new look"
+# what a comment says stands there, and Reply answers it
+look notification-words "Save me some cha"; tap Reply; look notification-reply "Replying to Tanvir"; sh_ input keyevent 4; sh_ input keyevent 4
 go friends friends "Friends"
 go notes apps/notes "Notes"; tap "New note"; look new-note "Title"; sh_ input keyevent 4; sh_ input keyevent 4
 go calendar apps/calendar "Calendar"

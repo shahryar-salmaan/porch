@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useState } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import ListLoading from './ListLoading.jsx';
 import { createPortal } from 'react-dom';
 import { supabase } from '../supabase.js';
@@ -9,6 +9,9 @@ import { Avatar, LoadFailed } from './Bits.jsx';
 import { Icon } from './Icons.jsx';
 import { followSuggestions, followersAmong } from '../lib/feedExtras.js';
 import { coinNews } from '../lib/coinNews.js';
+import { askAnswer, saidLine, withComments } from '../lib/commentNotes.js';
+import { useMutedWords } from '../lib/mutedWords.js';
+import { viewAs } from '../lib/viewAs.js';
 import { reactionEmoji } from '../lib/posts.js';
 
 // The small coloured sign on each picture, the same as the app.
@@ -30,6 +33,8 @@ export default function Notifications() {
   const t = useT();
   const [items, setItems] = useState(null);
   const [failed, setFailed] = useState(null);
+  const muted = useMutedWords(me.id);
+  const hearting = useRef(new Set());
   // What was unread when you opened the page (it is marked read straight away).
   const [fresh, setFresh] = useState(() => new Set());
   const [everyone, setEveryone] = useState(null); // the people of a grouped row
@@ -52,7 +57,7 @@ export default function Notifications() {
     if (error?.code) ({ data, error } = await query(base));
     setFailed(error || null);
     if (error) return; // keep what is already on screen
-    const rows = (data || []).filter((n) => n.actor);
+    const rows = await withComments(supabase, me.id, (data || []).filter((n) => n.actor));
     for (const n of rows) if (n.kind === 'notice' && n.notice) { n.kind = 'broadcast'; n.broadcast = n.notice; }
     // "reacted 😂 to your post": which reaction each person left on your post
     const likes = rows.filter((n) => n.kind === 'like' && n.post_id);
@@ -107,6 +112,19 @@ export default function Notifications() {
       setFriendBusy(false);
       refreshRel();
     }
+  }
+
+  // A heart on the comment, shown at once and put back if the database says no.
+  async function heart(said) {
+    if (hearting.current.has(said.id)) return;
+    hearting.current.add(said.id);
+    const show = (mine) => setItems((list) => list.map((x) => (x.said?.id === said.id ? { ...x, said: { ...x.said, mine } } : x)));
+    show(said.mine ? null : 'love');
+    const { error } = said.mine
+      ? await supabase.from('comment_reactions').delete().eq('comment_id', said.id).eq('profile_id', me.id)
+      : await supabase.from('comment_reactions').insert({ comment_id: said.id, profile_id: me.id, emoji: 'love' });
+    hearting.current.delete(said.id);
+    if (error) { show(said.mine); showError(error); }
   }
 
   async function followBack(who) {
@@ -270,12 +288,19 @@ export default function Notifications() {
                   : !n.reaction || mixed ? t('n_react_any')
                   : n.reaction === 'like' || n.reaction === 'love' ? t('n_like')
                   : t('n_react', { e: reactionEmoji(n.reaction) })}
-                {snippet && <span className="muted"> "{snippet.length > 60 ? `${snippet.slice(0, 60)}…` : snippet}"</span>}
-                <span className="muted"> · {t.ago(n.created_at)}</span></>;
+                {!n.said && snippet && <span className="muted"> "{snippet.length > 60 ? `${snippet.slice(0, 60)}…` : snippet}"</span>}
+                <span className="muted"> · {t.ago(n.created_at)}</span>
+                {n.said && <span className="note-said">{saidLine(n.said, muted)}</span>}</>;
                 // the whole row opens it, except the names
                 if (n.kind === 'story_reaction') return <button type="button" className="note-open" onClick={() => openStory(n)}>{words}</button>;
                 return second && n.kind === 'follow' ? <button type="button" className="note-open" onClick={showAll}>{words}</button> : <a className="note-open" href={link}>{words}</a>;
               })()}
+              {n.said && people.length === 1 && !viewAs && (
+                <span className="note-answer">
+                  <button type="button" className={n.said.mine ? 'on' : ''} aria-pressed={!!n.said.mine} aria-label={t('react')} title={t('react')} onClick={() => heart(n.said)}><Icon name={n.said.mine ? 'heartFilled' : 'heart'} size={19} /></button>
+                  <button type="button" onClick={() => { askAnswer(n.post_id, n.said.id); window.location.hash = link; }}>{t('reply')}</button>
+                </span>
+              )}
             </span>
             {fresh.has(n.id) && <span className="unread-dot" />}
             {n.kind === 'relationship' && <RelationshipRequest fromId={n.actor.id} />}

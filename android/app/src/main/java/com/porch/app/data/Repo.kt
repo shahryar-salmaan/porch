@@ -1488,7 +1488,7 @@ object Repo {
         know(rows.mapNotNull { it.actor })
         // "reacted 😂 to your post": which reaction each person left (your own posts' reactions).
         val likes = rows.filter { it.kind == "like" && it.postId != null && it.actor != null }
-        if (likes.isEmpty()) return rows
+        if (likes.isEmpty()) return withComments(me, rows)
         val found = runCatching {
             db.from("likes").select(Columns.raw("post_id, user_id, kind")) {
                 filter { isIn("post_id", likes.mapNotNull { it.postId }.distinct()); isIn("user_id", likes.mapNotNull { it.actor?.id }.distinct()) }
@@ -1496,7 +1496,31 @@ object Repo {
                 (o["post_id"]?.jsonPrimitive?.contentOrNull + "/" + o["user_id"]?.jsonPrimitive?.contentOrNull) to o["kind"]?.jsonPrimitive?.contentOrNull
             }
         }.getOrDefault(emptyMap())
-        return rows.map { n -> if (n.kind == "like") n.copy(reaction = found["${n.postId}/${n.actor?.id}"]) else n }
+        return withComments(me, rows.map { n -> if (n.kind == "like") n.copy(reaction = found["${n.postId}/${n.actor?.id}"]) else n })
+    }
+
+    private val aboutComments = setOf("comment", "comment_reply", "mention")
+
+    /** Puts each comment's words on its notification. Both are saved in one step, so they carry the very same time: never a guess. */
+    private suspend fun withComments(me: String, rows: List<NotificationRow>): List<NotificationRow> {
+        val about = rows.filter { it.kind in aboutComments && it.postId != null }.take(40)   // the newest; older ones show as before
+        if (about.isEmpty()) return rows
+        return attempt {
+            joinComments(rows, db.from("comments").select(Columns.raw("id, post_id, author_id, body, image_url, created_at, comment_reactions(emoji)")) {
+                filter { isIn("created_at", about.map { it.createdAt }.distinct()); eq("comment_reactions.profile_id", me) }
+            }.decodeList<JsonObject>())
+        }.getOrDefault(rows)
+    }
+
+    internal fun joinComments(rows: List<NotificationRow>, comments: List<JsonObject>): List<NotificationRow> {
+        fun JsonObject.text(k: String) = (this[k] as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull
+        val found = comments.associateBy { "${it.text("post_id")}/${it.text("author_id")}/${it.text("created_at")}" }
+        return rows.map { n ->
+            val c = (if (n.kind in aboutComments && n.postId != null) found["${n.postId}/${n.actor?.id}/${n.createdAt}"] else null) ?: return@map n
+            val id = c.text("id")?.toLongOrNull() ?: return@map n
+            val mine = (c["comment_reactions"] as? kotlinx.serialization.json.JsonArray)?.firstOrNull() as? JsonObject
+            n.copy(said = Said(id, c.text("body").orEmpty(), c.text("image_url") != null, mine?.text("emoji")))
+        }
     }
 
     suspend fun unreadNotificationCount(me: String): Int =
