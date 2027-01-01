@@ -142,10 +142,28 @@ begin
   update public.profiles set bio = trim(coalesce(p_text, '')) where id = v_bot;
 end $$;
 
-revoke all on function public.bot_invite(text, uuid, uuid, text), public.bot_new_group(text, text, uuid), public.bot_story(text, text, text, text, uuid),
+/**
+ * "Seen", before it answers or instead of an answer. Told the way the apps do it (at once over the chat's channel, and kept).
+ * Never in a chat it wasn't accepted in, only forwards, and only for a message that is really there.
+ */
+create or replace function public.bot_seen(p_key text, p_chat uuid, p_message bigint)
+returns void language plpgsql security definer set search_path = '' as $$
+declare v_bot uuid := public.bot_from_key(p_key);
+begin
+  perform porch_private.bot_slow(v_bot, 'seen', 60);
+  update public.chat_members cm set last_read_id = p_message
+   where cm.chat_id = p_chat and cm.profile_id = v_bot and cm.request_state = 'open' and cm.last_read_id < p_message
+     and exists (select 1 from public.messages m where m.id = p_message and m.chat_id = p_chat and m.created_at >= cm.joined_at);
+  if not found then return; end if;
+  begin
+    perform realtime.send(jsonb_build_object('id', v_bot, 'm', p_message), 'seen', 'typing:' || p_chat, false);
+  exception when others then null; end;
+end $$;
+
+revoke all on function public.bot_seen(text, uuid, bigint), public.bot_invite(text, uuid, uuid, text), public.bot_new_group(text, text, uuid), public.bot_story(text, text, text, text, uuid),
   public.bot_delete_story(text, bigint), public.bot_quote(text, bigint, text, uuid), public.bot_edit_post(text, bigint, text), public.bot_set_bio(text, text) from public;
 -- the key inside decides, like for every bot function
-grant execute on function public.bot_invite(text, uuid, uuid, text), public.bot_new_group(text, text, uuid), public.bot_story(text, text, text, text, uuid),
+grant execute on function public.bot_seen(text, uuid, bigint), public.bot_invite(text, uuid, uuid, text), public.bot_new_group(text, text, uuid), public.bot_story(text, text, text, text, uuid),
   public.bot_delete_story(text, bigint), public.bot_quote(text, bigint, text, uuid), public.bot_edit_post(text, bigint, text), public.bot_set_bio(text, text) to anon, authenticated;
 
 notify pgrst, 'reload schema';

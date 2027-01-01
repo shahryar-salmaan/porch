@@ -16,6 +16,8 @@ data class StaffBot(
     @SerialName("paused_by_itself") val pausedByItself: Boolean = false, @SerialName("paused_until") val pausedUntil: String? = null, @SerialName("pause_reason") val pauseReason: String = "",
     val chats: Int = 0, val reports: Int = 0, val blocks: Int = 0, @SerialName("full_minutes") val fullMinutes: Int = 0,
     val today: Map<String, Int> = emptyMap(), val week: Map<String, Int> = emptyMap(), val look: Boolean = false,
+    /** Helps the staff (update 203); only the owner's own bots can. */
+    val staff: Boolean = false, @SerialName("may_be_staff") val mayBeStaff: Boolean = false,
 )
 
 @Serializable
@@ -32,5 +34,6 @@ object StaffBots {
     /** [hours] null: until staff let it go on. */
     suspend fun pause(id: String, hours: Int?, reason: String) { db.rpc("staff_pause_bot", buildJsonObject { put("p_bot", id); put("p_hours", hours); put("p_reason", reason) }) }
     suspend fun resume(id: String) { db.rpc("staff_resume_bot", buildJsonObject { put("p_bot", id) }) }
+    suspend fun staff(id: String, on: Boolean) { db.rpc("set_bot_staff", buildJsonObject { put("p_bot", id); put("p_on", on) }) }
     suspend fun allow(id: String, what: String, yes: Boolean) { db.rpc("review_bot_access", buildJsonObject { put("p_bot", id); put("p_what", what); put("p_approve", yes) }) }
 }

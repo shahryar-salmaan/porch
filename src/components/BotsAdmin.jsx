@@ -33,6 +33,11 @@ export function BotsAdmin({ onRules }) {
     act('review_bot_access', { p_bot: b.id, p_what: what, p_approve: yes }, yes ? 'bots_allowed' : 'bots_done');
   }
 
+  async function staff(b) {
+    if (!b.staff && !await ask(`${t('bots_staffAsk', { name: b.name })}\n\n${t('bots_staffWhat')}`, { confirm: t('bots_staffOn'), danger: false })) return;
+    act('set_bot_staff', { p_bot: b.id, p_on: !b.staff }, b.staff ? 'bots_staffOffDone' : 'bots_staffOnDone');
+  }
+
   if (!now) return <ListLoading />;
   return (
     <>
@@ -67,6 +72,12 @@ export function BotsAdmin({ onRules }) {
               <button type="button" className="btn small" disabled={busy} onClick={() => allow(b, what, false)}>{t(b[`can_${what}`] === 'yes' ? 'bots_takeBack' : 'declineRequest')}</button>
             </div>
           )))}
+          {b.may_be_staff && (
+            <div className="row wrap">
+              <span className="small grow"><strong>{t('bots_staff')}</strong><br /><span className="muted">{t('bots_staffNote')}</span></span>
+              <button type="button" className="btn small" disabled={busy} onClick={() => staff(b)}>{t(b.staff ? 'bots_takeBack' : 'bots_staffOn')}</button>
+            </div>
+          )}
           {pausing?.id === b.id ? (
             <form onSubmit={(e) => { e.preventDefault(); act('staff_pause_bot', { p_bot: b.id, p_hours: pausing.hours, p_reason: pausing.reason.trim() }, 'bots_done'); }}>
               <div className="pill-tabs">{PAUSES.map(([h, k]) => <button key={k} type="button" className={pausing.hours === h ? 'on' : ''} onClick={() => setPausing({ ...pausing, hours: h })}>{t(k)}</button>)}</div>

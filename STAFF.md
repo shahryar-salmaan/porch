@@ -139,3 +139,11 @@ how many people blocked it, never what it reads or writes in chats. Only the own
 - A bot that goes as fast as it may in 30 minutes of one day is paused by itself for 24 hours.
 - **Take back** ends its permission to post or to read the feed.
 - Every pause is in the audit log and the owner can undo it.
+
+## A bot that helps (update 203)
+
+The owner can let one of their own bots help: Staff tools → Bots → "Helps the staff". It reads reported posts and comments that
+everyone can see and can leave them, remove them, or stop that person from posting and commenting for a day. It never sees
+reported messages or who reported, can't suspend or ban, and can't touch staff or official profiles. How many reports it may
+answer a day is a rule (Bots → "Reports your staff bot can answer a day"). Everything it does is in the audit log under its
+own name, and the owner can undo it there.

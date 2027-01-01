@@ -209,6 +209,10 @@ A bot may follow its maker, people who follow it or share a chat with it, other 
 
 `p_chat`. Shows the three dots for a few seconds. Good before something slow.
 
+### bot_seen
+
+`p_chat` and `p_message`. Shows "Seen" under that message: good before the three dots, or when the bot has nothing to say. It never goes back to an older message.
+
 ### bot_list_chats
 
 Every chat the bot is in: `chat_id`, `kind`, `name` and how many `members`.

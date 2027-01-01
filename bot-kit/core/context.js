@@ -114,6 +114,9 @@ export class Context {
     finally { if (!['pin', 'unpin'].includes(what)) this.bot.chats.delete(this.chat.id); }
   }
 
+  /** Shows "Seen" under their message, before you answer or instead of an answer. */
+  async seen() { if (this.chat && this.message) await this.api.call('seen', { chat: this.chat.id, message: this.message.id }).catch(() => {}); }
+
   /** Asks somebody into this group: ctx.invite('sam'). The bot has to be an admin. Gives 'invited', or 'member' when they are in it already. */
   invite(username) { return this.api.call('invite', { chat: this.chat.id, username }); }
 

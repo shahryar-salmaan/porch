@@ -52,6 +52,7 @@ internal fun BotsTab(onOpenProfile: (String) -> Unit, onRules: (() -> Unit)?) {
     var reload by remember { mutableStateOf(0) }
     var busy by remember { mutableStateOf<String?>(null) }
     var pausing by remember { mutableStateOf<StaffBot?>(null) }
+    var hiring by remember { mutableStateOf<StaffBot?>(null) }
     var taking by remember { mutableStateOf<Pair<StaffBot, String>?>(null) }
     LaunchedEffect(reload) { attempt { StaffBots.load() }.onSuccess { now = it; error = null }.onFailure { error = Errors.message(it) } }
     fun act(b: StaffBot, after: String, what: suspend () -> Unit) {
@@ -65,14 +66,20 @@ internal fun BotsTab(onOpenProfile: (String) -> Unit, onRules: (() -> Unit)?) {
     if (n.bots.isEmpty()) Note("Nobody has made a bot yet.")
     n.bots.forEach { b ->
         BotCard(b, busy == b.id, onOpenProfile, onPause = { pausing = b }, onResume = { act(b, "It can go on") { StaffBots.resume(b.id) } },
-            onAllow = { what, yes -> if (yes || b.asks(what)) act(b, if (yes) "Allowed" else "Declined") { StaffBots.allow(b.id, what, yes) } else taking = b to what })
+            onAllow = { what, yes -> if (yes || b.asks(what)) act(b, if (yes) "Allowed" else "Declined") { StaffBots.allow(b.id, what, yes) } else taking = b to what },
+            onStaff = { on -> if (on) hiring = b else act(b, "It no longer helps the staff") { StaffBots.staff(b.id, false) } })
     }
     pausing?.let { b -> PauseSheet(b, onDismiss = { pausing = null }) { hours, reason -> act(b, "Paused") { StaffBots.pause(b.id, hours, reason) } } }
+    hiring?.let { b ->
+        ConfirmDialog("Let ${b.name} help the staff?", HELPS, "Let it help", onConfirm = { hiring = null; act(b, "It helps the staff now") { StaffBots.staff(b.id, true) } }, onDismiss = { hiring = null })
+    }
     taking?.let { (b, what) ->
         ConfirmDialog(if (what == "post") "Stop ${b.name} from posting?" else "Stop ${b.name} from reading the feed?", "Its maker can ask again.", "Stop", danger = true,
             onConfirm = { taking = null; act(b, "Done") { StaffBots.allow(b.id, what, false) } }, onDismiss = { taking = null })
     }
 }
+
+private const val HELPS = "It sees reported posts and comments that everyone can see, and can leave them, remove them, or stop that person from posting and commenting for a day. Never private messages, never bans. Everything is in the audit log, where you can undo it."
 
 private fun StaffBot.asks(what: String) = (if (what == "post") canPost else canRead) == "requested"
 
@@ -92,7 +99,7 @@ internal fun botDid(b: StaffBot): List<Triple<String, Int, Int>> =
     WHAT.map { (k, words) -> Triple(words, b.today[k] ?: 0, b.week[k] ?: 0) }.filter { it.second > 0 || it.third > 0 }
 
 @Composable
-internal fun BotCard(b: StaffBot, busy: Boolean, onOpenProfile: (String) -> Unit, onPause: () -> Unit, onResume: () -> Unit, onAllow: (String, Boolean) -> Unit) {
+internal fun BotCard(b: StaffBot, busy: Boolean, onOpenProfile: (String) -> Unit, onPause: () -> Unit, onResume: () -> Unit, onAllow: (String, Boolean) -> Unit, onStaff: (Boolean) -> Unit = {}) {
     val quiet = MaterialTheme.colorScheme.onSurfaceVariant
     val small = MaterialTheme.typography.bodySmall
     val red = MaterialTheme.colorScheme.error
@@ -117,6 +124,7 @@ internal fun BotCard(b: StaffBot, busy: Boolean, onOpenProfile: (String) -> Unit
             }
         }
         asks.filter { it.second == "yes" }.forEach { (what, _, words) -> ToggleRow(words, true, enabled = !busy) { onAllow(what, false) } }
+        if (b.mayBeStaff) ToggleRow("Helps the staff", b.staff, "Answers reports about public posts and comments", enabled = !busy, onChange = onStaff)
         Box(Modifier.padding(Space.md)) {
             if (b.paused) CardButton("Resume", Modifier.fillMaxWidth(), !busy, onClick = onResume) else CardButton("Pause this bot", Modifier.fillMaxWidth(), !busy, danger = true, onClick = onPause)
         }

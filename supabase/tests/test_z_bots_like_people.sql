@@ -16,6 +16,16 @@ set local role authenticated;
 select public.create_bot('personbot', 'Persona') as made \gset
 select (:'made'::jsonb)->>'profile_id' as bot, (:'made'::jsonb)->>'key' as k \gset
 
+\echo 'seen'
+create function pg_temp.read_to(p uuid, c uuid) returns bigint language sql security definer as $$ select last_read_id from public.chat_members where profile_id = p and chat_id = c $$;
+select public.create_group('Seen', array[:'bot']::uuid[]) as sr \gset
+insert into public.messages (chat_id, sender_id, body) values (:'sr', :'p_bob', 'one') returning id as m1 \gset
+insert into public.messages (chat_id, sender_id, body) values (:'sr', :'p_bob', 'two') returning id as m2 \gset
+select public.bot_seen(:'k', :'sr', :m1);
+select test.ok(pg_temp.read_to(:'bot', :'sr') = :m1, 'seen up to the first');
+select public.bot_seen(:'k', :'sr', :m2), public.bot_seen(:'k', :'sr', :m1), public.bot_seen(:'k', :'sr', 999999999);
+select test.ok(pg_temp.read_to(:'bot', :'sr') = :m2, 'only forwards, and only what is there');
+
 \echo 'inviting'
 select public.create_group('Tea', array[:'bot']::uuid[]) as room \gset
 select test.expect_error(format('select public.bot_invite(%L, %L, %L)', :'k', :'room', :'p_alice'), 'not an admin');

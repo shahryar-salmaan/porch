@@ -207,7 +207,7 @@ export function Privacy({ signedIn }) {
         <li>Members of a group chat can make a secret link to invite people (porch.bd/j/ and a code). Whoever has it sees the chat's name, picture and number of people, and can join, or ask to. Messages are seen only after joining. An admin can stop the link at any time.</li>
         <li>Your public page (porch.bd/@ and your username) can be opened by anyone, also without an account. It shows your name, pictures, bio, number of followers, the style you wear, and only the details and latest posts you share with everyone. It never shows your gender, birthday, relationship, test results, friends, stories or comments. Private profiles have no public page. We ask search engines not to list these pages, and you can turn yours off in Settings → Privacy.</li>
         <li>Chats are seen only by the people in them. A safety review (see below) is the only exception. The owner can also see how many messages an account sends and in how many chats, but not to whom or what they say. A message you forward is marked as forwarded, without saying who wrote it first.</li>
-        <li>Moderators see content that has been reported to them.</li>
+        <li>Moderators see content that has been reported to them. An assistant program run by the Porch team may also read reported posts and comments that everyone can see, and remove them or pause posting and commenting for a day. For this, their words are processed by an AI service. It never gets private messages or the name of the person who reported, its decisions are logged, and a person can review them.</li>
       </ul>
 
       <h2>Safety reviews</h2>

@@ -101,6 +101,8 @@ internal val AUDIT_KINDS: Map<String, AuditKind> = mapOf(
     "account.recovery_requested" to AuditKind("people", PorchIcons.Key, "Started account recovery for {who}"),
     "notice.sent" to AuditKind("people", PorchIcons.Mail, "Sent a notice to {who}"),
     "bot.paused" to AuditKind("people", PorchIcons.Bot, "Paused the bot {who}"),
+    "bot.staff_on" to AuditKind("people", PorchIcons.Bot, "Took the bot {who} into the staff"),
+    "bot.staff_off" to AuditKind("people", PorchIcons.Bot, "Took the bot {who} out of the staff"),
     "bot.resumed" to AuditKind("people", PorchIcons.Bot, "Let the bot {who} go on"),
     "bot.access_reviewed" to AuditKind("people", PorchIcons.Bot, "Reviewed what the bot {who} can do"),
     "verification.approved" to AuditKind("badges", PorchIcons.Verified, "Verified {who}"),
