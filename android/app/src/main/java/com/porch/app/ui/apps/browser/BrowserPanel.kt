@@ -87,8 +87,8 @@ internal class PanelActs(
 internal data class PanelLook(val page: Boolean, val title: String = "", val url: String = "", val secure: Boolean = true, val marked: Boolean = false, val back: Boolean = false, val forward: Boolean = false, val stopped: Int = 0,
     val blocking: Boolean = true, val blocker: Boolean = true, val apart: Boolean = true, val private: Boolean = false, val first: List<Tool> = emptyList(), val on: Set<Tool> = emptySet())
 
-/** The tools that stand there before "More": the person's own choice, or on the start page the ones that need no page. */
-internal fun firstTools(look: PanelLook): List<Tool> = (if (look.page) look.first else Tool.entries.filter { !it.page }).filter { it.inPanel && !(look.private && it.kept) }
+/** The tools that stand there before "More": the person's own choice, or on the start page the ones that need no page. What is switched on is always there, to be switched off. */
+internal fun firstTools(look: PanelLook): List<Tool> = (if (look.page) look.first + (look.on - look.first.toSet()) else Tool.entries.filter { !it.page }).filter { it.inPanel && !(look.private && it.kept) }
 
 /** One panel for everything: the page, its ads, what can be done with it, and the Browser itself. */
 @Composable
@@ -171,6 +171,7 @@ internal fun PanelBody(look: PanelLook, act: PanelActs, more: Boolean = false, c
         }
         AdsCard(look, { close(act.shield) }) { yes -> act.stopAds(yes) }
     } else if (look.forward) Row(Modifier.fillMaxWidth()) { Quick(PorchIcons.Back, "Forward", turned = true) { close(act.forward) }; repeat(4) { Spacer(Modifier.weight(1f)) } }
+    if (!all) Spacer(Modifier.size(GAP))
 
     val can = Tool.entries.filter { it.inPanel && (look.page || !it.page) && !(look.private && it.kept) }
     fun tap(t: Tool) = when {
@@ -180,7 +181,6 @@ internal fun PanelBody(look: PanelLook, act: PanelActs, more: Boolean = false, c
         else -> AppState.toast("${Tool.MOST} at most. Take one out first.")
     }
     if (!all) {
-        Title("Tools")
         val first = firstTools(look)
         // "More" only where it has something more to show
         Tiles(first.size + if (look.page) 1 else 0) { i ->
@@ -193,19 +193,22 @@ internal fun PanelBody(look: PanelLook, act: PanelActs, more: Boolean = false, c
             val of = (if (choosing) Tool.entries.filter { it.inPanel } else can).filter { it.group == g }
             if (of.isNotEmpty()) { Title(g.label); Tiles(of.size) { i -> ToolTile(of[i], if (choosing) of[i] in look.first else of[i] in look.on, choosing) { tap(of[i]) } } }
         }
-        Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth().padding(top = GAP), horizontalArrangement = Arrangement.spacedBy(GAP)) {
             Line(if (choosing) PorchIcons.Check else PorchIcons.Edit, if (choosing) "Done" else "Choose") { choosing = !choosing }
             if (!choosing) Line(PorchIcons.Up, "Fewer") { all = false }
         }
     }
 
     if (!choosing) {
-        Title("Browser")
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Line(PorchIcons.Plus, "New tab") { close(act.newTab) }
+        Column(Modifier.padding(top = GAP), verticalArrangement = Arrangement.spacedBy(GAP)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(GAP)) { Line(PorchIcons.Plus, "New tab") { close(act.newTab) }
                 Line(PorchIcons.Hide, "Private tab", look.apart) { if (look.apart) close(act.newPrivate) else AppState.toast("Private tabs need a newer Android System WebView. Update it in Google Play.") } }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Line(PorchIcons.Bookmark, "Bookmarks") { close(act.marks) }; Line(PorchIcons.History, "History") { close(act.history) } }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Line(PorchIcons.Download, "Downloads") { close(act.downloads) }; Line(PorchIcons.Settings, "Settings") { close(act.settings) } }
+            Tiles(4) { i -> when (i) {
+                0 -> Tile(PorchIcons.Bookmark, "Bookmarks") { close(act.marks) }
+                1 -> Tile(PorchIcons.History, "History") { close(act.history) }
+                2 -> Tile(PorchIcons.Download, "Downloads") { close(act.downloads) }
+                else -> Tile(PorchIcons.Settings, "Settings") { close(act.settings) }
+            } }
         }
     }
 }
@@ -236,18 +239,20 @@ private fun AdsCard(look: PanelLook, onMore: () -> Unit, onStop: (Boolean) -> Un
     }
 }
 
-/** Four beside each other. */
+private val GAP = 10.dp
+
+/** Four beside each other on one card: a box around each of them made the panel a wall of boxes (the owner saw it, 1 Jan 2027). */
 @Composable
-private fun Tiles(n: Int, tile: @Composable RowScope.(Int) -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-    (0 until n).chunked(4).forEach { four -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { four.forEach { tile(it) }; repeat(4 - four.size) { Spacer(Modifier.weight(1f)) } } }
+private fun Tiles(n: Int, tile: @Composable RowScope.(Int) -> Unit) = Column(Modifier.clip(RoundedCornerShape(22.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(5.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    (0 until n).chunked(4).forEach { four -> Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) { four.forEach { tile(it) }; repeat(4 - four.size) { Spacer(Modifier.weight(1f)) } } }
 }
 @Composable
 private fun RowScope.ToolTile(t: Tool, lit: Boolean, choosing: Boolean, onClick: () -> Unit) = Tile(t.icon, t.label, lit, if (!lit) null else if (choosing) "Chosen" else "On", onClick)
 @Composable
 private fun RowScope.Tile(icon: ImageVector, name: String, lit: Boolean = false, state: String? = null, onClick: () -> Unit) {
     val ink = if (lit) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.onSurface
-    Column(Modifier.weight(1f).clip(RoundedCornerShape(18.dp)).background(if (lit) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.surfaceContainerHigh).clickable(role = Role.Button, onClick = onClick).semantics { if (state != null) stateDescription = state }
-        .heightIn(min = 72.dp).padding(horizontal = 3.dp, vertical = 8.dp), Arrangement.Center, Alignment.CenterHorizontally) {
+    Column(Modifier.weight(1f).clip(RoundedCornerShape(18.dp)).background(if (lit) MaterialTheme.colorScheme.onSurface else Color.Transparent).clickable(role = Role.Button, onClick = onClick).semantics { if (state != null) stateDescription = state }
+        .heightIn(min = 68.dp).padding(horizontal = 2.dp, vertical = 7.dp), Arrangement.Center, Alignment.CenterHorizontally) {
         Icon(icon, null, Modifier.size(23.dp), tint = ink)
         Text(name, Modifier.padding(top = 6.dp), style = MaterialTheme.typography.labelMedium, color = ink, fontWeight = if (lit) FontWeight.Bold else null, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }

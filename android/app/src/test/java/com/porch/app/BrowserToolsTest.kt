@@ -56,11 +56,13 @@ class BrowserToolsTest {
 
     @Test fun `the panel starts with the person's own tools, and never what a page or a private tab can't do`() {
         val look = PanelLook(page = true, first = Tool.of(Tool.USUAL))
-        assertEquals(11, firstTools(look).size); assertEquals(Tool.MOST, Tool.USUAL.size)
+        assertEquals(7, firstTools(look).size)   // with "More" two full rows
+        assertEquals(Tool.Computer, firstTools(look.copy(on = setOf(Tool.Computer, Tool.Text))).last()); assertEquals(8, firstTools(look.copy(on = setOf(Tool.Computer, Tool.Text))).size)
         assertEquals(listOf(Tool.Find), firstTools(look.copy(first = listOf(Tool.Find, Tool.Shield))))
         assertEquals(emptyList<Tool>(), firstTools(look.copy(private = true)).filter { it.kept })
         assertEquals(emptyList<Tool>(), firstTools(look.copy(page = false)).filter { it.page })
         assertEquals(Tool.USUAL, Tool.chosen(listOf("Share", "Note", "Read", "Find", "Computer")).map { it.name }); assertEquals(listOf(Tool.Print), Tool.chosen(listOf("Print")))
+        assertEquals(Tool.USUAL, Tool.chosen(listOf("Read", "Listen", "Find", "Translate", "Share", "Note", "Save", "Text", "Computer", "Full", "Pictures")).map { it.name })
         // every tool but the ad blocker (it has its card) is behind "More"
         assertEquals(listOf(Tool.Shield), Tool.entries.filter { !it.inPanel })
     }

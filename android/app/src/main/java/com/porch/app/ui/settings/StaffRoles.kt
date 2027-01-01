@@ -41,7 +41,7 @@ import kotlinx.coroutines.launch
 internal val STAFF_ROLES = listOf(
     Pick("", "None", "Not staff"),
     Pick("support", "Support", "Sees numbers, people and reports. Can't change anything"),
-    Pick("moderator", "Moderator", "Handles reports, removes posts and comments, suspends people"),
+    Pick("moderator", "Moderator", "Handles reports, removes posts and comments, stops someone's messages, comments or posts, suspends people"),
     Pick("safety", "Safety lead", "A moderator who can also ban for good"),
     Pick("verifier", "Badge reviewer", "Checks requests for the verified badge"),
     Pick("community", "Community manager", "Messages to everyone, and how much a post shows"),
@@ -53,7 +53,7 @@ internal val STAFF_POWERS = listOf(
     Pick("reports.view", "See reports", "Also reported messages, never other chats"),
     Pick("reports.resolve", "Close reports"),
     Pick("content.remove", "Remove posts and comments", "Also stories and reported messages"),
-    Pick("users.restrict", "Limit people", "No posts, comments or messages for a while"),
+    Pick("users.restrict", "Limit messages, comments or posts", "Stop only one of them, for some days or until lifted"),
     Pick("notice.send", "Message as Porch", "Write to one person or page; they see Porch, not the name"),
     Pick("problems.handle", "Answer problem reports", "What people send in Settings → Report a problem"),
     Pick("users.suspend", "Suspend people", "For up to 30 days"),

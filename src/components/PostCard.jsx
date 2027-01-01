@@ -276,7 +276,10 @@ export default function PostCard({ post, pinned, onPin, onChanged, startOpen = f
     setFollowing(false);
     if (error) { showError(error.code === '42501' ? t('cantFollow') : error); return; }
     noteFollow(post.author_id, 'following');
-    toast(t('nowFollowing', { name: post.author.display_name }));
+    toastAction(t('nowFollowing', { name: post.author.display_name }), t('undo'), async () => {
+      const { error: still } = await supabase.from('follows').delete().eq('follower', me.id).eq('followee', post.author_id);
+      if (still) showError(still); else noteFollow(post.author_id, null);
+    });
     onFollowed?.();
   }
 
@@ -289,9 +292,16 @@ export default function PostCard({ post, pinned, onPin, onChanged, startOpen = f
         </div>
       )}
       <div className="row top">
-        <ProfileLink profile={post.author}>
-          <Avatar profile={post.author} />
-        </ProfileLink>
+        <div className="post-face">
+          <ProfileLink profile={post.author}>
+            <Avatar profile={post.author} />
+          </ProfileLink>
+          {canFollow && !mine && (
+            <button type="button" className="follow-plus" disabled={following} onClick={follow} title={t(followsMe ? 'followBack' : 'follow')} aria-label={`${t(followsMe ? 'followBack' : 'follow')}: ${post.author.display_name}`}>
+              <span><Icon name="plus" size={12} strokeWidth={3} /></span>
+            </button>
+          )}
+        </div>
         <div className="grow">
           <div className="post-head">
             <div className="post-who" style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
@@ -306,18 +316,12 @@ export default function PostCard({ post, pinned, onPin, onChanged, startOpen = f
                     <a className="in-group" href={`#/g/${group.slug}`} title={t('postedInGroup', { name: group.name })}>{group.name}</a>
                   </>
                 )}
-                {canFollow && !mine && (
-                  <>
-                    <span className="follow-dot" aria-hidden="true">·</span>
-                    <button className="follow-link" disabled={following} onClick={follow}>{t(followsMe ? 'followBack' : 'follow')}</button>
-                  </>
-                )}
-              </div>
-              <div className="meta-line muted small">
-                <ProfileLink profile={post.author}><span className="handle">@{post.author.username}</span></ProfileLink>
-                <span>· {t.ago(post.created_at)} ·</span>
-                {(post.editedAt || edited !== null) && <><button type="button" className="link-btn edited-btn" onClick={() => setHistory(true)}>{t('edited')}</button><span>·</span></>}
-                <span className="aud" title={t(`aud_${post.audience}`)}><Icon name={audienceIcon(post.audience)} size={13} /></span>
+                <span className="meta-in muted">
+                  <span className="handle">@{post.author.username}</span>
+                  <span className="when">· {t.ago(post.created_at)}</span>
+                </span>
+                {(post.editedAt || edited !== null) && <button type="button" className="link-btn edited-btn" onClick={() => setHistory(true)}>{t('edited')}</button>}
+                {post.audience !== 'public' && <span className="aud muted" title={t(`aud_${post.audience}`)}><Icon name={audienceIcon(post.audience)} size={13} /></span>}
                 {post.hidden && mine && <span title={t('hiddenFromProfile')}><Icon name="eye" size={13} /></span>}
               </div>
             </div>
@@ -387,7 +391,7 @@ export default function PostCard({ post, pinned, onPin, onChanged, startOpen = f
                 <button className="btn small ghost" onClick={() => setEditText(null)}>{t('cancel')}</button>
               </div>
             </div>
-          ) : (edited ?? post.body) && <PostBody text={edited ?? post.body} plain={!post.image_url && !post.quote_of && !post.poll} />}
+          ) : (edited ?? post.body) && <PostBody text={edited ?? post.body} />}
           {editText === null && !post.image_url && !post.quote_of && !post.poll && <LinkCard text={edited ?? post.body} />}
           {post.poll && <Poll postId={post.id} poll={post.poll} />}
           {post.image_url && held && (
@@ -1108,11 +1112,11 @@ function CommentRow({ c, lit, pinned, onPin, isReply, reactions, canDelete, onRe
 
 // Long posts are cut short with "Show more", like Facebook.
 const SHORT = 420;
-function PostBody({ text, plain }) {
+function PostBody({ text }) {
   const t = useT();
   const [full, setFull] = useState(false);
   const long = text.length > SHORT + 80 || text.split('\n').length > 9;
-  if (!long || full) return <p className={plain && text.length <= 140 ? 'post-body short-text' : 'post-body'}><MentionText text={text} /></p>;
+  if (!long || full) return <p className={'post-body'}><MentionText text={text} /></p>;
   const cut = text.split('\n').slice(0, 8).join('\n').slice(0, SHORT).replace(/\s+\S*$/, '');
   return (
     <p className="post-body">

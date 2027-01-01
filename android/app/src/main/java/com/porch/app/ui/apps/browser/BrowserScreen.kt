@@ -133,7 +133,7 @@ fun BrowserScreen(onBack: () -> Unit) {
         onDispose { activity?.window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE) }
     }
 
-    fun go(typed: String) { typing = false; toAddress(typed, SearchEngine.of(store.kept.engine))?.let { b.open(tab, it) } }
+    fun go(typed: String) { typing = false; toAddress(typed, SearchEngine.of(store.kept.engine), tongueOf(java.util.Locale.getDefault()))?.let { b.open(tab, it) } }
     // bookmarks, settings and saved passwords go to the other phones soon after they change
     LaunchedEffect(store.kept.marks, b.vault.kept.logins, store.kept.engine, store.kept.block, store.kept.allowed) { if (ready) b.sync.push() }
     fun leavePage() {
@@ -194,7 +194,7 @@ fun BrowserScreen(onBack: () -> Unit) {
                 when {
                     trouble != null -> TroublePage(trouble, siteOf(tab.troubleAt), onAgain = { w.reload(tab) }, onAnyway = { tab.letThrough = siteOf(tab.troubleAt); b.open(tab, tab.troubleAt) },
                         onOther = { openElsewhere(context, tab.troubleAt) }, onLeave = ::leavePage)
-                    tab.empty -> StartPage(tab.private, store.kept, onOpen = { b.open(tab, it) }, onLibrary = { over = Over.Library }, onRemove = { m -> store.change { it.copy(marks = it.marks - m) }; b.sync.push() },
+                    tab.empty -> StartPage(tab.private, store.kept, onOpen = { if (isGoogle(it)) go(it) else b.open(tab, it) }, onLibrary = { over = Over.Library }, onRemove = { m -> store.change { it.copy(marks = it.marks - m) }; b.sync.push() },
                         onPrivate = if (BrowserTabs.keepsApart) ({ b.add(true) }) else null, goOn = tab.ahead ?: store.kept.visits.firstOrNull()?.takeIf { !tab.private && it.at > store.kept.doneAt }?.let { GoOn(it.title, it.url) },
                         onGoOn = { if (tab.ahead != null) b.goOn(tab) else store.kept.visits.firstOrNull()?.let { b.open(tab, it.url) } }, sync = b.sync.stage, onSync = { over = Over.Phones },
                         onDone = { takenAway(b, tab) }, onNotOften = { site -> store.change { it.copy(notOften = (it.notOften + site).distinct()) } }, onKeepAway = { store.change { it.copy(keepAway = true) } })

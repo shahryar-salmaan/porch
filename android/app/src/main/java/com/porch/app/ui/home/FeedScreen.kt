@@ -630,15 +630,13 @@ fun FeedScreen(onOpenProfile: (String) -> Unit, onOpenPost: (Long) -> Unit, onCo
             PorchTopBar(title = { Wordmark() }, actions = { topBarActions() }, scrollBehavior = bar)
         },
         floatingActionButton = {
-            androidx.compose.material3.ExtendedFloatingActionButton(
+            // small and round: with the word it lay over names and Follow buttons
+            androidx.compose.material3.FloatingActionButton(
                 onClick = onCompose,
                 containerColor = MaterialTheme.colorScheme.onBackground,
                 contentColor = MaterialTheme.colorScheme.background,
-                shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
-                icon = { Icon(PorchIcons.Edit, null) },
-                text = { Text("Post") },
-                expanded = atTop,
-            )
+                shape = androidx.compose.foundation.shape.CircleShape,
+            ) { Icon(PorchIcons.Edit, "New post") }
         },
     ) { pad ->
         Column(Modifier.padding(pad)) {
