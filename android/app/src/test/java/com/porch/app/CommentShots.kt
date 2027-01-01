@@ -67,4 +67,24 @@ class CommentShots {
         rule.onNodeWithText("Delete").performClick()
         rule.runOnIdle { assertEquals(1, deleted) }
     }
+
+    /** The sheet over the feed, as it opens, covering the screen, and while it loads. */
+    @Test fun sheet() {
+        fakeApp(); Fake.signIn()
+        val said = listOf(c(1, "a", "Sam Hasan", "The light in this one 😍"), c(2, "me", "Shahryar Salmaan", "Thank you, it was even better there", 1), c(3, "b", "Ritz", "The lake looked lovely this morning. Who is coming on Friday, and should we bring tea?"),
+            c(4, "d", "Arashi", "Count me in"), c(5, "e", "Khubaib", "👌"), c(6, "f", "Nadia", "I'll bring the biscuits"), c(7, "g", "Tia", "Is there parking near the gate?"), c(8, "h", "Dip", "Yes, behind the shop"))
+        com.porch.app.ui.home.CommentsKept.keep("me", 2, com.porch.app.ui.home.CommentsKept.Kept(said, mapOf(1L to r(1, "love", "love", "love"), 3L to r(3, "love", "haha")), 1))
+        val open = androidx.compose.runtime.mutableStateOf(2L)
+        rule.setContent { com.porch.app.ui.theme.PorchTheme(theme = "dark") { androidx.compose.material3.Surface {
+            Column(Modifier.padding(top = 30.dp)) { Fake.posts.forEach { com.porch.app.ui.components.PostCard(it, {}, {}, {}) } }
+            androidx.compose.runtime.key(open.value) { com.porch.app.ui.home.CommentsSheet(Fake.posts.first { it.id == open.value }, {}, {}) }
+        } } }
+        rule.waitForIdle(); com.github.takahirom.roborazzi.captureScreenRoboImage("build/shots/sheet-open-dark.png")
+        rule.onNodeWithText("Comments").performTouchInput { down(center); repeat(10) { moveBy(androidx.compose.ui.geometry.Offset(0f, -height * 1.5f)) }; up() }
+        rule.waitForIdle(); com.github.takahirom.roborazzi.captureScreenRoboImage("build/shots/sheet-full-dark.png")
+        rule.mainClock.autoAdvance = false; androidx.compose.runtime.snapshots.Snapshot.withMutableSnapshot { open.value = 1L }
+        repeat(90) { rule.mainClock.advanceTimeByFrame() }; com.github.takahirom.roborazzi.captureScreenRoboImage("build/shots/sheet-loads-dark.png")
+    }
+
+    @Test fun loading() = shot("comments-load", true) { com.porch.app.ui.components.CommentSkeletons() }
 }

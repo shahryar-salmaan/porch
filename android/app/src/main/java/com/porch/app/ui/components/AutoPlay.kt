@@ -42,6 +42,8 @@ object AutoPlay {
 
     internal val places = mutableStateMapOf<Any, Place>()
     internal var chosen by mutableStateOf<Any?>(null)
+    /** A post's comments are open and the post is still in sight above them: its video goes on. */
+    internal var above by mutableStateOf(false)
 }
 
 /** Whether this card's turn has come. [spot] goes on the card. */
@@ -52,7 +54,7 @@ internal fun autoPlayTurn(): Turn {
     val settings by PorchApp.settings.flow.collectAsState(initial = DeviceSettings(autoPlay = "never"))
     val mobile by Connectivity.metered.collectAsState()
     // something lies over the feed (a story, a sheet, the phone's own panel): wait
-    val inFront = LocalWindowInfo.current.isWindowFocused
+    val inFront = LocalWindowInfo.current.isWindowFocused || AutoPlay.above
     if (!AutoPlay.may(settings.autoPlay, mobile, settings.dataSaver)) return Turn(false, Modifier)
     val me = remember { Any() }
     val screen = LocalView.current.height.toFloat()

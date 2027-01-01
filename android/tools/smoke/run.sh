@@ -254,7 +254,14 @@ echo "ok  back-leaves"; sh_ am start -n $PKG/.MainActivity > /dev/null
 # a video from the phone is cut, made small and sent
 bash "$HERE/gallery.sh" "$W/gallery.apk"; timeout $((120 * SLOW)) adb install "$W/gallery.apk" > /dev/null
 sh_ pm disable-user com.android.documentsui > /dev/null || true   # only the little gallery answers "choose a video"
-look home-again "What's new?"; tap "Add a photo"   # the photo sign on Home opens the photos straight away, not the keyboard
+look home-again "What's new?"
+# the comments of a post: two thirds of the screen, the box in sight; slid up they cover it; Back closes them
+for n in 1 2 3 4; do sh_ input swipe 540 1500 540 900 500; sleep 2; words > /dev/null; [ -z "$(place '[^"]*Keep a cup for me')" ] || break; done
+tap '[^"]*Keep a cup for me'; look comments-over-home "Add a comment"
+still_there comments-sheet 2; sh_ input swipe 540 1500 540 700 300; still_there comments-full 2; look comments-slid "Add a comment"
+sh_ input keyevent 4; sleep 2
+for n in 1 2 3 4; do case $(words) in *"What's new?"*) break;; esac; sh_ input swipe 540 900 540 1600 300; sleep 2; done
+look home-once-more "What's new?"; tap "Add a photo"   # the photo sign on Home opens the photos straight away, not the keyboard
 look editor "Trim"; sleep 5; tap "Use video"; look chosen "Remove video"; tap Post
 PATIENCE=90 asked "200 POST porch-photos[^ ]*/file/videos/"; echo "ok  video-sent"   # made small and sent while you do other things
 sh_ pm enable com.android.documentsui > /dev/null || true

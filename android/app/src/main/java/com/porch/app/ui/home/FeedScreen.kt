@@ -1095,19 +1095,15 @@ fun FriendPickerDialog(title: String, chosen: List<FriendRow>, onDone: (List<Fri
 fun PostScreen(postId: Long, onBack: () -> Unit, onOpenProfile: (String) -> Unit, onOpenPost: (Long) -> Unit) =
     PostDiscussion(postId, sheet = false, onBack = onBack, onOpenProfile = onOpenProfile, onOpenPost = onOpenPost)
 
-/**
- * A post's comments in a sheet that slides up over the feed (the Comments button): the whole height,
- * comments first, and the comment box sits right above the keyboard. Dragging down or Back closes it.
- */
+/** A post's comments in a sheet over two thirds of the screen (the Comments button): the post stays in sight above, sliding up makes it cover the screen. */
 @Composable
 fun CommentsSheet(post: FeedPost, onDismiss: () -> Unit, onOpenProfile: (String) -> Unit) {
-    com.porch.app.ui.components.ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        // the room for the phone's buttons belongs to the sheet: kept inside it, the keyboard took it away and covered the box
-        contentWindowInsets = { androidx.compose.foundation.layout.WindowInsets.navigationBars },
-        dragHandle = null,
-    ) {
+    com.porch.app.ui.components.HalfSheet("Comments", onDismiss) {
+        val inUse = androidx.compose.ui.platform.LocalWindowInfo.current.isWindowFocused
+        androidx.compose.runtime.DisposableEffect(inUse) {
+            com.porch.app.ui.components.AutoPlay.above = inUse
+            onDispose { com.porch.app.ui.components.AutoPlay.above = false }
+        }
         PostDiscussion(post.id, sheet = true, known = post, onBack = onDismiss, onOpenProfile = { onDismiss(); onOpenProfile(it) })
     }
 }
@@ -1171,25 +1167,17 @@ private fun Modifier.litWhen(on: Boolean): Modifier {
     return drawBehind { drawRect(light) }
 }
 
-/** The page or the sheet around the comments. */
+/** The page around the comments; in a sheet they stand as they are. */
 @Composable
-private fun DiscussionFrame(sheet: Boolean, count: Int?, onBack: () -> Unit, content: @Composable (PaddingValues) -> Unit) {
-    if (!sheet) {
-        Scaffold(topBar = { PorchTopBar(title = { com.porch.app.ui.components.BarTitle("Post") }, navigationIcon = { BackButton(onBack) }) }, content = content)
-        return
-    }
-    Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        Box(Modifier.fillMaxWidth().padding(top = 8.dp), contentAlignment = Alignment.Center) {
-            Box(Modifier.size(width = 36.dp, height = 4.dp).clip(RoundedCornerShape(2.dp)).background(MaterialTheme.colorScheme.outlineVariant))
-        }
-        Row(Modifier.fillMaxWidth().padding(start = Space.lg, end = Space.xs), verticalAlignment = Alignment.CenterVertically) {
-            Text(if (count == null || count == 0) "Comments" else "Comments · $count", style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-            IconButton(onClick = onBack) { Icon(PorchIcons.Close, "Close comments") }
-        }
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, thickness = 0.5.dp)
-        Box(Modifier.weight(1f).navigationBarsPadding()) { content(PaddingValues(0.dp)) }
-    }
+private fun DiscussionFrame(sheet: Boolean, onBack: () -> Unit, content: @Composable (PaddingValues) -> Unit) {
+    if (sheet) content(PaddingValues(0.dp))
+    else Scaffold(topBar = { PorchTopBar(title = { com.porch.app.ui.components.BarTitle("Post") }, navigationIcon = { BackButton(onBack) }) }, content = content)
+}
+
+/** Pull down to load again, on the page only: a sheet is closed that way, and its comments are new each time it opens. */
+@Composable
+private fun PullOnPage(sheet: Boolean, refreshing: Boolean, onRefresh: () -> Unit, modifier: Modifier, content: @Composable () -> Unit) {
+    if (sheet) Box(modifier) { content() } else PullToRefreshBox(refreshing, onRefresh, modifier) { content() }
 }
 
 @Composable
@@ -1374,7 +1362,7 @@ private fun PostDiscussion(postId: Long, sheet: Boolean, onBack: () -> Unit, onO
         save(c)
     }
 
-    DiscussionFrame(sheet, comments?.let { it.size + mine.size } ?: post?.commentCount?.toInt(), onBack) { pad ->
+    DiscussionFrame(sheet, onBack) { pad ->
         Column(Modifier.padding(pad).consumeWindowInsets(pad).fillMaxSize().imePadding()) {
             when {
                 error != null && post == null -> ErrorState(error!!) { scope.launch { load() } }
@@ -1383,8 +1371,9 @@ private fun PostDiscussion(postId: Long, sheet: Boolean, onBack: () -> Unit, onO
                 else -> {
                     LaunchedEffect(Unit) { if (wantFocus) runCatching { focus.requestFocus() } }
                     // Pull down to load the post, its comments and reactions again.
-                    PullToRefreshBox(
-                        isRefreshing = refreshing,
+                    PullOnPage(
+                        sheet,
+                        refreshing = refreshing,
                         onRefresh = { scope.launch { refreshing = true; load(); refreshing = false } },
                         modifier = Modifier.weight(1f),
                     ) {
@@ -1401,7 +1390,7 @@ private fun PostDiscussion(postId: Long, sheet: Boolean, onBack: () -> Unit, onO
                             CommentOrderPick(commentOrder) { commentOrder = it }
                         }
                         if (comments == null && error != null) item { ErrorState(error!!) { scope.launch { load() } } }
-                        else if (comments == null && mine.isEmpty() && post!!.commentCount > 0) item { com.porch.app.ui.components.PostSkeleton() }
+                        else if (comments == null && mine.isEmpty() && post!!.commentCount > 0) item { com.porch.app.ui.components.CommentSkeletons() }
                         else if (comments.isNullOrEmpty() && mine.isEmpty()) item {
                             EmptyState(PorchIcons.Message, "No comments yet", "Start the conversation.")
                         }
