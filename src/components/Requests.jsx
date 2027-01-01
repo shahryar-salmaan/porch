@@ -3,6 +3,7 @@ import { supabase } from '../supabase.js';
 import { useT } from '../lib/i18n.jsx';
 import { showError, toast, toastAction } from '../lib/feedback.jsx';
 import { Avatar, NameBadges } from './Bits.jsx';
+import { InvitationSheet } from './GroupInvites.jsx';
 
 // Message requests: accept, decline, and change your mind about one you declined (update 128).
 
@@ -22,7 +23,7 @@ export function declinedToast(chat, t, onUndone) {
 }
 
 /** Two equal buttons, both off while the answer is on its way. */
-function Answer({ onAnswer }) {
+export function Answer({ onAnswer }) {
   const t = useT();
   const [busy, setBusy] = useState(false);
   const go = async (yes) => { setBusy(true); try { await onAnswer(yes); } finally { setBusy(false); } };
@@ -69,23 +70,27 @@ export function WaitingBar({ name }) {
 /** One request in the list: who, their message, and both answers. */
 export function RequestCard({ c, meId, words, onAnswered }) {
   const t = useT();
-  const name = c.kind === 'group' ? c.name : c.other_name || t('deletedUser');
+  const group = c.kind === 'group';
+  const name = group ? c.name : c.other_name || t('deletedUser');
+  const [open, setOpen] = useState(false);
+  async function answer(yes) {
+    if (!(await answerRequest(c.id, yes))) return;
+    if (yes) { window.location.hash = `#/c/${c.id}`; return; }
+    onAnswered();
+    declinedToast(c.id, t, onAnswered);
+  }
   return (
     <div className="card request-card">
-      <a href={`#/c/${c.id}`}>
+      {open && <InvitationSheet chat={c.id} onClose={() => setOpen(false)} onAnswer={answer} onBlocked={onAnswered} />}
+      <a href={`#/c/${c.id}`} onClick={group ? (e) => { e.preventDefault(); setOpen(true); } : undefined}>
         <Avatar profile={{ id: c.other_id, display_name: name, avatar_url: c.kind === 'group' ? c.avatar_url : c.other_avatar }} size={48} />
         <span className="request-who">
           <strong>{name}</strong>
-          <span className="muted small">{c.other_username ? `@${c.other_username}` : ''}{c.last_message_at ? ` · ${t.ago(c.last_message_at)}` : ''}</span>
+          <span className="muted small">{group ? t('inv_group', { n: c.member_count }) : c.other_username ? `@${c.other_username}` : ''}{c.last_message_at ? ` · ${t.ago(c.last_message_at)}` : ''}</span>
         </span>
         {words && <span className="request-words clamp3">{c.last_sender === meId ? t('youPrefix') : ''}{words}</span>}
       </a>
-      <Answer onAnswer={async (yes) => {
-        if (!(await answerRequest(c.id, yes))) return;
-        if (yes) { window.location.hash = `#/c/${c.id}`; return; }
-        onAnswered();
-        declinedToast(c.id, t, onAnswered);
-      }} />
+      <Answer onAnswer={answer} />
     </div>
   );
 }
@@ -107,11 +112,11 @@ export function DeclinedList({ version, onAccepted }) {
       <div className="card chat-list">
         {list.map((d) => (
           <div key={d.id} className="declined-row">
-            <a href={`#/c/${d.id}`}>
+            <a href={`#/c/${d.id}`} onClick={d.other_username ? undefined : (e) => e.preventDefault()}>
               <Avatar profile={{ id: d.other_id, display_name: d.other_name, avatar_url: d.other_avatar }} size={44} />
               <span className="request-who">
                 <span><strong>{d.other_name}</strong> <NameBadges profile={{ is_bot: d.other_is_bot, verified: d.other_verified }} /></span>
-                <span className="muted small">@{d.other_username}</span>
+                <span className="muted small">{d.other_username ? `@${d.other_username}` : t('inv_groupOnly')}</span>
               </span>
             </a>
             <button type="button" className="btn small" disabled={busy === d.id} onClick={async () => {

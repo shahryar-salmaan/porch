@@ -8,6 +8,8 @@ import { ownerRemove } from '../lib/ownerRemove.js';
 import { usePinnedMessages } from '../lib/pins.js';
 import { nextPin } from '../lib/pinWords.js';
 import { PinnedBar, PinnedList } from './Pins.jsx';
+import { GroupLinkRow } from './JoinChat.jsx';
+import { GroupInvited } from './GroupInvites.jsx';
 import { DeclinedBar, DeclinedList, RequestBar, RequestCard, WaitingBar, declinedToast } from './Requests.jsx';
 import { PhotoCrop } from './PhotoCrop.jsx';
 import { parseNoteReply } from '../lib/notes.js';
@@ -434,7 +436,8 @@ async function loadChatRow(chatId) {
   const base = 'id, kind, name, avatar_url';
   const style = `${base}, theme, quick_emoji`;
   const select = (cols) => supabase.from('chats').select(cols).eq('id', chatId).maybeSingle();
-  let { data, error } = await select(`${style}, disappearing_seconds`);
+  let { data, error } = await select(`${style}, disappearing_seconds, add_approval`);
+  if (error?.code === '42703') ({ data, error } = await select(`${style}, disappearing_seconds`));
   if (error?.code === '42703') ({ data, error } = await select(style));
   if (error?.code === '42703') ({ data, error } = await select(base));
   return { data, error };
@@ -2322,13 +2325,37 @@ function ChatInfo({ chat, members, onPerson, clearedId = 0, pinnedCount = 0, onP
     onStyle({ disappearing_seconds: seconds });
   }
 
-  const myName = members.find((m) => m.profile.id === me.id)?.profile.real_name || me.display_name;
   async function call(fn, args, line = null) {
     const done = onEvent(line);
     const { error } = await supabase.rpc(fn, args);
     if (error) showError(error, /not_allowed/.test(error.message) ? t('cantAdd') : null);
     done(!error);
     onChanged();
+  }
+
+  // who was asked to come in and isn't here yet (database update 193)
+  const [invited, setInvited] = useState([]);
+  const isGroup = chat.kind === 'group';
+  const loadInvited = useCallback(async (added = null) => {
+    if (!isGroup) return;
+    const { data } = await supabase.rpc('group_invited', { p_chat: chat.id });
+    if (!data) return;
+    setInvited(data);
+    const one = added && data.find((p) => p.id === added.id);
+    if (one) toast(t(one.asked ? 'inv_toAdmin' : 'inv_sent', { name: one.display_name }));
+  }, [chat.id, isGroup, t]);
+  useEffect(() => { loadInvited(); }, [loadInvited, members.length]);
+  async function answerInvited(p, yes) {
+    if (p.asked) await call('answer_group_add', { p_chat: chat.id, p_profile: p.id, p_yes: yes });
+    else await call('take_back_invite', { p_chat: chat.id, p_profile: p.id });
+    loadInvited();
+  }
+  async function setApproval(on) {
+    onStyle({ add_approval: on });
+    const done = onEvent(null);
+    const { error } = await supabase.rpc('set_group_approval', { p_chat: chat.id, p_on: on });
+    if (error) { onStyle({ add_approval: !on }); showError(error); }
+    done(!error);
   }
 
   async function rename() {
@@ -2410,17 +2437,24 @@ function ChatInfo({ chat, members, onPerson, clearedId = 0, pinnedCount = 0, onP
               {m.role === 'admin' && <span className={`pill${m.creator ? ' creator-pill' : ''}`}>{m.creator && <Icon name="star" size={12} />}{t(m.creator ? 'groupCreator' : 'groupAdmin')}</span>}
             </button>
           ))}
-          {isGroupAdmin && (
-            <div className="row wrap">
-              <button className="btn small" onClick={() => setAdding(!adding)}>{t('addPeople')}</button>
-              <button className="btn small" onClick={rename}>{t('renameGroup')}</button>
-            </div>
-          )}
+          <GroupInvited people={invited} admin={isGroupAdmin} onAnswer={answerInvited} />
+          <div className="row wrap">
+            <button className="btn small" onClick={() => setAdding(!adding)}>{t('addPeople')}</button>
+            {isGroupAdmin && <button className="btn small" onClick={rename}>{t('renameGroup')}</button>}
+          </div>
+          {chat.kind === 'group' && <GroupLinkRow chat={chat.id} name={chat.name} admin={isGroupAdmin} />}
           {adding && (
-            <PeoplePicker
-              exclude={members.map((m) => m.profile.id)}
-              onPick={(p) => call('add_group_member', { p_chat: chat.id, p_profile: p.id }, t('evAdded', { a: myName, b: p.display_name }))}
-            />
+            <>
+              <p className="small muted">{t('groupAddHint')}</p>
+              <PeoplePicker exclude={[...members.map((m) => m.profile.id), ...invited.map((p) => p.id)]}
+                onPick={async (p) => { await call('add_group_member', { p_chat: chat.id, p_profile: p.id }); loadInvited(p); }} />
+            </>
+          )}
+          {isGroupAdmin && (
+            <label className="set-row group-approval">
+              <span className="grow"><strong>{t('inv_approval')}</strong><small>{t(chat.add_approval ? 'inv_approvalOn' : 'inv_approvalOff')}</small></span>
+              <input type="checkbox" className="switch" checked={Boolean(chat.add_approval)} onChange={(e) => setApproval(e.target.checked)} />
+            </label>
           )}
         </>
       )}

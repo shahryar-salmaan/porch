@@ -235,6 +235,8 @@ internal fun GroupNameBody(people: List<PickedPerson>, busy: Boolean, onCreate: 
         val names = people.take(3).joinToString { it.name }
         Text(if (people.size > 3) "$names and ${people.size - 3} more" else names, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text("Friends come straight in. Others are asked first, in their message requests.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(top = Space.sm))
         Spacer(Modifier.height(Space.lg))
         OutlinedTextField(name, { name = it.take(60) }, singleLine = true, label = { Text("Group name") }, shape = RoundedCornerShape(14.dp),
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences), modifier = Modifier.fillMaxWidth())

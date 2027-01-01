@@ -100,7 +100,7 @@
                 <data android:host="friends" />
                 <data android:host="update" />
             </intent-filter>
-            <!-- porch.bd/@name: opens here instead of the browser. The website says it's ours (public/.well-known/assetlinks.json). -->
+            <!-- porch.bd/@name and porch.bd/g/group, porch.bd/j/secret: open here instead of the browser. The website says it's ours (public/.well-known/assetlinks.json). -->
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -108,6 +108,8 @@
                 <data android:scheme="https" />
                 <data android:host="porch.bd" />
                 <data android:pathPrefix="/@" />
+                <data android:pathPrefix="/g/" />
+                <data android:pathPrefix="/j/" />
             </intent-filter>
             <!-- Porch in the Share list of other apps (ui/components/ShareInto.kt). -->
             <intent-filter>

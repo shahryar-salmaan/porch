@@ -442,7 +442,35 @@ data class ChatInfo(
     /** Colour theme (null: Classic) and quick reaction (null: ❤️), migration 019. */
     val theme: String? = null, @SerialName("quick_emoji") val quickEmoji: String? = null,
     @SerialName("disappearing_seconds") val disappearingSeconds: Int? = null,
+    /** An admin says yes before somebody new comes in (database update 193). */
+    @SerialName("add_approval") val addApproval: Boolean = false,
 )
+
+/** What the secret link of a group chat shows (update 195). [approval]: an admin decides who comes in. */
+@Serializable
+data class LinkedChat(val code: String = "", val name: String? = null, @SerialName("avatar_url") val avatarUrl: String? = null, val approval: Boolean = false, val members: Int = 0)
+@Serializable
+data class JoinedChat(val chat: String? = null, val state: String = "")
+
+/** Someone asked to come into a group who isn't in it yet. [asked]: a member wants to add them, and an admin hasn't said yes. */
+@Serializable
+data class Invited(
+    val id: String, val username: String = "", @SerialName("display_name") val displayName: String = "", @SerialName("avatar_url") val avatarUrl: String? = null,
+    val verified: String? = null, @SerialName("is_bot") val isBot: Boolean = false, val asked: Boolean = false, @SerialName("by_name") val byName: String? = null,
+)
+
+/** A group you are invited to: who asks, and who is in it. Nothing that was written there. */
+@Serializable
+data class GroupInvite(
+    val id: String, val name: String? = null, @SerialName("avatar_url") val avatarUrl: String? = null, val answer: String = "pending",
+    val by: Person? = null, val count: Int = 0, val members: List<Person> = emptyList(),
+) {
+    @Serializable
+    data class Person(
+        val id: String, val username: String = "", @SerialName("display_name") val displayName: String = "", @SerialName("avatar_url") val avatarUrl: String? = null,
+        val verified: String? = null, val friend: Boolean = false,
+    )
+}
 
 @Serializable
 data class Community(
@@ -557,6 +585,8 @@ data class StaffMember(
     @SerialName("granted_by_username") val grantedBy: String? = null,
     /** 146: everything they may do, what their role usually may, and whether the owner changed it. */
     val permissions: List<String> = emptyList(), val usual: List<String> = emptyList(), val custom: Boolean = false,
+    /** 194: for how many days at most they may suspend or limit someone; 30 is the usual. */
+    @SerialName("most_days") val mostDays: Int = 30,
 )
 
 /** A pending verification request, for staff who review them. */

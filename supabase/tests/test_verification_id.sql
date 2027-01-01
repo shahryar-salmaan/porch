@@ -108,6 +108,6 @@ select public.recheck_verified(:'p_bob', false, 'No link to your work');
 select public.recheck_verified(:'p_bob', false, 'twice does nothing more');
 reset role;
 select test.ok((select verified is null from public.profiles where id = :'p_bob'), 'the badge is gone');
-select test.ok((select count(*) from public.notices where profile_id = :'p_bob' and title = 'Your verified badge was removed' and body like '%No link to your work%') = 1, 'and they are told once');
+select test.ok((select count(*) from public.notices where profile_id = :'p_bob' and title = 'Your verified tick was removed' and body like '%No link to your work%') = 1, 'and they are told once');
 select set_config('request.jwt.claims', '{}', false), set_config('request.jwt.claim.sub', '', false);
 rollback;

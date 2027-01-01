@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { atName, fillPage } from '../src/lib/publicPage.js';
+import { afterJoining, atName, fillGroup, fillPage, groupAt, chatLinkAt } from '../src/lib/publicPage.js';
 import { porchLabel, porchPlace, sharedProfileName } from '../src/lib/porchLinks.js';
 
 test('porch.bd/@name', () => {
@@ -42,4 +42,20 @@ test('posts stand in two columns that end at about the same height, newest on to
   assert.deepEqual(ids([pic(1)]), [[1]]);
   assert.deepEqual(ids([say(1, 'Tea.'), pic(2), say(3, 'Good day!')]), [[1, 3], [2]]);
   assert.deepEqual(ids([pic(1), say(2, 'Hi'), say(3, 'Hello'), pic(4)]), [[1, 4], [2, 3]]);
+});
+
+test('a link to a group', () => {
+  assert.equal(groupAt('/g/Old-Dhaka-walks/'), 'old-dhaka-walks');
+  for (const p of ['/g/', '/g/ab', '/g/a_b_c', '/@nadia', '/g/abc/x', '/g/<b>']) assert.equal(groupAt(p), null, p);
+  assert.equal(afterJoining('g:old-dhaka-walks'), '#/g/old-dhaka-walks');
+  const code = 'ab12'.repeat(5);
+  assert.equal(chatLinkAt(`/j/${code}`), code);
+  assert.equal(chatLinkAt('/j/abc'), null);
+  assert.equal(afterJoining(`j:${code}`), `#/j/${code}`);
+  assert.equal(afterJoining('nadia'), '#/u/nadia');
+  const html = '<html><head><title>Porch</title></head><body></body></html>';
+  const at = { site: 'https://porch.bd', photos: '', supabase: 'https://a.supabase.co' };
+  const page = fillGroup(html, 'walks', { slug: 'walks', name: '<i>Walks', description: '', members: 3 }, at);
+  assert.ok(page.includes('<title>&#60;i&#62;Walks') && page.includes('content="https://porch.bd/g/walks"') && !page.includes('<i>'));
+  assert.ok(fillGroup(html, 'nobody', null, at).includes('"group":null'));
 });

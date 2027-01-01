@@ -378,14 +378,15 @@ object ChatCache {
 /** What you were writing in each chat, kept on the phone until you send it. */
 object Drafts {
     private fun prefs(context: android.content.Context) = context.getSharedPreferences("chat_drafts", android.content.Context.MODE_PRIVATE)
-    private val memory = java.util.concurrent.ConcurrentHashMap<String, String>()
+    // watched: the chats list shows a draft that is gone as gone, without being opened again (1 Jan 2027)
+    private val memory = androidx.compose.runtime.mutableStateMapOf<String, String>()
     private fun key(profileId: String, chatId: String) = "$profileId:$chatId"
     fun get(context: android.content.Context, profileId: String, chatId: String): String =
-        memory.getOrPut(key(profileId, chatId)) { prefs(context).getString(key(profileId, chatId), "") ?: "" }
+        memory[key(profileId, chatId)] ?: prefs(context).getString(key(profileId, chatId), "").orEmpty()
     fun set(context: android.content.Context, profileId: String, chatId: String, text: String) {
         if (com.porch.app.data.ViewAs.keepsNothing(profileId)) return
         val k = key(profileId, chatId)
-        if ((memory[k] ?: "") == text) return
+        if (get(context, profileId, chatId) == text) return
         memory[k] = text
         prefs(context).edit().apply { if (text.isBlank()) remove(k) else putString(k, text) }.apply()
     }
@@ -393,10 +394,25 @@ object Drafts {
     fun peek(context: android.content.Context, profileId: String, chatId: String): String = get(context, profileId, chatId)
     fun clear(context: android.content.Context, profileId: String) {
         val mine = "$profileId:"
-        memory.keys.removeAll { it.startsWith(mine) }
+        memory.keys.filter { it.startsWith(mine) }.forEach(memory::remove)
         prefs(context).edit().apply { prefs(context).all.keys.filter { it.startsWith(mine) }.forEach(::remove) }.apply()
     }
     fun clearAll(context: android.content.Context) { memory.clear(); prefs(context).edit().clear().apply() }
+}
+
+/**
+ * The draft as one message box knows it. The same chat can be open twice, in Porch and in the chat heads window: a box that
+ * hasn't changed since must not write its old words back after they were sent from the other one.
+ */
+internal class DraftBox(private val context: android.content.Context, private val profileId: String, private val chatId: String, private var known: String) {
+    fun keep(text: String) {
+        if (text == known) return
+        known = text
+        Drafts.set(context, profileId, chatId, text)
+    }
+    /** Tells when the draft became something else in another window: what it is now, and what this box had. */
+    suspend fun changedElsewhere(tell: (now: String, before: String) -> Unit) =
+        androidx.compose.runtime.snapshotFlow { Drafts.get(context, profileId, chatId) }.collect { now -> if (now != known) { val before = known; known = now; tell(now, before) } }
 }
 
 private enum class ChatInbox(val title: String) {
@@ -515,6 +531,7 @@ fun ChatsScreen(
     var declined by remember(me.id) { mutableStateOf<List<com.porch.app.data.DeclinedRequest>>(emptyList()) }
     var answering by remember(me.id) { mutableStateOf<String?>(null) }
     val requestsOpen = inbox == ChatInbox.Requests
+    var invitation by remember(me.id) { mutableStateOf<String?>(null) }   // a group you are invited to, opened
     LaunchedEffect(me.id, requestsOpen, version) { if (requestsOpen) attempt { Repo.declinedRequests() }.onSuccess { declined = it } }
     fun answer(chat: String, accept: Boolean) {
         if (answering != null) return
@@ -525,10 +542,11 @@ fun ChatsScreen(
                 declined = declined.filter { it.id != chat }
                 AppState.bumpChats(); AppState.refreshChatUnread()
                 if (accept) onOpenChat(chat) else declinedToast(chat)
-            }.onFailure { AppState.toast(Errors.message(it)) }
+            }.onFailure { AppState.toast(Errors.message(it)); if ("invite_gone" in it.message.orEmpty()) AppState.bumpChats() }
             answering = null
         }
     }
+    invitation?.let { id -> InvitationSheet(id, me.id, onDismiss = { invitation = null }, onBlocked = { AppState.bumpChats() }) { answer(id, it) } }
     Scaffold(
         topBar = {
             PorchTopBar(
@@ -634,15 +652,15 @@ fun ChatsScreen(
                     }
                     if (requestsOpen) {
                         if (rows.isNotEmpty()) item(key = "about-requests") {
-                            Text("These people aren't your friends on Porch. Read first, then decide. They won't see that you've read it until you accept.",
+                            Text("These come from people who aren't your friends on Porch. Read first, then decide. They won't see that you've read it until you accept.",
                                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = Space.xl, vertical = Space.sm))
                         }
-                        items(rows, key = { it.id }) { c -> RequestCard(c, me.id, answering != null, { onOpenChat(c.id) }, { answer(c.id, it) }, Modifier.animateItem()) }
+                        items(rows, key = { it.id }) { c -> RequestCard(c, me.id, answering != null, { if (c.kind == "group") invitation = c.id else onOpenChat(c.id) }, { answer(c.id, it) }, Modifier.animateItem()) }
                         if (declined.isNotEmpty()) {
                             item(key = "declined-title") {
                                 Text("Declined", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.animateItem().padding(start = Space.lg, top = Space.xl, bottom = Space.xs))
                             }
-                            items(declined, key = { "declined-" + it.id }) { d -> DeclinedRow(d, answering != null, { onOpenChat(d.id) }, { answer(d.id, true) }, Modifier.animateItem()) }
+                            items(declined, key = { "declined-" + it.id }) { d -> DeclinedRow(d, answering != null, { if (d.username.isEmpty()) invitation = d.id else onOpenChat(d.id) }, { answer(d.id, true) }, Modifier.animateItem()) }
                         }
                     } else items(rows, key = { it.id }) { c ->
                         ChatRow(c, me.id, onOpen = { onOpenChat(c.id) },
@@ -754,7 +772,7 @@ fun ChatRow(
                 Spacer(Modifier.height(2.dp))
                 Row(Modifier.heightIn(min = 20.dp), verticalAlignment = Alignment.CenterVertically) {
                     val ctx = LocalContext.current
-                    val draft = remember(c.id, c.lastMessageAt) { Drafts.peek(ctx, meId, c.id).lines().first().trim() }
+                    val draft by remember(c.id, meId) { androidx.compose.runtime.derivedStateOf { Drafts.peek(ctx, meId, c.id).trim().lines().first() } }
                     if (draft.isNotEmpty()) Text("Draft: ", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.SemiBold,
                         style = MaterialTheme.typography.bodyMedium)
                     if (draft.isEmpty() && c.lastKind == "temporary") Icon(PorchIcons.Timer, null, Modifier.padding(end = 4.dp).size(14.dp), tint = if (unread) MaterialTheme.colorScheme.onSurface else soft)
@@ -842,6 +860,7 @@ private fun OneChat(
     var olderDone by remember(chatId) { mutableStateOf(messages.isNotEmpty() && ChatCache.startOf[chatId] == messages.first().id) }
     var loadingOlder by remember { mutableStateOf(false) }
     var text by remember(chatId) { Drafts.get(context, me.id, chatId).let { mutableStateOf(TextFieldValue(it, androidx.compose.ui.text.TextRange(it.length))) } }
+    val draftBox = remember(chatId) { DraftBox(context, me.id, chatId, text.text) }
     var photos by remember(chatId) { mutableStateOf(emptyList<Uri>()) }
     var sending by remember { mutableStateOf(false) }
     var replyTo by remember { mutableStateOf<Message?>(null) }
@@ -1498,7 +1517,7 @@ private fun OneChat(
         val draft = text
         val selected = photos
         val o = Outgoing(-System.nanoTime(), body, selected, null, replyTo?.id, java.time.Instant.now().toString())
-        if (selected.isEmpty()) { text = TextFieldValue(""); Drafts.set(context, me.id, chatId, "") }
+        if (selected.isEmpty()) { text = TextFieldValue(""); draftBox.keep("") }
         queue(o) {
             if (selected.isNotEmpty() && text == draft) text = TextFieldValue("")
             photos = photos - selected.toSet()
@@ -1531,8 +1550,9 @@ private fun OneChat(
             if (!mineNow) typingState.stopped(me.id)
         }
     }
-    LaunchedEffect(text.text, editing) { if (editing == null) { kotlinx.coroutines.delay(400); Drafts.set(context, me.id, chatId, text.text) } }
-    DisposableEffect(chatId) { onDispose { if (editing == null) Drafts.set(context, me.id, chatId, text.text) } }
+    LaunchedEffect(text.text, editing) { if (editing == null) { kotlinx.coroutines.delay(400); draftBox.keep(text.text) } }
+    LaunchedEffect(draftBox, editing) { if (editing == null) draftBox.changedElsewhere { now, before -> if (text.text == before) text = TextFieldValue(now, androidx.compose.ui.text.TextRange(now.length)) } }
+    DisposableEffect(chatId) { onDispose { if (editing == null) draftBox.keep(text.text) } }
     LaunchedEffect(shown.lastOrNull()?.id) { shown.lastOrNull()?.senderId?.let { typingState.who.remove(it) } }
 
     /** Brings a message into view and lights it up (search results, and tapping a reply's quote). */
@@ -1585,7 +1605,7 @@ private fun OneChat(
     LaunchedEffect(onScreen) {
         if (onScreen) return@LaunchedEffect
         if (recorder.active) recorder.discard()
-        if (editing == null) Drafts.set(context, me.id, chatId, text.text)
+        if (editing == null) draftBox.keep(text.text)
         ChatCache.loaded[chatId]?.let { ChatCache.keep(context, me.id, chatId, it) }
         delay(200)   // once it's out of sight, so nothing jumps while it goes
         stickersOpen = false; galleryOpen = false; plusOpen = false; gamesOpen = false; coinsOpen = false; pollOpen = false; pollVotes = null; searchOpen = false; infoOpen = false
@@ -2124,6 +2144,13 @@ private fun OneChat(
         var relations by com.porch.app.ui.components.rememberLast<Map<String, String>?>("friend-relations", null)
         var busy by remember { mutableStateOf(emptySet<String>()) }
         LaunchedEffect(Unit) { attempt { Repo.friendLists() }.onSuccess { rows -> relations = rows.associate { it.id to it.relation } } }
+        var invited by remember { mutableStateOf<List<com.porch.app.data.Invited>>(emptyList()) }
+        suspend fun afterAdding() {
+            attempt { Repo.groupInvited(chatId) }.onSuccess { invited = it }
+            attempt { Repo.chatMembers(chatId) }.onSuccess { members = it }
+            refreshNews()
+        }
+        LaunchedEffect(members.size) { attempt { Repo.groupInvited(chatId) }.onSuccess { invited = it } }
         fun act(m: ChatMember, block: suspend () -> Unit) {
             busy = busy + m.profileId
             scope.launch {
@@ -2134,7 +2161,15 @@ private fun OneChat(
         GroupMembersScreen(
             members, me.id, amAdmin, relations, busy,
             onClose = { showMembers = false },
-            onAdd = { adding = true },
+            onAdd = { adding = true }, invites = GroupInvites(invited, info?.addApproval == true,
+                onApproval = { on -> info = info?.copy(addApproval = on); scope.launch { attempt { Repo.setGroupApproval(chatId, on) }.onSuccess { refreshNews() }.onFailure { info = info?.copy(addApproval = !on); AppState.toast(Errors.message(it)) } } },
+                onAnswer = { p, yes ->
+                    invited = invited.filter { it.id != p.id }
+                    scope.launch {
+                        attempt { if (p.asked) Repo.answerGroupAdd(chatId, p.id, yes) else Repo.takeBackInvite(chatId, p.id) }.onFailure { AppState.toast(Errors.message(it)) }
+                        afterAdding()
+                    }
+                }, link = GroupLink(chatId, info?.name ?: "the group")),
             onOpen = { m -> personOpen = m.profileId },
             onFriend = { m ->
                 act(m) {
@@ -2144,13 +2179,15 @@ private fun OneChat(
             },
         )
         if (adding) PeoplePicker(
-            title = "Add to group", multi = true, exclude = members.map { it.profileId }.toSet(),
+            title = "Add to group", multi = true, exclude = members.map { it.profileId }.toSet() + invited.map { it.id },
             onDismiss = { adding = false },
         ) { picked ->
             adding = false
             scope.launch {
-                picked.forEach { p -> attempt { withEvent("${me.active.displayName} added ${p.name}") { Repo.addGroupMember(chatId, p.id) } }.onFailure { AppState.toast(Errors.message(it)) } }
-                attempt { Repo.chatMembers(chatId) }.onSuccess { members = it }
+                val before = invited.map { it.id }.toSet()
+                picked.forEach { p -> attempt { Repo.addGroupMember(chatId, p.id) }.onFailure { AppState.toast(Errors.message(it)) } }
+                afterAdding()
+                addedWords(invited.filter { it.id !in before && picked.any { p -> p.id == it.id } })?.let { AppState.toast(it) }
             }
         }
     }

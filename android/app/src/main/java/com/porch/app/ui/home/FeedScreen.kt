@@ -318,6 +318,7 @@ class PostListModel(
         if (keptAs != null && me != null) (com.porch.app.ui.components.LastSeen.get("$me/$keptAs") as? List<*>)?.let { posts.addAll(it.filterIsInstance<FeedPost>()) }
         refresh()
         viewModelScope.launch { AppState.postsGone.collect { id -> if (mine?.id == id) mine = null; if (posts.any { it.id == id } || pinned?.id == id) replace(id, null) } }
+        viewModelScope.launch { AppState.peopleGone.collect { who -> posts.filter { it.authorId == who }.forEach { replace(it.id, null) } } }
         // your comments count at once under the post, in every list it is in
         viewModelScope.launch {
             AppState.commentChanges.collect { (id, by) ->
@@ -1464,7 +1465,7 @@ private fun PostDiscussion(postId: Long, sheet: Boolean, onBack: () -> Unit, onO
                                 meId = me.id,
                                 onReact = { e -> react(c, e) },
                                 byAuthor = c.authorId != null && c.authorId == post?.authorId,
-                                canDelete = c.id > 0 && (c.authorId == me.id || post?.authorId == me.id || me.can("content.remove") || com.porch.app.data.ViewAs.on),
+                                canDelete = c.id > 0 && (c.authorId == me.id || post?.authorId == me.id || me.can("comments.remove") || com.porch.app.data.ViewAs.on),
                                 canEdit = c.id > 0 && !com.porch.app.data.ViewAs.on && (c.authorId == me.id || me.staffRole == "owner"),
                                 canReport = c.authorId != me.id,
                                 onOpenProfile = onOpenProfile,

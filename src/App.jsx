@@ -2,7 +2,7 @@ import { Welcome } from './components/Welcome.jsx';
 import { forgetMe, loadProfileBundle, rememberedMe, rememberMe, whoAmI } from './lib/profileBundle.js';
 import { Component, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { accounts, supabase, isConfigured } from './supabase.js';
-import { atName } from './lib/publicPage.js';
+import { afterJoining, atName, chatLinkAt, groupAt } from './lib/publicPage.js';
 import { APP } from './config.js';
 import { AppContext, useLiveVersion, usePresence } from './lib/live.js';
 import { startScrollMemory } from './lib/scrollMemory.js';
@@ -52,6 +52,8 @@ const PagesList = lazyPage(() => import('./components/Pages.jsx'), 'PagesList');
 const CoinsPage = lazyPage(() => import('./components/Coins.jsx'));
 const CoinShop = lazyPage(() => import('./components/CoinShop.jsx'));
 const Apps = lazyPage(() => import('./components/apps/Apps.jsx'));
+const JoinChat = lazyPage(() => import('./components/JoinChat.jsx'));
+const PublicGroup = lazyPage(() => import('./components/PublicGroup.jsx'));
 const PublicPage = lazyPage(() => import('./components/PublicPage.jsx'));
 const Terms = lazyPage(() => import('./components/Legal.jsx'), 'Terms');
 const Privacy = lazyPage(() => import('./components/Legal.jsx'), 'Privacy');
@@ -141,8 +143,16 @@ function Root() {
   if (visiting && session && !window.location.search.includes('look')) return <GoTo url={`/#/u/${visiting}`} />;
   if (visiting) return <Suspense fallback={null}><PublicPage name={visiting} signedIn={!!session} /></Suspense>;
   if (!session && route.page === 'u' && route.param) return <Suspense fallback={null}><PublicPage key={route.param} name={route.param} /></Suspense>;
+  // A group's link (update 195): porch.bd/g/name, or the older #/g/name. Joining there leads back to the group.
+  const group = groupAt(window.location.pathname) || (!session && route.page === 'g' && groupAt(`/g/${route.param}`));
+  if (group && session) return <GoTo url={`/#/g/${group}`} />;
+  if (group) return <Suspense fallback={null}><PublicGroup key={group} slug={group} /></Suspense>;
+  // A group chat's link, porch.bd/j/secret: the same, and somebody signed in is asked there whether they want to join.
+  const chatLink = chatLinkAt(window.location.pathname) || (!session && route.page === 'j' && chatLinkAt(`/j/${route.param}`));
+  if (chatLink && session) return <GoTo url={`/#/j/${chatLink}`} />;
+  if (chatLink) return <Suspense fallback={null}><PublicGroup key={chatLink} slug={chatLink} chat /></Suspense>;
   const joining = ['join', 'signin'].includes(route.page) && route.param;
-  if (session && joining) return <GoTo url={`#/u/${encodeURIComponent(route.param)}`} />;
+  if (session && joining) return <GoTo url={afterJoining(route.param)} />;
   if (!session) return <Auth key={route.page} start={joining && route.page === 'join' ? 'signup' : 'signin'} />;
   // The owner's read-only view: the same site, loaded as the viewed person (the sign-in stays the owner's).
   if (viewAs) return <><ViewBar /><SignedIn accountId={viewAs.account} /></>;
@@ -376,6 +386,7 @@ function SignedIn({ accountId }) {
   else if (route.page === 'shop') page = <CoinShop key={myId} />;
   else if (route.page === 'apps') page = <Apps key={myId} app={route.param} sub={route.sub} />;
   else if (route.page === 'groups') page = <GroupsList />;
+  else if (route.page === 'j' && chatLinkAt(`/j/${route.param}`)) page = <JoinChat key={route.param} code={chatLinkAt(`/j/${route.param}`)} />;
   else if (route.page === 'g' && route.param) page = <GroupView key={route.param} slug={route.param} />;
   else if (route.page === 'pages') page = <PagesList />;
   else if (route.page === 'settings') page = <Settings section={route.param} />;

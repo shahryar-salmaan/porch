@@ -226,11 +226,7 @@ object Repo {
 
     suspend fun deleteMyAccount(profileIds: List<String>) {
         for (p in profileIds) {
-            runCatching {
-                val names = attempt { db.rpc("my_files", buildJsonObject { put("p_profile", p) }).decodeAs<List<String>>() }.getOrNull()
-                    ?: sb.storage.from("photos").list(p).map { "$p/${it.name}" }
-                FileHost.remove(names)
-            }
+            // the photos go with the account, in one step in the database (196): deleted before it, they were lost when it failed
             runCatching { deleteMyIds(p) }
             runCatching { Problems.deleteMine(p) }
         }
@@ -1658,7 +1654,7 @@ object Repo {
         val base = "id, kind, name, avatar_url"
         val style = "$base, theme, quick_emoji"
         return try {
-            load("$style, disappearing_seconds")
+            try { load("$style, disappearing_seconds, add_approval") } catch (e: PostgrestRestException) { if (e.code != "42703") throw e; load("$style, disappearing_seconds") }
         } catch (e: PostgrestRestException) {
             if (e.code != "42703") throw e
             try {
@@ -2045,6 +2041,19 @@ object Repo {
     suspend fun setGroupPhoto(chatId: String, url: String?) {
         db.rpc("set_group_photo", buildJsonObject { put("p_chat", chatId); put("p_url", url) })
     }
+    /** Who was invited, or waits for an admin's yes (database update 193; empty before it). */
+    suspend fun groupInvited(chatId: String): List<Invited> = db.rpc("group_invited", buildJsonObject { put("p_chat", chatId) }).decodeList()
+    /** A group chat's secret link (195): "" when nobody made one, null when an admin stopped it. */
+    suspend fun groupLink(chatId: String): String? = db.rpc("group_link", buildJsonObject { put("p_chat", chatId) }).data.trim().takeIf { it != "null" }?.trim('"')
+    suspend fun makeGroupLink(chatId: String): String = rpcText("make_group_link", buildJsonObject { put("p_chat", chatId) })
+    suspend fun stopGroupLink(chatId: String) { db.rpc("stop_group_link", buildJsonObject { put("p_chat", chatId) }) }
+    suspend fun linkedChat(code: String): LinkedChat? = db.rpc("public_chat_link", buildJsonObject { put("p_code", code) }).data.takeIf { it.trim() != "null" }?.let { Backend.json.decodeFromString(it) }
+    /** The chat when you are in it now, null when an admin decides first. */
+    suspend fun joinGroupLink(code: String): String? = db.rpc("join_group_link", buildJsonObject { put("p_code", code) }).decodeAs<JoinedChat>().chat
+    suspend fun groupInvite(chatId: String): GroupInvite? = db.rpc("group_invite", buildJsonObject { put("p_chat", chatId) }).decodeAs()
+    suspend fun takeBackInvite(chatId: String, profile: String) { db.rpc("take_back_invite", buildJsonObject { put("p_chat", chatId); put("p_profile", profile) }) }
+    suspend fun answerGroupAdd(chatId: String, profile: String, yes: Boolean) { db.rpc("answer_group_add", buildJsonObject { put("p_chat", chatId); put("p_profile", profile); put("p_yes", yes) }) }
+    suspend fun setGroupApproval(chatId: String, on: Boolean) { db.rpc("set_group_approval", buildJsonObject { put("p_chat", chatId); put("p_on", on) }) }
     suspend fun addGroupMember(chatId: String, profile: String) {
         db.rpc("add_group_member", buildJsonObject { put("p_chat", chatId); put("p_profile", profile) })
     }
@@ -2149,8 +2158,8 @@ object Repo {
     suspend fun setStaffRole(id: String, role: String?) { db.rpc("set_staff_role", buildJsonObject { put("p_profile", id); put("p_role", role) }) }
 
     /** The owner chooses what one person on the team may do; null: the usual things of their role. */
-    suspend fun setStaffPowers(id: String, powers: List<String>?) {
-        db.rpc("set_staff_powers", buildJsonObject { put("p_profile", id); put("p_powers", powers?.let { l -> kotlinx.serialization.json.JsonArray(l.map { kotlinx.serialization.json.JsonPrimitive(it) }) } ?: kotlinx.serialization.json.JsonNull) })
+    suspend fun setStaffPowers(id: String, powers: List<String>?, mostDays: Int) {
+        db.rpc("set_staff_powers", buildJsonObject { put("p_profile", id); put("p_most_days", mostDays); put("p_powers", powers?.let { l -> kotlinx.serialization.json.JsonArray(l.map { kotlinx.serialization.json.JsonPrimitive(it) }) } ?: kotlinx.serialization.json.JsonNull) })
     }
 
     suspend fun setVerified(id: String, kind: String?) {

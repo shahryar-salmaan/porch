@@ -76,6 +76,7 @@ fun GroupMembersScreen(
     onAdd: () -> Unit,
     onOpen: (ChatMember) -> Unit,
     onFriend: (ChatMember) -> Unit,
+    invites: GroupInvites = GroupInvites(),
 ) {
     BackHandler(onBack = onClose)
     var typed by rememberSaveable { mutableStateOf("") }
@@ -90,7 +91,7 @@ fun GroupMembersScreen(
             if (members.size > 8) SearchField(typed, { typed = it.take(40) }, "Find someone", Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp))
             val sections = memberSections(membersFound(members, typed), meId, relations)
             LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
-                if (amAdmin && typed.isBlank()) item(key = "add") {
+                if (typed.isBlank() && (amAdmin || invites.onAnswer != null)) item(key = "add") {
                     Row(Modifier.fillMaxWidth().clickable(onClick = onAdd).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(48.dp).background(MaterialTheme.colorScheme.surfaceContainerHighest, CircleShape), contentAlignment = Alignment.Center) {
                             Icon(PorchIcons.Plus, null, Modifier.size(24.dp))
@@ -98,6 +99,7 @@ fun GroupMembersScreen(
                         Text("Add people", Modifier.padding(start = 14.dp), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                     }
                 }
+                if (typed.isBlank()) inviteRows(invites, amAdmin)
                 sections.forEach { (title, people) ->
                     item(key = title) {
                         Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,

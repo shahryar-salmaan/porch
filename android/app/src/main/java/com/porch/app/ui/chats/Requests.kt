@@ -33,7 +33,7 @@ import com.porch.app.ui.components.timeAgo
 
 /** Decline (quiet) and Accept, side by side. */
 @Composable
-private fun Answers(busy: Boolean, onAnswer: (Boolean) -> Unit, modifier: Modifier = Modifier) = Row(modifier, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+internal fun Answers(busy: Boolean, onAnswer: (Boolean) -> Unit, modifier: Modifier = Modifier) = Row(modifier, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
     val scheme = MaterialTheme.colorScheme
     Button({ onAnswer(false) }, Modifier.weight(1f).heightIn(min = 44.dp), enabled = !busy, shape = RoundedCornerShape(14.dp),
         colors = ButtonDefaults.buttonColors(containerColor = scheme.surfaceContainerHighest, contentColor = scheme.onSurface)) { Text("Decline", fontWeight = FontWeight.SemiBold) }
@@ -81,13 +81,13 @@ private fun Bar(content: @Composable androidx.compose.foundation.layout.ColumnSc
 @Composable
 internal fun RequestCard(c: ChatSummary, meId: String, busy: Boolean, onOpen: () -> Unit, onAnswer: (Boolean) -> Unit, modifier: Modifier = Modifier) = Column(
     modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 5.dp).clip(RoundedCornerShape(20.dp)).background(MaterialTheme.colorScheme.surfaceContainer)
-        .clickable(onClickLabel = "Read the message from ${c.title}", onClick = onOpen).padding(14.dp),
+        .clickable(onClickLabel = if (c.kind == "group") "See who is in ${c.title}" else "Read the message from ${c.title}", onClick = onOpen).padding(14.dp),
 ) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Avatar(c.picture, c.title.ifEmpty { "?" }, 52.dp, id = c.otherId)
         Column(Modifier.weight(1f).padding(start = 12.dp)) {
             Who(c.title, c.otherVerified, c.otherIsBot == true)
-            Text(listOfNotNull(c.otherUsername?.let { "@$it" }, c.lastMessageAt?.let { timeAgo(it) }).joinToString(" · "),
+            Text(listOfNotNull(if (c.kind == "group") "Group · ${peopleCount(c.memberCount.toInt())}" else c.otherUsername?.let { "@$it" }, c.lastMessageAt?.let { timeAgo(it) }).joinToString(" · "),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
@@ -103,7 +103,7 @@ internal fun DeclinedRow(d: DeclinedRequest, busy: Boolean, onOpen: () -> Unit, 
     Avatar(d.avatarUrl, d.displayName.ifEmpty { "?" }, 44.dp, id = d.otherId)
     Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
         Who(d.displayName, d.verified, d.isBot)
-        Text("@${d.username}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(if (d.username.isEmpty()) "Group" else "@${d.username}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
     Button(onAccept, enabled = !busy, shape = RoundedCornerShape(12.dp), modifier = Modifier.heightIn(min = 40.dp),
         colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest, contentColor = MaterialTheme.colorScheme.onSurface)) { Text("Accept", fontWeight = FontWeight.SemiBold) }

@@ -227,6 +227,8 @@ fun MainScreen() {
     val requests by AppState.incomingRequests.collectAsState()
     val unreadNotes by AppState.unreadNotifications.collectAsState()
     val link by PendingLink.uri.collectAsState()
+    val joining by com.porch.app.ui.chats.JoinChat.code.collectAsState()
+    joining?.let { code -> com.porch.app.ui.chats.JoinChatSheet(code, onDismiss = { com.porch.app.ui.chats.JoinChat.code.value = null }, onOpen = { nav.navigate(ChatRoute(it)) { launchSingleTop = true } }) }
     // Tasks, events and notes are opened once you're signed in, so their reminders are set even if you never open those apps.
     val meId = AppState.me?.id
     LaunchedEffect(meId) {
@@ -296,6 +298,7 @@ fun MainScreen() {
             "c" -> id?.let { nav.navigate(ChatRoute(it)) { launchSingleTop = true } }
             "game" -> id?.let { nav.navigate(GameRoute(it)) }
             "g" -> id?.let { nav.navigate(GroupRoute(it)) }
+            "j" -> id?.let { com.porch.app.ui.chats.JoinChat.code.value = it }
             "tag" -> id?.let { nav.navigate(TagRoute(it)) }
             "apps" -> id?.takeIf { it in setOf("notes", "tasks", "calendar", "wallet", "prayer", "games", "streaks", "coins", "shop", "trip", "browser") }?.let { if (it == "browser") com.porch.app.ui.apps.browser.PorchLinks.fromHome(context, uri.getQueryParameter("open")); nav.navigate(MiniAppRoute(it)) { launchSingleTop = true } }
             "notifications" -> nav.navigate(NotificationsRoute) { launchSingleTop = true }
