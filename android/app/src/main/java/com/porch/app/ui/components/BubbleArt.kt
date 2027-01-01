@@ -45,7 +45,8 @@ class BubbleArt(item: ShopItem,
     /** Room beside the words only where a large drawing stands in front; the small ones below (paws, a coin) fit under them. */
     private fun side(left: Boolean, room: Float) = if (places.any { it.left == left && !it.behind && (it.top || it.size >= 30 * SMALLER) }) room else minOf(room, 4f)
     val above = if (first) room[0].dp else 0.dp; val below = if (last) room[1].dp else 0.dp
-    val left = side(true, room[2]).dp; val right = side(false, room[3]).dp
+    /** The same on both sides, or the words don't stand in the middle of their bubble (the owner saw it, 1 Jan 2027). */
+    val beside = maxOf(side(true, room[2]), side(false, room[3])).dp
     val least = if (places.isEmpty()) 0.dp else room[4].dp
     /** How far the drawings stick out at the sides: the same for all in a row, or their edges wouldn't line up. */
     val outLeft = all.filter { it.left }.maxOfOrNull { -it.x }?.coerceAtLeast(0f)?.dp ?: 0.dp
@@ -100,7 +101,7 @@ fun BubbleWords(item: ShopItem, words: String, modifier: Modifier = Modifier, sm
     val art = BubbleArt.of(item, first, last) ?: return
     val d = LocalDensity.current
     CompositionLocalProvider(LocalDensity provides Density(d.density * small, d.fontScale)) {
-        Box(modifier.wornBubble(art, inChat = false).padding(start = 13.dp + art.left, end = 13.dp + art.right, top = 8.dp, bottom = 8.dp), contentAlignment = Alignment.CenterStart) {
+        Box(modifier.wornBubble(art, inChat = false).padding(horizontal = 13.dp + art.beside, vertical = 8.dp), contentAlignment = Alignment.Center) {
             Text(words, color = art.words, style = MaterialTheme.typography.bodyLarge)
         }
     }

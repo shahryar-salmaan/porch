@@ -2648,7 +2648,9 @@ button.note-pic { padding: 0; border: 0; background: none; cursor: pointer; }
 
 /* Chat bubbles from the shop (WornBubble.jsx): the box grows with the words, the drawings stay at its corners. */
 .worn-bubble { position: relative; isolation: isolate; border-radius: 18px !important; background: none !important; border: 0 !important; color: var(--wb-ink) !important;
-  min-width: var(--wb-min); margin: var(--wb-t) max(0px, var(--wb-or) - 2px) var(--wb-b) max(0px, var(--wb-ol) - 6px); padding: 8px calc(13px + var(--wb-r)) 8px calc(13px + var(--wb-l)) !important; }
+  min-width: var(--wb-min); margin: var(--wb-t) max(0px, var(--wb-or) - 2px) var(--wb-b) max(0px, var(--wb-ol) - 6px); padding: 8px calc(13px + var(--wb-x)) !important; }
+/* a short word in a bubble that can't get smaller stands in its middle */
+.worn-bubble > .wb-words, .worn-bubble > .wb-art + .msg-text { display: block; width: fit-content; margin-inline: auto; }
 .wb-fill { position: absolute; inset: 0; z-index: -1; border-radius: 18px; background: linear-gradient(180deg, var(--wb-a), var(--wb-z)); box-shadow: 0 0 0 1px var(--wb-edge), inset 0 0 0 1px var(--wb-edge); }
 .wb-art { position: absolute; z-index: 1; pointer-events: none; line-height: 0; }
 .wb-art.behind { z-index: -2; }

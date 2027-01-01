@@ -12,17 +12,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.layout.layout
@@ -44,7 +39,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -86,10 +80,10 @@ internal var playingNow by mutableStateOf<VideoPlayer?>(null)
  * A video in a post or chat: its cover ([picture], which gets what a tap should do), a play sign and how long it is.
  * The first tap plays it right there, the next one opens it full screen, from the same moment.
  * [until]: also say until when it stays. [auto]: when its [autoPlayTurn] comes it plays by itself, without sound and once;
- * everywhere else nothing is downloaded before you press it.
+ * everywhere else nothing is downloaded before you press it. [save]: it can be kept in the phone's gallery.
  */
 @Composable
-fun VideoCard(video: VideoRef, cover: String?, until: Boolean = false, shape: Shape = RectangleShape, auto: Boolean = false, picture: @Composable (open: () -> Unit) -> Unit) {
+fun VideoCard(video: VideoRef, cover: String?, until: Boolean = false, shape: Shape = RectangleShape, auto: Boolean = false, save: Boolean = true, picture: @Composable (open: () -> Unit) -> Unit) {
     var player by remember(video.name) { mutableStateOf<VideoPlayer?>(null) }
     var full by remember(video.name) { mutableStateOf(false) }
     val context = LocalContext.current
@@ -143,7 +137,7 @@ fun VideoCard(video: VideoRef, cover: String?, until: Boolean = false, shape: Sh
             }
         }
     }
-    if (full && one != null) FullVideo(video, cover, one) { full = false }
+    if (full && one != null) FullVideo(video, cover, one, save) { full = false }
 }
 
 @Composable
@@ -223,20 +217,20 @@ private fun Ticks(one: VideoPlayer) {
 
 /** A video on a black screen. It stops when you leave Porch; closing it goes back to the chat, where it goes on. */
 @Composable
-private fun FullVideo(video: VideoRef, cover: String?, one: VideoPlayer, onDismiss: () -> Unit) {
+private fun FullVideo(video: VideoRef, cover: String?, one: VideoPlayer, save: Boolean, onDismiss: () -> Unit) {
     DisposableEffect(Unit) {
         com.porch.app.notify.ChatHeadService.current?.setCovered(true)
         onDispose { com.porch.app.notify.ChatHeadService.current?.setCovered(false) }
     }
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         com.porch.app.ui.components.MessagesHere()
-        PlayerPage(video, cover, one, onDismiss)
+        PlayerPage(video, cover, one, save, onDismiss)
     }
 }
 
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
-private fun PlayerPage(video: VideoRef, cover: String?, one: VideoPlayer, onDismiss: () -> Unit) {
+private fun PlayerPage(video: VideoRef, cover: String?, one: VideoPlayer, save: Boolean, onDismiss: () -> Unit) {
     val scope = rememberCoroutineScope()
     val player = one.exo
     var at by remember { mutableFloatStateOf(one.at) }
@@ -247,6 +241,8 @@ private fun PlayerPage(video: VideoRef, cover: String?, one: VideoPlayer, onDism
     LaunchedEffect(Unit) { if (one.quiet) one.hush(false) }      // opened big: you want to hear it
     LaunchedEffect(one.over) { if (one.over) controls = true }
     LaunchedEffect(one.at, dragging) { if (!dragging) at = one.at }
+    // while it is looked at, the line moves with every picture of the screen, not in small jumps
+    LaunchedEffect(controls, one.on, dragging) { if (controls && one.on && !dragging) while (true) androidx.compose.runtime.withFrameNanos { if (player.duration > 0) at = player.currentPosition.toFloat() / player.duration } }
     LaunchedEffect(controls, one.on, dragging) { if (controls && one.on && !dragging) { delay(2600); controls = false } }
     val shown by animateFloatAsState(if (controls || !one.on || one.problem != null) 1f else 0f, label = "controls")
     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = (1f - abs(drop.value) / 900f).coerceIn(0.3f, 1f)))
@@ -259,7 +255,7 @@ private fun PlayerPage(video: VideoRef, cover: String?, one: VideoPlayer, onDism
             if (!one.started && cover != null) AsyncImage(cover, null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
         }
         if (one.waiting && one.problem == null) CircularProgressIndicator(Modifier.size(40.dp), color = Color.White, strokeWidth = 3.dp)
-        else if (shown > 0f && one.problem == null) Box(
+        else if (shown > 0f && one.problem == null && !dragging) Box(
             Modifier.alpha(shown).size(68.dp).background(Color.Black.copy(alpha = 0.5f), CircleShape).clickable(enabled = shown > 0.5f) { if (player.playWhenReady) player.pause() else player.play() },
             contentAlignment = Alignment.Center,
         ) { Icon(if (one.on) PorchIcons.Pause else PorchIcons.Play, if (one.on) "Pause" else "Play", Modifier.size(30.dp), tint = Color.White) }
@@ -269,17 +265,10 @@ private fun PlayerPage(video: VideoRef, cover: String?, one: VideoPlayer, onDism
                 androidx.compose.material3.TextButton(onClick = { one.tries++ }) { Text("Try again", color = Color.White) }
             }
         }
-        IconButton(onClick = onDismiss, modifier = Modifier.align(Alignment.TopStart).safeDrawingPadding().padding(8.dp),
-            colors = IconButtonDefaults.iconButtonColors(containerColor = Color.Black.copy(alpha = 0.45f), contentColor = Color.White)) { Icon(PorchIcons.Close, "Close", tint = Color.White) }
-        if (shown > 0f && one.problem == null) Row(
-            Modifier.alpha(shown).align(Alignment.BottomCenter).fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.6f))))
-                .navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(Videos.clock((at * video.seconds).toInt()), color = Color.White, fontSize = 13.sp)
-            Slider(at.coerceIn(0f, 1f), { if (!dragging) { dragging = true; went = player.playWhenReady; player.pause(); player.setScrubbingModeEnabled(true) }; at = it; if (player.duration > 0) player.seekTo((it * player.duration).toLong()) }, Modifier.weight(1f).padding(horizontal = 10.dp),
-                onValueChangeFinished = { player.setScrubbingModeEnabled(false); if (went) player.play(); dragging = false },
-                colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = Color.White, inactiveTrackColor = Color.White.copy(alpha = 0.3f)))
-            Text(Videos.clock(video.seconds), color = Color.White, fontSize = 13.sp)
-        }
+        RoundButton(PorchIcons.Close, "Close", Modifier.align(Alignment.TopStart).safeDrawingPadding().padding(8.dp), onClick = onDismiss)
+        if (save && VideoSave.can(video)) RoundButton(PorchIcons.Download, "Save video", Modifier.align(Alignment.TopEnd).safeDrawingPadding().padding(8.dp), far = VideoSave.far[video.name], onClick = rememberVideoSave(video))
+        if (shown > 0f && one.problem == null) VideoControls({ at }, video.seconds, dragging, one.quiet, Modifier.alpha(shown).align(Alignment.BottomCenter),
+            onSlide = { if (!dragging) { dragging = true; went = player.playWhenReady; player.pause(); player.setScrubbingModeEnabled(true) }; at = it; if (player.duration > 0) player.seekTo((it * player.duration).toLong()) },
+            onDone = { player.setScrubbingModeEnabled(false); if (went) player.play(); dragging = false }, onSound = { one.hush(!one.quiet) })
     }
 }

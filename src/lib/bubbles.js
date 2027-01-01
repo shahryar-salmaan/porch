@@ -18,13 +18,14 @@ function read(item, first, last) {
   const list = all.filter((p) => (p.top ? first : last));
   // room beside the words only where a large drawing stands in front; the small ones below (paws, a coin) fit under them
   const side = (l, r) => (list.some((p) => p.left === l && !p.behind && (p.top || p.size >= 30 * SMALLER)) ? r : Math.min(r, 4));
-  const above = first ? rooms[0] : 0, below = last ? rooms[1] : 0, left = side(true, rooms[2]), right = side(false, rooms[3]), least = list.length ? rooms[4] : 0;
+  // the same on both sides, or the words don't stand in the middle of their bubble
+  const above = first ? rooms[0] : 0, below = last ? rooms[1] : 0, beside = Math.max(side(true, rooms[2]), side(false, rooms[3])), least = list.length ? rooms[4] : 0;
   // how far the drawings stick out at the sides, so the screen's edge never cuts them (the same for all in a row, or their edges wouldn't line up)
   const out = (l) => Math.max(0, ...all.filter((p) => p.left === l).map((p) => (l ? -p.x : p.x)));
   return {
     places: list,
     css: { '--wb-a': a, '--wb-z': z, '--wb-ink': words, '--wb-edge': edge?.[0] === '#' ? edge : 'transparent', '--wb-t': `${above}px`, '--wb-b': `${below}px`,
-      '--wb-l': `${left}px`, '--wb-r': `${right}px`, '--wb-min': `${least}px`, '--wb-ol': `${out(true)}px`, '--wb-or': `${out(false)}px` },
+      '--wb-x': `${beside}px`, '--wb-min': `${least}px`, '--wb-ol': `${out(true)}px`, '--wb-or': `${out(false)}px` },
   };
 }
 
