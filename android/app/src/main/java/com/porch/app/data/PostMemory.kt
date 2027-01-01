@@ -14,6 +14,11 @@ class LoadedAt(val nanos: Long = System.nanoTime()) {
  * without this a post you just liked came back with an empty heart. A copy loaded later wins, the server knows best.
  */
 object PostMemory {
+    /** The post somebody just tapped: its page starts with it, instead of grey bars until the server answers. Only for that one page. */
+    private var tapped: FeedPost? = null
+    fun tapped(p: FeedPost) { tapped = p }
+    fun takeTapped(id: Long): FeedPost? = tapped?.takeIf { it.id == id && System.nanoTime() - it.loadedAt.nanos < 3_600_000_000_000L }.also { tapped = null }
+
     private data class Did(val at: Long, val reaction: String? = null, val reacted: Long = 0, val reposted: Boolean = false, val repostedSet: Long = 0,
                            val coins: Long = 0, val gifted: Long = 0, val bookmark: Long? = null, val saved: Long = 0,
                            val poll: PollView? = null, val voted: Long = 0, val said: String? = null)

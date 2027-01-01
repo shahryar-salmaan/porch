@@ -197,7 +197,7 @@ fun BrowserScreen(onBack: () -> Unit) {
                     tab.empty -> StartPage(tab.private, store.kept, onOpen = { b.open(tab, it) }, onLibrary = { over = Over.Library }, onRemove = { m -> store.change { it.copy(marks = it.marks - m) }; b.sync.push() },
                         onPrivate = if (BrowserTabs.keepsApart) ({ b.add(true) }) else null, goOn = tab.ahead ?: store.kept.visits.firstOrNull()?.takeIf { !tab.private && it.at > store.kept.doneAt }?.let { GoOn(it.title, it.url) },
                         onGoOn = { if (tab.ahead != null) b.goOn(tab) else store.kept.visits.firstOrNull()?.let { b.open(tab, it.url) } }, sync = b.sync.stage, onSync = { over = Over.Phones },
-                        onDone = { takenAway(b, tab) }, onNotOften = { site -> store.change { it.copy(notOften = (it.notOften + site).distinct()) } })
+                        onDone = { takenAway(b, tab) }, onNotOften = { site -> store.change { it.copy(notOften = (it.notOften + site).distinct()) } }, onKeepAway = { store.change { it.copy(keepAway = true) } })
                 }
                 article?.let { ReadingPage(it, siteOf(tab.url, true), store.kept.textSize, aloud) { article = null } }
                 if (tools.picking && hasPage(tab)) PickToHide(b, tab)
@@ -242,6 +242,8 @@ fun BrowserScreen(onBack: () -> Unit) {
         }
     } }
 
+    if (tab.empty && !tab.private && over == Over.None && !typing && !menu && w.ask == null && b.sync.stage == SyncStage.Off && store.kept.run { signedIn && !keepOffered })
+        KeepSheet(onYes = { over = Over.Phones }) { store.change { it.copy(keepOffered = true) } }
     Sideways(activity, tools.sideways)
     ToolSheets(b, tab)
     if (shield) ShieldSheet(siteOf(tab.url), tab.coming == null, tab.stopped, store.kept, onDismiss = { shield = false },

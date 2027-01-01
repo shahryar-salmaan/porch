@@ -44,6 +44,8 @@ class SheetKeyboardTest {
         rule.waitForIdle()
     }
 
+    /** "Comments" or "Comments · 3": the number is there before the comments are. */
+    private fun title() = rule.onNode(androidx.compose.ui.test.hasText("Comments", substring = true))
     private fun SemanticsNodeInteraction.box() = fetchSemanticsNode().boundsInWindow
 
     /** Phones with three buttons (48dp), with the thin line, and with nothing there. */
@@ -54,12 +56,12 @@ class SheetKeyboardTest {
         for (buttons in listOf(96, 48, 0)) {
             phone(buttons, 0)
             val tall = windows().last().height
-            val title = rule.onNodeWithText("Comments").box().top
+            val title = title().box().top
             assertTrue("title under the clock: $title", title >= clock)
             assertTrue("box under the buttons", rule.onNodeWithText("Add a comment…").box().bottom <= tall - buttons)
             for (keyboard in listOf(620, 700)) {
                 phone(buttons, keyboard)
-                val box = rule.onNodeWithText("Add a comment…").box(); val now = rule.onNodeWithText("Comments").box()
+                val box = rule.onNodeWithText("Add a comment…").box(); val now = title().box()
                 println("SHEET buttons=$buttons keyboard=$keyboard tall=$tall title=${now.top} (was $title) box=${box.top}..${box.bottom} keyboard at ${tall - keyboard}")
                 assertTrue("the box is behind the keyboard: ${box.bottom} > ${tall - keyboard}", box.bottom <= tall - keyboard)
                 assertTrue("nothing empty between them", box.bottom > tall - keyboard - 60)
@@ -68,12 +70,23 @@ class SheetKeyboardTest {
         }
     }
 
+    /** It comes up and stays: never past its place and back (the owner's video, 1 Jan 2027). */
+    @Test fun straightUp() {
+        fakeApp(); Fake.signIn(); rule.mainClock.autoAdvance = false
+        rule.setContent { PorchTheme(theme = "dark") { Box(Modifier.fillMaxSize()) { CommentsSheet(Fake.posts[1], {}, {}) } } }
+        val seen = ArrayList<Float>()
+        repeat(90) { rule.mainClock.advanceTimeByFrame(); runCatching { title().box().top }.onSuccess { seen += it } }
+        while (seen.isNotEmpty() && seen.first() == 0f) seen.removeAt(0)   // not laid out yet
+        assertTrue("never seen moving: $seen", seen.first() > seen.last() + 100)
+        assertTrue("went past its place: $seen", seen.min() >= seen.last() - 1f)
+    }
+
     /** While the keyboard comes and goes the title stands still, in every single picture (1 Jan 2027: it jumped under the clock and back). */
     @Test fun nothingJumps() {
         fakeApp(); Fake.signIn()
         rule.setContent { PorchTheme(theme = "dark") { Box(Modifier.fillMaxSize()) { CommentsSheet(Fake.posts[1], {}, {}) } } }
         rule.waitForIdle(); phone(48, 0)
-        val title = rule.onNodeWithText("Comments").box().top
+        val title = title().box().top
         // a sheet that changes its height is put in its new place a few pictures later on real phones: that was the jump
         fun sheet() = rule.onNode(androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.PaneTitle)).fetchSemanticsNode().let { it.size.height to it.positionInRoot.y }
         val stands = sheet()
@@ -81,7 +94,7 @@ class SheetKeyboardTest {
         val seen = ArrayList<Float>()
         for (keyboard in listOf(40, 200, 420, 610, 690, 700, 700, 700, 500, 200, 0, 0)) {
             phone(48, keyboard)
-            repeat(4) { rule.mainClock.advanceTimeByFrame(); seen += rule.onNodeWithText("Comments").box().top }
+            repeat(4) { rule.mainClock.advanceTimeByFrame(); seen += title().box().top }
             assertTrue("the sheet changed from $stands to ${sheet()} at $keyboard", sheet() == stands)
         }
         assertTrue("the title moved from $title: $seen", seen.all { it == title })

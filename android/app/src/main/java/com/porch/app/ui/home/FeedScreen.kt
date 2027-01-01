@@ -1239,7 +1239,7 @@ private fun PostDiscussion(postId: Long, sheet: Boolean, onBack: () -> Unit, onO
     val list = rememberLazyListState()
     // Opened with the comment button: the keyboard is ready to write.
     val wantFocus = remember { !sheet && CommentFocus.postId == postId }.also { if (!sheet) CommentFocus.postId = null }
-    var post by remember { mutableStateOf(known) }   // in the sheet the post is already here: the comment box shows at once
+    var post by remember { mutableStateOf(known ?: com.porch.app.data.PostMemory.takeTapped(postId)) }   // already here in the sheet and after tapping it: no grey bars
     var gone by remember { mutableStateOf(false) }
     val kept = remember(postId) { CommentsKept.of(me.id, postId) }
     var pinnedComment by remember(postId) { mutableStateOf(kept?.pinned) }
@@ -1414,7 +1414,7 @@ private fun PostDiscussion(postId: Long, sheet: Boolean, onBack: () -> Unit, onO
         save(c)
     }
 
-    DiscussionFrame(sheet, comments?.let { it.size + mine.size }, onBack) { pad ->
+    DiscussionFrame(sheet, comments?.let { it.size + mine.size } ?: post?.commentCount?.toInt(), onBack) { pad ->
         Column(Modifier.padding(pad).consumeWindowInsets(pad).fillMaxSize().imePadding()) {
             when {
                 error != null && post == null -> ErrorState(error!!) { scope.launch { load() } }
@@ -1422,8 +1422,6 @@ private fun PostDiscussion(postId: Long, sheet: Boolean, onBack: () -> Unit, onO
                 post == null -> Column(Modifier.weight(1f)) { com.porch.app.ui.components.PostSkeleton() }
                 else -> {
                     LaunchedEffect(Unit) { if (wantFocus) runCatching { focus.requestFocus() } }
-                    // in the sheet, with nothing to read yet, the keyboard comes up to write the first one
-                    LaunchedEffect(comments != null) { if (sheet && comments?.isEmpty() == true) runCatching { focus.requestFocus() } }
                     // Pull down to load the post, its comments and reactions again.
                     PullToRefreshBox(
                         isRefreshing = refreshing,
@@ -1434,7 +1432,7 @@ private fun PostDiscussion(postId: Long, sheet: Boolean, onBack: () -> Unit, onO
                         if (!sheet) item { PostCard(post!!, onOpenProfile, onOpenPost = { if (it != postId) onOpenPost(it) }, onChanged = { if (it == null) onBack() else post = it }, expanded = true) }
                         if (!sheet) item {
                             Text(
-                                if (comments.isNullOrEmpty()) "Comments" else "Comments · ${comments!!.size}",
+                                (comments?.size ?: post!!.commentCount.toInt()).let { if (it == 0) "Comments" else "Comments · $it" },
                                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                                 modifier = Modifier.padding(start = Space.lg, end = Space.lg, top = Space.md, bottom = Space.xs),
                             )
