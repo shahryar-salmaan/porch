@@ -10,7 +10,7 @@ import { addDays, clock, dayLabel, isoDay, showDay } from '../../lib/apps/dates.
 import { startIn } from '../../lib/apps/start.js';
 import { cityNow, nextPrayer, readCity, readShafi, wallClock, waqts } from '../../lib/apps/prayer.js';
 import { Icon } from '../Icons.jsx';
-import Games from './Games.jsx';
+import { lazyPage } from '../../lib/lazyPage.js';
 import Notes from './Notes.jsx';
 import { Calendar, Tasks, tick, useBirthdays } from './Planner.jsx';
 import { guessCity } from '../../lib/apps/cities.js';
@@ -18,8 +18,9 @@ import Prayer, { untilText, useMinute } from './Prayer.jsx';
 import Streaks from './Streaks.jsx';
 import Wallet from './Wallet.jsx';
 
+const Games = lazyPage(() => import('./Games.jsx'));
 const APPS = [['notes', 'note', '#f5b700'], ['tasks', 'circleCheck', '#2f80ed'], ['calendar', 'calendar', '#e5484d'], ['wallet', 'wallet', '#1fa35b'],
-  ['prayer', 'prayer', '#0e8c8c'], ['streaks', 'flame', '#f2711c'], ['coins', 'coins', '#d99a00'], ['shop', 'shop', '#e0457b'], ['games', 'gamepad', '#7656cf']];
+  ['prayer', 'prayer', '#0e8c8c'], ['streaks', 'flame', '#f2711c'], ['coins', 'coins', '#d99a00'], ['shop', 'shop', '#e0457b'], ['games', 'gamepad', 'var(--accent)']];
 const PAGES = { games: Games, notes: Notes, tasks: Tasks, calendar: Calendar, wallet: Wallet, prayer: Prayer, streaks: Streaks };
 const looks = Object.fromEntries(APPS.map(([k, icon, tint]) => [k, { icon, tint }]));
 

@@ -3,7 +3,9 @@ import { supabase } from '../../supabase.js';
 import { useApp } from '../../lib/live.js';
 import { useT } from '../../lib/i18n.jsx';
 import { ask, showError } from '../../lib/feedback.jsx';
-import { computerMove, empty, landing, other, play, result, winLine } from '../../lib/apps/games.js';
+import { Avatar, PersonName, NameBadges } from '../Bits.jsx';
+import { mustGiveUp, rolledSince } from '../../lib/apps/ludo.js';
+import { chessRequest, claimTime, lines, computerMove, empty, landing, other, play, result, winLine } from '../../lib/apps/games.js';
 import { AppHead, Sheet } from './Shared.jsx';
 import * as chess from '../../lib/apps/chess.js';
 import { Chess } from './Chess.jsx';
@@ -12,34 +14,36 @@ import './games.css';
 
 const kinds = ['ludo', 'chess', 'tictactoe', 'four'];
 const home = '#/apps/games';
-const fields = 'x:profiles!game_matches_x_id_fkey(display_name),o:profiles!game_matches_o_id_fkey(display_name)';
-const matches = (columns = '*') => supabase.from('game_matches').select(columns + ',' + fields);
+const fields = 'x:profiles!game_matches_x_id_fkey(id,display_name,avatar_url,verified),o:profiles!game_matches_o_id_fkey(id,display_name,avatar_url,verified)';
+const matches = (me, columns = '*') => supabase.from('game_matches').select(columns + ',' + fields)
+  .or(`x_id.eq.${me},o_id.eq.${me}`);
 async function read(query) {
   const { data, error } = await query;
   if (error) throw error;
   return data;
 }
 const rpc = (name, args) => read(supabase.rpc(name, args));
-const ludos = (columns = '*') => supabase.from('ludo_games').select(columns);
+const ludos = (me, columns = '*') => supabase.from('ludo_games').select(columns).contains('players', [me]);
 async function withNames(rows) {
   if (!rows.length) return [];
   const ids = [...new Set(rows.flatMap(g => g.players))];
-  const people = await read(supabase.from('profiles').select('id,display_name').in('id',ids));
+  const people = await read(supabase.from('profiles').select('id,display_name,avatar_url,verified').in('id',ids));
+  const profiles = Object.fromEntries(people.map(p => [p.id,p]));
   const names = Object.fromEntries(people.map(p => [p.id,p.display_name]));
-  return rows.map(g => ({ ...g, kind:'ludo', names }));
+  return rows.map(g => ({ ...g, kind:'ludo', profiles, names }));
 }
-async function openMatch(id) {
-  const match = await read(matches().eq('id', id).maybeSingle());
+async function openMatch(id, me) {
+  const match = await read(matches(me).eq('id', id).maybeSingle());
   if (match) return match;
-  return (await withNames(await read(ludos().eq('id', id))))[0];
+  return (await withNames(await read(ludos(me).eq('id', id))))[0];
 }
 async function listGames(me) {
   const latest = (query,n) => read(query.order('updated_at', { ascending:false }).limit(n));
   // Leave boards, pieces and the full chess history out of the lobby.
-  const common = 'id,turn,status,winner,hidden_by,updated_at';
+  const common = 'id,quick,coins,coins_state,turn,status,winner,hidden_by,updated_at';
   const [games, ludo] = await Promise.all([
-    latest(matches(common + ',kind,x_id,o_id'),60),
-    latest(ludos(common + ',players,out_players'),40),
+    latest(matches(me, common + ',kind,x_id,o_id'),60),
+    latest(ludos(me, common + ',players,out_players'),40),
   ]);
   return [...games, ...await withNames(ludo)].filter(g => !g.hidden_by.includes(me))
     .sort((a,b) => rank(a,me) - rank(b,me) || b.updated_at.localeCompare(a.updated_at));
@@ -60,6 +64,17 @@ function status(g, me, t) {
   return t(g.status === 'draw' ? 'gm_draw' : 'gm_cancelled');
 }
 
+function Rival({ g, me }) {
+  const t = useT();
+  const profile = g.players ? g.profiles[g.players.find(id => id !== me)] : g[other(side(g, me))];
+  if (!profile?.id) return <strong>{opponent(g, me, t)}</strong>;
+  return <div className="row grow gm-rival">
+    <Avatar profile={profile} size={36} />
+    <strong className="ellipsis">{g.players?.length > 2 ? opponent(g, me, t) :
+      <><PersonName profile={profile} /><NameBadges profile={profile} /></>}</strong>
+  </div>;
+}
+
 export default function Games({ sub }) {
   const { me } = useApp();
   return sub ? <Match key={sub} id={sub} me={me.id} /> : <Lobby me={me.id} />;
@@ -67,6 +82,8 @@ export default function Games({ sub }) {
 
 function Lobby({ me }) {
   const t = useT();
+  const { setGameSearch, gameSearch } = useApp();
+  const [invite, setInvite] = useState(null);
   const [games, setGames] = useState(null);
   const [pick, setPick] = useState(null);
   const [reload, setReload] = useState(0);
@@ -88,22 +105,27 @@ function Lobby({ me }) {
 
   return <>
     <AppHead title={t('ma_games')}><button className="btn small" onClick={() => setReload(n => n + 1)}>{t('gm_refresh')}</button></AppHead>
-    {[false, true].map(solo => <section key={String(solo)}>
-      <h3>{t(solo ? 'gm_solo' : 'gm_friends')}</h3>
-      <div className="gm-cards">{kinds.map(kind =>
-        <button key={kind} className="card" onClick={() => solo ? location.hash = home + '/solo:' + kind : setPick(kind)}>
-          <Mini kind={kind} />{t('gm_' + kind)}
-        </button>)}</div>
-    </section>)}
+    <section className="gm-cards">{kinds.map(kind =>
+      <button key={kind} className="card" onClick={() => setPick(kind)}>
+        <Mini kind={kind} />{t('gm_' + kind)}
+      </button>)}</section>
+    {pick && <Sheet title={t('gm_' + pick)} onClose={() => setPick(null)} className="gm-picker">
+      <button autoFocus className="btn" onClick={() => { setInvite(pick); setPick(null); }}>{t('gm_friends')}</button>
+      <a className="btn" href={home + '/solo:' + pick}>{t('gm_solo')}</a>
+      <button className="btn" disabled={!!gameSearch} onClick={() => {
+        setGameSearch({ kind:pick, profile:me, began:Date.now() });
+        setPick(null);
+      }}>{t('gm_quick')}</button>
+    </Sheet>}
     <h3>{t('gm_matches')}</h3>
     {games === false ? t('gm_missing') : !games ? t('loading') : !games.length ? <p className="muted">{t('gm_none')}</p> : games.map(g =>
       <div className="row card" key={g.id}>
-        <a className="grow row gm-summary" href={home + '/' + g.id}><Mini kind={g.kind} />
-          <div><strong>{opponent(g, me, t)}</strong><div className="small">{t('gm_' + g.kind)} · {status(g, me, t)}</div></div>
+        <a className="grow row gm-summary" href={home + '/' + g.id}>
+          <div className="grow"><Rival g={g} me={me} /><div className="small">{t('gm_' + g.kind)} · {status(g, me, t)}</div><Coins g={g} me={me} /></div>
         </a>
         {rank(g,me) === 2 && <button className="btn small" onClick={() => hide(g)}>{t('gm_hide')}</button>}
       </div>)}
-    {pick && <Invite kind={pick} close={() => setPick(null)} />}
+    {invite && <Invite kind={invite} close={() => setInvite(null)} />}
   </>;
 }
 
@@ -118,7 +140,7 @@ function Invite({ kind, close }) {
   useEffect(() => {
     const ids = [...rel.friends];
     if (!ids.length) { setFriends([]); return; }
-    read(supabase.from('profiles').select('id,display_name,username,is_bot').in('id', ids).order('display_name'))
+    read(supabase.from('profiles').select('id,display_name,username,is_bot,avatar_url,verified').in('id', ids).order('display_name'))
       .then(rows => setFriends(rows.filter(p => !p.is_bot)))
       .catch(error => { setFriends(false); showError(error); });
   }, [rel.friends]);
@@ -136,11 +158,11 @@ function Invite({ kind, close }) {
   }
   return <Sheet title={t('gm_' + kind)} onClose={close} className="gm-picker">
     {multi && <button className="btn primary" disabled={busy || !chosen.length} onClick={() => start()}>{t('gm_invite',{ n:chosen.length })}</button>}
-    <input autoFocus placeholder={t('search')} value={search} onChange={e => setSearch(e.target.value)} />
+    <input aria-label={t('search')} autoFocus placeholder={t('search')} value={search} onChange={e => setSearch(e.target.value)} />
     {friends === false ? t('gm_unavailable') : !friends ? t('loading') : !friends.length ? t('gm_noFriends') : friends.filter(p =>
       (p.display_name + ' @' + p.username).toLowerCase().includes(search.toLowerCase())).map(p =>
       <button className="btn" aria-pressed={multi ? chosen.includes(p.id) : undefined}
-        disabled={busy || (chosen.length === 3 && !chosen.includes(p.id))} key={p.id} onClick={() => toggle(p.id)}>{p.display_name} @{p.username}</button>)}
+        disabled={busy || (chosen.length === 3 && !chosen.includes(p.id))} key={p.id} onClick={() => toggle(p.id)}><Avatar profile={p} size={32} /><PersonName profile={p} /><NameBadges profile={p} /> @{p.username}</button>)}
   </Sheet>;
 }
 
@@ -157,9 +179,20 @@ function useOpponent(g, enabled, setGame) {
     async function check() {
       const request = controller = new AbortController();
       try {
-        const row = await read(supabase.from(g.players ? 'ludo_games' : 'game_matches').select('*').eq('id', g.id).abortSignal(request.signal).single());
+        // Most checks find no change. Don't download the board or chess history again then.
+        const table = g.players ? 'ludo_games' : 'game_matches';
+        const fetchRow = columns => read(supabase.from(table).select(columns).eq('id', g.id)
+          .abortSignal(request.signal).single());
+        const change = await fetchRow('updated_at,said,coins_state,coins');
         if (request.signal.aborted) return;
-        if (row.updated_at !== g.updated_at) {
+        if (change.updated_at !== g.updated_at || change.said?.at !== g.said?.at ||
+            change.coins_state !== g.coins_state || change.coins !== g.coins) {
+          const row = change.updated_at === g.updated_at ? change : await fetchRow('*');
+          if (request.signal.aborted) return;
+          if (g.players && change.updated_at !== g.updated_at && rolledSince(g, row) != null) {
+            setGame({ ...g, tumbling: row });
+            return;
+          }
           setGame({ ...g, ...row });
           return;
         }
@@ -187,19 +220,14 @@ function practice(kind, me, t, first = true) {
     [first ? 'o' : 'x']: { display_name: t('gm_cpu') } };
 }
 
-// Migration 074 needs the new position and end condition from both clients.
-function chessMove(g, text) {
-  const after = chess.playUci(chess.parse(g.board), text);
-  return { p_uci: text, p_fen: chess.fen(after), p_result: chess.result(after) };
-}
-
 function localMove(g, move) {
   if (g.kind === 'chess') {
-    const { p_fen, p_result } = chessMove(g, move);
-    const mate = p_result === 'checkmate';
-    return { ...g, board: p_fen, history: [g.history, move].filter(Boolean).join(' '), previous: g,
+    const after = chess.playUci(chess.parse(g.board), move);
+    const end = chess.result(after);
+    const mate = end === 'checkmate';
+    return { ...g, board: chess.fen(after), history: [g.history, move].filter(Boolean).join(' '), previous: g,
       turn: other(g.turn), winner: mate ? g[g.turn + '_id'] : null,
-      status: mate ? 'won' : p_result ? 'draw' : 'playing' };
+      status: mate ? 'won' : end ? 'draw' : 'playing' };
   }
   const board = play(g.kind, g.board, move, g.turn);
   const end = result(g.kind, board);
@@ -216,14 +244,20 @@ function Match({ id, me }) {
   useEffect(() => {
     if (solo) return;
     let active = true;
-    openMatch(id).then(row => {
+    openMatch(id, me).then(row => {
       if (active) row ? setGame(row) : setMissing(true);
     }).catch(error => { setMissing(true); showError(error); });
     return () => { active = false; };
-  }, [id, solo]);
+  }, [id, solo, me]);
   const [level, setLevel] = useState(2);
   const waiting = g && rank(g,me) === 1;
-  useOpponent(g, !solo && waiting && !busy, setGame);
+  const locked = busy || !!g?.tumbling || g?.coins_state === 'asked';
+  useOpponent(g, !solo && g && rank(g,me) !== 2 && !busy && !g.tumbling, setGame);
+  useEffect(() => {
+    if (!g?.tumbling) return;
+    const timer = setTimeout(() => setGame({ ...g, ...g.tumbling, tumbling:null }), 550);
+    return () => clearTimeout(timer);
+  }, [g]);
   useEffect(() => {
     if (!solo || !waiting || g.players) return;
     const timer = setTimeout(() => {
@@ -240,7 +274,7 @@ function Match({ id, me }) {
     setBusy(true);
     try {
       const row = g.kind === 'chess'
-        ? await rpc('game_chess_move', { p_match: id, ...chessMove(g, cell) })
+        ? await rpc('game_chess_move', chessRequest(id, cell))
         : await rpc('game_move', { p_match: id, p_cell: cell });
       setGame({ ...g, ...row });
     } catch (error) { showError(error); }
@@ -255,25 +289,28 @@ function Match({ id, me }) {
     } catch (error) { showError(error); }
     finally { setBusy(false); }
   }
-  const leave = t(g?.players ? 'gm_leave' : 'gm_resign');
+  const giveUp = g?.players && mustGiveUp(g);
+  const leave = t(giveUp ? 'gm_giveUp' : g?.players ? 'gm_leave' : 'gm_resign');
   async function resign() {
-    if (!await ask(t('gm_sure'), { confirm: leave })) return;
+    if (!await ask(t(giveUp ? 'gm_forfeit' : 'gm_sure'), { confirm: leave })) return;
     setBusy(true);
     try {
-      if (g.players) await rpc('ludo_leave', { p_game:id });
+      if (g.players) await rpc(giveUp ? 'ludo_give_up' : 'ludo_leave', { p_game:id });
       else await rpc('game_resign', { p_match: id });
-      location.hash = home;
+      setGame(await openMatch(id, me));
+      setBusy(false);
     } catch (error) { setBusy(false); showError(error); }
   }
 
   return <>
     <AppHead title={t(g ? 'gm_' + g.kind : 'ma_games')} back={home} />
     {!g ? t(missing ? 'gm_missing' : 'loading') : <section className="card gm-match">
-      {!g.players && <div className="row"><strong className="grow">{opponent(g, me, t)}</strong>
+      {!g.players && <div className="row"><Rival g={g} me={me} />
         {t('gm_you', { side: pieceName(g.kind, side(g, me), t) })}</div>}
+      <Coins g={g} me={me} />
       <h3 role="status">{status(g, me, t)}</h3>
-      {g.players ? <Ludo g={g} me={me} solo={solo} busy={busy} send={sendLudo} setGame={setGame} /> :
-        <Board me={me} g={g} move={playing(g) && !waiting && !busy ? move : null} />}
+      {g.players ? <Ludo g={g} me={me} solo={solo} busy={locked} send={sendLudo} setGame={setGame} /> :
+        <Board me={me} g={g} move={playing(g) && !waiting && !locked ? move : null} />}
       {solo && g.kind === 'chess' && <div className="row">
         <select aria-label={t('gm_difficulty')} value={level} onChange={e => setLevel(+e.target.value)}>
           {[1,2,3].map(n => <option key={n} value={n}>{t('gm_level' + n)}</option>)}
@@ -285,7 +322,9 @@ function Match({ id, me }) {
         <button className="btn primary" onClick={() => setGame(practice(g.kind, me, t, g.x_id === me))}>{t('gm_again')}</button>
         <button className="btn" onClick={() => setGame(practice(g.kind, me, t, g.x_id !== me))}>{t('gm_switch')}</button>
       </div>}
-      {!solo && rank(g,me) !== 2 && <button className="btn danger" disabled={busy} onClick={resign}>{leave}</button>}
+      {!solo && g.quick && <QuickLines g={g} me={me} />}
+      {!solo && waiting && !locked && <Claim g={g} me={me} onChange={setGame} />}
+      {!solo && rank(g,me) !== 2 && <button className="btn danger" disabled={locked} onClick={resign}>{leave}</button>}
     </section>}
   </>;
 }
@@ -321,4 +360,63 @@ function Board({ g, move, me }) {
       aria-label={t('gm_cell', { row: 1 + Math.floor(i/3), col: 1 + i%3, piece: pieceName(kind, p, t) })}>
       {p === 'x' ? '×' : p === 'o' ? '○' : ''}
     </button>)}</div>;
+}
+
+// coin_match_info() contains account limits and balance only. Settlement is on the match itself.
+function Coins({ g, me }) {
+  const t = useT();
+  if (!g.coins || !g.coins_state) return null;
+  const n = t.num(g.coins);
+  const name = g.winner === me ? t('gm_self') : opponent(g,me,t);
+  return <div className="gm-coins small">
+    {t(g.coins_state === 'asked' ? 'gm_pending' : 'gm_coins', { n })}
+    {g.coins_state === 'won' && <strong>{t('gm_paid', { name, n:t.num(2*g.coins) })}</strong>}
+    {g.coins_state === 'back' && <strong>{t('gm_back', { n })}</strong>}
+  </div>;
+}
+
+function Claim({ g, me, onChange }) {
+  const t = useT();
+  const at = claimTime(g);
+  const [now, setNow] = useState(Date.now);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (!at || at <= now) return;
+    const timer = setTimeout(() => setNow(Date.now()), Math.max(1, at - Date.now()));
+    return () => clearTimeout(timer);
+  }, [at, now]);
+  async function claim() {
+    setBusy(true);
+    try {
+      await rpc('game_claim', { p_game:g.id });
+      onChange(await openMatch(g.id, me));
+    } catch (error) { showError(error); }
+    finally { setBusy(false); }
+  }
+  return at && now >= at ? <button className="btn" disabled={busy} onClick={claim}>{t('gm_claim')}</button> : null;
+}
+
+function QuickLines({ g, me }) {
+  const t = useT();
+  const [busy, setBusy] = useState(false);
+  const [sent, setSent] = useState(null);
+  const label = line => t(line === 'again' ? 'gm_rematch' : 'gm_' + line);
+  const last = sent && sent.previous === g.said?.at ? sent : g.said;
+  async function say(line) {
+    setBusy(true);
+    try {
+      await rpc('game_say', { p_game:g.id, p_say:line });
+      setSent({ by:me, say:line, previous:g.said?.at });
+    } catch (error) { showError(error); }
+    finally { setBusy(false); }
+  }
+  return <div className="gm-lines">
+    <div role="status">{lines.includes(last?.say) &&
+      <><strong>{last.by === me ? t('gm_self') : opponent(g,me,t)}</strong> · {label(last.say)}</>}</div>
+    <details>
+      <summary>{t('gm_say')}</summary>
+      <div className="row">{lines.map(line =>
+        <button key={line} disabled={busy} className="btn small" onClick={() => say(line)}>{label(line)}</button>)}</div>
+    </details>
+  </div>;
 }

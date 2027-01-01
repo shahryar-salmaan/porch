@@ -51,6 +51,7 @@ const GroupView = lazyPage(() => import('./components/Groups.jsx'), 'GroupView')
 const PagesList = lazyPage(() => import('./components/Pages.jsx'), 'PagesList');
 const CoinsPage = lazyPage(() => import('./components/Coins.jsx'));
 const CoinShop = lazyPage(() => import('./components/CoinShop.jsx'));
+const QuickSearch = lazyPage(() => import('./components/apps/QuickSearch.jsx'));
 const Apps = lazyPage(() => import('./components/apps/Apps.jsx'));
 const PublicPage = lazyPage(() => import('./components/PublicPage.jsx'));
 const Terms = lazyPage(() => import('./components/Legal.jsx'), 'Terms');
@@ -324,12 +325,16 @@ function SignedIn({ accountId }) {
     [presence, myId, me?.activity],
   );
 
+  const [gameSearch, setGameSearch] = useState(null);
+  useEffect(() => {
+    if (gameSearch && gameSearch.profile !== myId) setGameSearch(null);
+  }, [gameSearch, myId]);
   const ctx = useMemo(
     () => ({
-      me, profiles, accountId, isAdmin, staff, can, switchProfile, banned, ban, limited,
+      gameSearch, setGameSearch, me, profiles, accountId, isAdmin, staff, can, switchProfile, banned, ban, limited,
       refreshMe, rel, refreshRel, version, feedVersion, chatVersion, chatUnread, updateChatUnread, statusOf, unread, refreshUnread,
     }),
-    [me, profiles, accountId, isAdmin, staff, can, switchProfile, banned, ban, limited, refreshMe, rel, refreshRel, version, feedVersion, chatVersion, chatUnread, updateChatUnread,
+    [gameSearch, me, profiles, accountId, isAdmin, staff, can, switchProfile, banned, ban, limited, refreshMe, rel, refreshRel, version, feedVersion, chatVersion, chatUnread, updateChatUnread,
      statusOf, unread, refreshUnread],
   );
 
@@ -386,6 +391,7 @@ function SignedIn({ accountId }) {
 
   return (
     <AppContext.Provider value={ctx}>
+      {!viewAs && gameSearch?.profile === myId && <Suspense fallback={null}><QuickSearch key={gameSearch.began} /></Suspense>}
       {!viewAs && <CallCorner me={me} />}
       {route.page === 'feed' && !viewAs && <Welcome key={myId} />}
       <Header page={route.page} />

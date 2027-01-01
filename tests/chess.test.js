@@ -16,6 +16,7 @@ test('Android move counts including Kiwipete and the rook endgame', () => {
 });
 
 test('FEN, checkmate, stalemate, illegal moves and draw', () => {
+  assert.ok(legal(parse(START)).length > 0);
   assert.equal(fen(parse(START)), START);
   assert.equal(fen(at('e2e4')), 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1');
   assert.equal(result(at('f2f3 e7e5 g2g4 d8h4')), 'checkmate');

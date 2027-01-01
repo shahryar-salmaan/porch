@@ -34,7 +34,7 @@ export function Chess({ g, move, flip }) {
     select(null);
     promote(null);
   }, [pos]);
-  const check = inCheck(pos);
+  const check = g.status === 'won' || (g.status === 'playing' && inCheck(pos));
   function choose(i) {
     if (!move) return;
     const targets = options.filter(m => m.from === from && m.to === i);

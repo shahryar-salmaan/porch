@@ -67,3 +67,14 @@ export function computerMove(kind, board, me, random = Math.random) {
   const scores = options.map(m => score(play(kind, board, m, me), other(me)));
   return options[scores.indexOf(Math.max(...scores))];
 }
+
+// Migration 150 still requires the legacy argument, but ignores it.
+export const chessRequest = (id, move) => ({ p_match: id, p_uci: move, p_fen: null });
+
+export function claimTime(g) {
+  const coins = g.coins_state === 'on';
+  const minutes = g.quick ? (coins ? 5 : 2) : coins ? 1440 : null;
+  return minutes ? Date.parse(g.updated_at) + minutes * 60000 : null;
+}
+
+export const lines = ['hi', 'good_luck', 'good_move', 'oops', 'haha', 'wow', 'your_turn', 'good_game', 'again'];

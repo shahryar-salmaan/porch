@@ -1,6 +1,6 @@
 .gm-cards { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px }
 .gm-cards button.card { display:grid; justify-items:center; gap:8px; font:inherit; font-weight:600; color:inherit; margin:0; cursor:pointer }
-.gm-mini { display:grid; place-items:center; min-width:48px; height:48px; padding:4px; background:var(--soft); border-radius:12px; font:bold 30px/1 sans-serif; color:#438af0 }
+.gm-mini { display:grid; place-items:center; min-width:48px; height:48px; padding:4px; background:var(--soft); border-radius:12px; font:bold 30px/1 "TikTok Sans", sans-serif; color:#438af0 }
 .gm-mini.four { background:#2354aa; font-size:15px; color:#ffce41 }
 .gm-match { text-align:center; overflow-wrap:anywhere }
 .gm-match .row { justify-content:center; flex-wrap:wrap }
@@ -10,7 +10,7 @@
 .gm-board button:enabled { cursor:pointer }
 .gm-board button:focus-visible,.gm-cards button:focus-visible { outline:3px solid var(--accent); outline-offset:2px; z-index:1 }
 .gm-tic { grid-template-columns:repeat(3,1fr); gap:8px; max-width:360px }
-.gm-tic button { aspect-ratio:1; background:var(--soft); border-radius:16px; font:bold 21cqi/1 sans-serif; color:#4084e5 }
+.gm-tic button { aspect-ratio:1; background:var(--soft); border-radius:16px; font:bold 21cqi/1 "TikTok Sans", sans-serif; color:#4084e5 }
 .gm-tic button[data-piece=o] { color:#e65051 }
 .gm-tic .win { background:color-mix(in srgb,currentColor 20%,var(--card)) }
 .gm-tic button:enabled:hover { background:var(--line) }
@@ -30,7 +30,7 @@
 .gm-chess button.check { background:#e7544e }
 .gm-chess button:focus-visible { outline:3px solid #2053c9; outline-offset:-3px }
 .gm-chess svg { display:block; width:100% }
-.gm-chess small { position:absolute; top:1px; left:2px; font:bold 2.2cqi sans-serif }
+.gm-chess small { position:absolute; top:1px; left:2px; font:bold 2.2cqi "TikTok Sans", sans-serif }
 .gm-chess .file { inset:auto 2px 1px auto }
 .gm-chess i { position:absolute; border-radius:50% }
 .gm-chess .dot { inset:34%; background:#24170255 }
@@ -45,13 +45,13 @@
 .gm-match select { width:auto }
 .gm-board.gm-ludo { position:relative; background:#fbf7f0; border-radius:3%; margin-bottom:14px }
 .gm-ludo svg { display:block; width:100% }
-.gm-ludo .gm-token { position:absolute; transform:translate(-50%,-50%); aspect-ratio:1; border-radius:50%; border:1px solid white; color:#141312; font:bold 3.4cqi/1 sans-serif; box-shadow:0 1px 2px #0007 }
+.gm-ludo .gm-token { position:absolute; transform:translate(-50%,-50%); aspect-ratio:1; border-radius:50%; border:1px solid white; color:#141312; font:bold 3.4cqi/1 "TikTok Sans", sans-serif; box-shadow:0 1px 2px #0007 }
 .gm-ludo .gm-token:enabled { outline:2px solid #151419; z-index:1 }
 .gm-ludo .gm-token:focus-visible { outline:4px solid #151419; outline-offset:1px }
 .gm-seats { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; font-size:13px }
-.gm-seats span { text-align:left; padding:4px 6px; border-left:6px solid; border-radius:4px }
+.gm-seat { display:flex; align-items:center; gap:4px; min-width:0; text-align:left; padding:4px 6px; border-left:6px solid; border-radius:4px }
 .gm-seats [aria-current=true] { background:var(--soft); font-weight:bold }
-.gm-cards + h3,section:has(.gm-cards) { margin-bottom:20px }
+section.gm-cards { margin-bottom:20px }
 .gm-cards { margin-top:10px }
 .gm-mini.ludo { background:conic-gradient(#2fa866 25%,#f5b800 0 50%,#3e63dd 0 75%,#e5484d 0); color:white }
 .gm-mini.chess { background:#f1e4cc; color:#282321 }
@@ -60,3 +60,19 @@
 .gm-picker button[aria-pressed=true] { outline:2px solid var(--accent) }
 .gm-summary { overflow-wrap:anywhere }
 .gm-match > .row:first-child { margin-bottom:10px }
+.gm-cards button.card { padding:22px 6px; border-radius:20px }
+.gm-cards button.card:hover, .gm-picker .btn:hover { background:var(--soft) }
+.gm-picker .btn { border-radius:16px; padding:14px; min-height:48px }
+.gm-rival { flex-wrap:nowrap !important; justify-content:flex-start !important }
+.gm-coins { background:var(--soft); padding:8px 12px; border-radius:16px; margin:8px 0 }
+.gm-coins strong { display:block; text-align:inherit }
+.gm-lines { margin:16px auto }
+.gm-lines summary { cursor:pointer; font-weight:600; padding:12px }
+.gm-search { position:fixed; bottom:86px; right:12px; z-index:50; max-width:calc(100vw - 24px); display:flex; flex-wrap:wrap; align-items:center; gap:8px; box-shadow:var(--shadow) }
+.gm-search [role=status] { cursor:grab; touch-action:none; user-select:none }
+.gm-die { font-size:36px; line-height:1 }
+@media (prefers-reduced-motion:no-preference) {
+  .gm-die.rolling { animation:gm-roll .55s ease-out }
+  @keyframes gm-roll { from { transform:rotate(-540deg) scale(.6) } 50% { transform:rotate(-150deg) scale(1.3) } }
+  .gm-token { transition:left .25s,top .25s }
+}

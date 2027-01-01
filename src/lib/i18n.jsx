@@ -2303,6 +2303,13 @@ const en = {
   err_mini_full: 'This list is full. Delete some old ones first.',
 
   // Games
+  gm_quick: 'Quick match', gm_looking: 'Looking for a player', gm_found: 'Player found', gm_stop: 'Stop searching',
+  gm_timeout: 'Search ended after 20 minutes.', gm_claim: 'End inactive match', gm_giveUp: 'Give up',
+  gm_forfeit: 'Give up this Coin match? The other player will receive all the coins.',
+  gm_coins: 'Coin match · {n} coins each', gm_paid: '{name} received {n} coins', gm_back: '{n} coins returned to each player',
+  gm_pending: 'Coin match · {n} coins proposed. Open the Android app to respond.',
+  gm_say: 'Quick replies', gm_hi: 'Hi!', gm_good_luck: 'Good luck!', gm_good_move: 'Good move!',
+  gm_oops: 'Oops!', gm_haha: 'Haha!', gm_wow: 'Wow!', gm_your_turn: 'Your turn!', gm_good_game: 'Good game!', gm_rematch: 'Play again?',
   gm_unavailable: 'Couldn’t load friends. Close and try again.', gm_leave: 'Leave',
   gm_limit: 'Finish an active game before starting another.', gm_onlyFriends: 'Choose a friend to play with.',
   gm_changed: 'This match has changed. Open it again to see the latest move.',

@@ -94,3 +94,19 @@ export function spot(seat,k,pos) {
   const cell = pos >= 51 ? homeColumn(seat)[pos-51] : track[shared(seat,pos)];
   return cell.map(n => n+.5);
 }
+
+// Board coordinates rotate, but captures and piece indices always use the original seats.
+export const placeOf = (seat, mine) => mine == null ? seat : (seat - mine + 7) % 4;
+export const seatAt = (place, mine) => mine == null ? place : (place + mine + 1) % 4;
+
+export function rolledSince(a, b) {
+  const by = b.last_by;
+  if (by == null || b.last_roll == null) return null;
+  const moves = b.moves - a.moves;
+  const rolled = a.turn !== by ? a.last_by !== by || moves > 0
+    : a.dice == null ? b.dice != null || b.turn !== by || moves > 0
+    : moves >= 2 || (moves === 1 && (b.dice != null || (b.turn !== by && b.last_roll !== a.last_roll)));
+  return rolled ? by : null;
+}
+
+export const mustGiveUp = g => g.coins_state === 'on' && (g.moves > 0 || !!g.rolled || g.last_roll != null);

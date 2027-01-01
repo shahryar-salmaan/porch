@@ -28,3 +28,18 @@ test('computer wins, blocks and finishes twenty games', () => {
     }
   }
 });
+
+import { claimTime, lines, chessRequest } from '../src/lib/apps/games.js';
+
+test('online chess sends a move without computing the result', () => {
+  assert.deepEqual(chessRequest('match','e2e4'), { p_match:'match', p_uci:'e2e4', p_fen:null });
+});
+
+test('claim times follow migration 163 and ready-made replies follow 141', () => {
+  const g = { updated_at:new Date(0).toISOString() };
+  assert.equal(claimTime(g),null);
+  assert.equal(claimTime({ ...g, quick:true }),120000);
+  assert.equal(claimTime({ ...g, quick:true, coins_state:'on' }),300000);
+  assert.equal(claimTime({ ...g, coins_state:'on' }),86400000);
+  assert.deepEqual(lines, 'hi good_luck good_move oops haha wow your_turn good_game again'.split(' '));
+});
