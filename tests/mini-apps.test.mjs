@@ -196,3 +196,15 @@ test('wallet: accounts, cards and the calendar (the Android app has the same exa
   assert.equal(W.accountColor({ kind: 'mobile', color: '' }), '#C2185B'); assert.equal(W.accountColor({ kind: 'mobile', color: '#0B7285' }), '#0B7285');
   assert.deepEqual(['Food', ' fees', 'Pets'].map(W.categoryColor), ['#E8743B', '#7A8594', '#E8743B']);
 });
+
+test('notes to tap, and the sign of a bank that was left as "Cash" (the same examples as WalletTest.kt)', async () => {
+  const W = await import('../src/lib/apps/wallet.js');
+  const { lookKind } = await import('../src/lib/apps/walletImport.js');
+  const e = (note, category = 'Food', on = '2026-12-01') => ({ kind: 'expense', category, note, happened_on: on });
+  const list = [e('Lunch'), e('Tea'), e('tea ', 'Food', '2026-12-03'), e('Bus', 'Transport'), e('Old', 'Food', '2026-01-01')];
+  assert.deepEqual(W.noteIdeas(list, 'expense', 'Food', '', '2026-12-24'), ['Tea', 'Lunch']);
+  assert.deepEqual(W.noteIdeas(list, 'expense', '', 'lu', '2026-12-24'), ['Lunch']);
+  assert.deepEqual(W.noteIdeas(list, 'expense', '', 'bus', '2026-12-24'), []);
+  const kind = (name, k) => lookKind({ name, kind: k });
+  assert.deepEqual([kind('City Bank', 'cash'), kind('Pocket', 'cash'), kind('bKash', 'other'), kind('City Bank', 'savings')], ['bank', 'cash', 'mobile', 'savings']);
+});
