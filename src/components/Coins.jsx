@@ -8,6 +8,7 @@ import { useT } from '../lib/i18n.jsx';
 import { showError, toast } from '../lib/feedback.jsx';
 import { Avatar, LoadFailed, NameBadges } from './Bits.jsx';
 import { Icon } from './Icons.jsx';
+import { Collect, useQuests } from './Collect.jsx';
 
 // Porch coins (#/coins): what you have, sending some to a friend, and every change (updates 097 and 098).
 // They are points, not money. The database moves them; this page only asks.
@@ -16,6 +17,8 @@ export default function CoinsPage() {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
   const { staff } = useApp();
+  const [quests, setQuests, reloadQuests] = useQuests();
+  const [history, setHistory] = useState(false);
   const [sending, setSending] = useState(false);
   const [managing, setManaging] = useState(false);
   const load = useCallback(async () => {
@@ -46,13 +49,14 @@ export default function CoinsPage() {
         <span className="grow"><strong>{t('shop')}</strong><span className="muted small block">{t('shopLine')}</span></span>
         <Icon name="chevron" size={18} />
       </a>
-      <section className="card">
-        <h3>{t('coinsHistory')}</h3>
+      {quests?.on && <div className="segmented">{[false, true].map((h) => <button key={String(h)} type="button" className={history === h ? 'on' : ''} onClick={() => setHistory(h)}>{t(h ? 'coinsHistory' : 'questTab')}</button>)}</div>}
+      {quests?.on && !history ? <Collect quests={quests} setQuests={setQuests} reload={reloadQuests} onBalance={(n) => { setData((d) => d && { ...d, balance: n }); load(); }} /> : <section className="card">
+        {!quests?.on && <h3>{t('coinsHistory')}</h3>}
         {error && !data && <LoadFailed error={error} onRetry={load} />}
         {!error && !data && <ListLoading />}
         {data?.history.length === 0 && <p className="muted">{t('coinsNothing')}</p>}
         {data?.history.map((r) => <CoinLine key={r.id} row={r} />)}
-      </section>
+      </section>}
       {sending && data && <SendCoins balance={data.balance} onClose={() => setSending(false)} onSent={load} />}
       {managing && <OwnerCoins onClose={() => setManaging(false)} onDone={load} />}
     </>

@@ -91,7 +91,7 @@ export function Terms({ signedIn }) {
 
       <p>
         <strong>Porch coins.</strong> Coins are points for use inside {app}. They are not money: they can't be bought, sold, exchanged
-        or cashed out, and have no value outside {app}. You can send them, give them to posts, or use them in the coin shop for
+        or cashed out, and have no value outside {app}. You can collect some, send them, give them to posts, or use them in the coin shop for
         looks such as picture frames; what you spend there can't be turned back into coins. We can correct mistakes, take back misused coins, or change or end coins.
         Selling, buying or trading coins for money, gifts or favours, inside or outside {app}, is not allowed: we can remove the coins and suspend or ban the accounts.
       </p>
@@ -183,7 +183,8 @@ export function Privacy({ signedIn }) {
         <li><strong>Muted words:</strong> words you choose to mute, so posts and comments with them are folded away for you. Only you can see the list.</li>
         <li><strong>Close friends list:</strong> the people you put on your Close friends list for stories. Only you can see the list; people on it can tell only because they see stories you share with Close friends.</li>
         <li><strong>Story views and reactions:</strong> who has seen your story and what they reacted with. The person whose story it is sees both; other viewers don't. You can take a reaction back.</li>
-        <li><strong>Porch coins:</strong> how many you have, who you sent them to, got them from or played a Coin match with, and the note. Only you and the other person see it. When you give coins to a post, its writer sees that it was you, and everyone who can see the post sees the total; what you wear from the coin shop (frames, name styles, profile themes and effects) shows to everyone who can see your profile, and a friend you give something to sees that it was from you; {app} can check it to fix mistakes or misuse.</li>
+        <li><strong>Porch coins:</strong> how many you have, who you sent them to, got them from or played a Coin match with, and the note. Only you and the other person see it. When you give coins to a post, its writer sees that it was you, and everyone who can see the post sees the total; what you wear from the coin shop (frames, name styles, profile themes and effects) shows to everyone who can see your profile, and a friend you give something to sees that it was from you; the owner of {app} can see how many coins each profile has, and {app} can check it to fix mistakes or misuse.</li>
+        <li><strong>Collecting coins:</strong> which daily coins, quests and gifts your account has collected, so each counts once. How far you are is worked out when you open the Coins page from what is on {app} already, such as comments, games you finished, or that you and a friend both wrote in your chat; never from what you wrote. Other people don't see it, and the team sees only totals.</li>
         <li><strong>Poll votes:</strong> which choice you picked in a poll. Other people, including the person who made the poll, see only the totals, never who voted for what. Polls in chats are different: everyone in the chat sees who picked what.</li>
         <li><strong>Sign-up network:</strong> when an account is created we keep the internet address it came from (for IPv6, only the first part that identifies the connection) for 24 hours, to limit how many accounts one network can create and stop spam sign-ups. It is then deleted.</li>
       </ul>

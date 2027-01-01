@@ -72,11 +72,12 @@ function Home() {
   const notes = useRows('mini_notes', me.id), tasks = useRows('mini_tasks', me.id), events = useRows('mini_events', me.id), entries = useRows('wallet_entries', me.id);
   const birthdays = useBirthdays();
   const [coins, setCoins] = useState(null);
+  const [waits, setWaits] = useState(null);   // coins to collect with nothing left to do (190)
   const [ticked, setTicked] = useState([]); // ticked here: stays, crossed out, so a wrong click can be undone
   const now = useMinute();
   const [, guessed] = useState(false);
   useEffect(() => { guessCity().then((found) => found && guessed(true), () => {}); }, []);
-  useEffect(() => { supabase.rpc('my_coins').then(({ data }) => setCoins(data?.balance ?? null), () => {}); supabase.rpc('mini_cleanup').then(() => {}, () => {}); }, []);
+  useEffect(() => { supabase.rpc('my_coins').then(({ data }) => { setCoins(data?.balance ?? null); setWaits(data?.today ?? null); }, () => {}); supabase.rpc('mini_cleanup').then(() => {}, () => {}); }, []);
 
   const today = isoDay(new Date(now));
   const city = readCity(), there = cityNow(city.zone, now), next = nextPrayer(there, city, readShafi());
@@ -94,6 +95,7 @@ function Home() {
     if (k === 'shop') return t('shopLine');
     // no days and no names: someone glancing at the screen (or a screenshot) shouldn't learn you count anything
     if (k === 'streaks') return t('ma_streaksLine');
+    if (waits) return t('questWaits', { n: waits });
     return coins ? t('ma_haveCoins', { n: coins }) : t('ma_coinsLine');
   }
   const written = notes.rows.filter((n) => !n.archived && !noteEmpty(n));
@@ -109,7 +111,7 @@ function Home() {
   };
   const short = {
     prayer: city.name, streaks: t('ma_private'),
-    coins: coins ? new Intl.NumberFormat('en', { notation: 'compact' }).format(coins).toLowerCase() : t('ma_send'), shop: t('ma_yourStyle'),
+    coins: waits ? t('questCollect', { n: waits }) : coins ? new Intl.NumberFormat('en', { notation: 'compact' }).format(coins).toLowerCase() : t('ma_send'), shop: t('ma_yourStyle'),
   };
   const five = waqts(there.day, city, readShafi());
   return (

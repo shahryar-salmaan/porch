@@ -829,7 +829,35 @@ data class Giver(
 
 /** Porch coins (097): your balance and history. */
 @Serializable
-data class Coins(val balance: Long = 0, val history: List<CoinRow> = emptyList())
+data class Coins(val balance: Long = 0, val history: List<CoinRow> = emptyList(), val today: Int? = null)   // today: coins waiting to be collected (190)
+
+/** Something to collect coins for (190). The words come from the database; [done] of [target]. */
+@Serializable
+data class Quest(val id: Long, val goal: String = "", val every: String = "week", val title: String = "", val target: Int = 1, val coins: Int = 0, val done: Int = 0, val collected: Boolean = false,
+    @SerialName("ends_at") val endsAt: String? = null) {
+    val ready get() = !collected && done >= target
+    val open get() = !collected && done < target
+}
+
+@Serializable
+data class Quests(val on: Boolean = false, @SerialName("week_ends") val weekEnds: String? = null, val quests: List<Quest> = emptyList())
+
+@Serializable
+data class OwnerQuest(val id: Long? = null, val goal: String = "talk", val every: String = "week", val target: Int = 3, val coins: Int = 20, val title: String = "", val words: String = "",
+    val live: Boolean = true, @SerialName("ends_at") val endsAt: String? = null, val ended: Boolean = false, val now: Long = 0, val total: Long = 0)
+
+@Serializable
+data class OwnerQuests(val on: Boolean = true, val people: Int = 0, @SerialName("coins_week") val coinsWeek: Long = 0, @SerialName("people_week") val peopleWeek: Long = 0, val quests: List<OwnerQuest> = emptyList())
+
+/** All coins at a glance, for the owner (190). */
+@Serializable
+data class CoinSupply(val coins: Long = 0, val holders: Int = 0, val people: Int = 0, val middle: Long = 0, val groups: List<Group> = emptyList(),
+    val weeks: List<Week> = emptyList(), val month: Month = Month()) {
+    @Serializable data class Group(val from: Long, val to: Long? = null, val people: Int = 0)
+    @Serializable data class Top(val id: String, val username: String, @SerialName("display_name") val name: String, @SerialName("avatar_url") val avatar: String? = null, val verified: String? = null, val coins: Long = 0)
+    @Serializable data class Week(val week: String, val made: Long = 0, val gone: Long = 0)
+    @Serializable data class Month(val made: Long = 0, val quests: Long = 0, val gifts: Long = 0, val welcome: Long = 0, val shop: Long = 0, val taken: Long = 0) { val byHand get() = (made - quests - gifts - welcome).coerceAtLeast(0) }
+}
 
 @Serializable
 data class CoinRow(

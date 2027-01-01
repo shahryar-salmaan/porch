@@ -445,7 +445,14 @@ fun MainScreen() {
                     "notes" -> com.porch.app.ui.profile.ViewedApp("notes", back) { com.porch.app.ui.apps.NotesScreen(back) }
                     "tasks" -> com.porch.app.ui.profile.ViewedApp("tasks", back) { com.porch.app.ui.apps.TasksScreen(back, onCalendar = { nav.navigate(MiniAppRoute("calendar")) { launchSingleTop = true } }) }
                     "wallet" -> com.porch.app.ui.profile.ViewedApp("wallet", back) { com.porch.app.ui.apps.WalletScreen(back) }
-                    "coins" -> com.porch.app.ui.apps.CoinsScreen(back, onOpenPost = { id -> nav.navigate(PostRoute(id)) }, onShop = { nav.navigate(MiniAppRoute("shop")) { launchSingleTop = true } })
+                    "coins" -> com.porch.app.ui.apps.CoinsScreen(back, onOpenPost = { id -> nav.navigate(PostRoute(id)) }, onShop = { nav.navigate(MiniAppRoute("shop")) { launchSingleTop = true } },
+                        onGo = { goal -> when (goal) {   // where a quest can be done
+                            "play" -> nav.navigate(MiniAppRoute("games")) { launchSingleTop = true }
+                            "talk" -> goTab(ChatsRoute)
+                            "picture" -> nav.navigate(EditProfileRoute()) { launchSingleTop = true }
+                            "follow" -> nav.navigate(SearchRoute) { launchSingleTop = true }
+                            else -> goTab(HomeRoute)
+                        } })
                     "shop" -> com.porch.app.ui.apps.ShopScreen(back, onCoins = { nav.navigate(MiniAppRoute("coins")) { launchSingleTop = true } })
                     "browser" -> com.porch.app.ui.apps.browser.BrowserScreen(back)
                     "trip" -> com.porch.app.ui.apps.TripScreen(back)

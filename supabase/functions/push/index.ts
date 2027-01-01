@@ -271,11 +271,12 @@ async function onNotification(n: Row) {
   let broadcastLink = "";
   if (kind === "broadcast") {
     // A message from the Porch team to everyone: show its own title and text.
-    const { data: b } = await db.from("broadcasts").select("title, body").eq("id", n.broadcast_id).maybeSingle();
+    const { data: b } = await db.from("broadcasts").select("title, body, link").eq("id", n.broadcast_id).maybeSingle();
     if (!b) return;
     title = short(String(b.title), 80);
     text = short(String(b.body), 200);
-    broadcastLink = "notifications";
+    // a gift to everybody (update 190) opens where it is claimed
+    broadcastLink = b.link === "https://porch.bd/#/coins" ? "apps/coins" : "notifications";
   } else if (kind === "notice") {
     // A private message from the Porch team to this person (for example "We removed your post").
     const { data: b } = await db.from("notices").select("title, body").eq("id", n.notice_id).maybeSingle();

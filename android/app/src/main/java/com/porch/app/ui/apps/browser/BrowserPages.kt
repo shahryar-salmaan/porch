@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
@@ -210,17 +211,17 @@ internal fun TabsBody(tabs: List<Tab>, now: Tab, private: Boolean, closed: Saved
     if (sure) PorchSheet(if (private) "Close all private tabs?" else "Close all tabs?", onDismiss = { sure = false }) { close -> Buttons("Close all", { close(onShutAll) }, { close {} }) }
 }
 
-/** The same bar as under a page, for the tabs: a new one, look for one, close all, and done. */
+/** The same bar as under a page: where the address stands there, a new tab stands here. */
 @Composable
 private fun TabsBar(private: Boolean, some: Boolean, onNew: () -> Unit, onSearch: () -> Unit, onShutAll: () -> Unit, onDone: () -> Unit) = Row(
-    Modifier.padding(horizontal = 10.dp, vertical = 6.dp).fillMaxWidth().height(60.dp).clip(CircleShape).background(com.porch.app.ui.apps.floatColor).border(com.porch.app.ui.apps.floatEdge, CircleShape).padding(horizontal = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-    val back = if (private) PrivateInk else MaterialTheme.colorScheme.onSurface
-    val ink = if (private) Color.White else MaterialTheme.colorScheme.surface
-    Row(Modifier.weight(1f).height(46.dp).clip(CircleShape).background(back).clickable(role = Role.Button, onClick = onNew), Arrangement.Center, Alignment.CenterVertically) {
-        Icon(PorchIcons.Plus, null, Modifier.size(20.dp), tint = ink); Text(if (private) "New private tab" else "New tab", Modifier.padding(start = 8.dp), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = ink, maxLines = 1)
+    Modifier.padding(horizontal = 10.dp, vertical = 6.dp).fillMaxWidth().height(60.dp).clip(CircleShape).background(com.porch.app.ui.apps.floatColor).border(com.porch.app.ui.apps.floatEdge, CircleShape).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+    val ink = MaterialTheme.colorScheme.onSurface
+    if (some) { BarSign(onShutAll) { Icon(PorchIcons.Trash, "Close all", Modifier.size(21.dp), tint = ink) }; BarSign(onSearch) { Icon(PorchIcons.Search, "Search your tabs", Modifier.size(21.dp), tint = ink) } }
+    Row(Modifier.weight(1f).padding(horizontal = 4.dp).height(46.dp).clip(CircleShape).background(if (private) PrivateInk else MaterialTheme.colorScheme.surfaceContainerHighest).clickable(role = Role.Button, onClick = onNew), Arrangement.Center, Alignment.CenterVertically) {
+        val on = if (private) Color.White else ink
+        Icon(PorchIcons.Plus, null, Modifier.size(20.dp), tint = on); Text(if (private) "New private tab" else "New tab", Modifier.padding(start = 8.dp), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = on, maxLines = 1)
     }
-    if (some) { BarSign(onSearch) { Icon(PorchIcons.Search, "Search your tabs", Modifier.size(21.dp)) }; BarSign(onShutAll) { Icon(PorchIcons.Trash, "Close all", Modifier.size(21.dp)) } }
-    BarSign(onDone) { Icon(PorchIcons.Check, "Done", Modifier.size(22.dp)) }
+    Text("Done", Modifier.height(48.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onDone).padding(horizontal = 14.dp).wrapContentHeight(), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = ink)
 }
 
 @Composable

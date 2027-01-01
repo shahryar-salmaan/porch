@@ -270,7 +270,10 @@ class FloatingBrowserActivity : ComponentActivity() {
                 FloatingChatFrame(shown, ::shrink, 44.dp, { BrowserOutside.middle }) {
                     if (there) {
                         DisposableEffect(Unit) { onDispose { BrowserOutside.soon() } }   // before the Browser, so told after it has gone
-                        Column { Spacer(Modifier.height(16.dp)); Box(Modifier.weight(1f)) { BrowserScreen(::shrink) } }
+                        Column { Spacer(Modifier.height(16.dp)); Box(Modifier.weight(1f)) {
+                            // this window has no page of Porch's around it, and signs without a colour of their own were black on dark
+                            CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides androidx.compose.material3.MaterialTheme.colorScheme.onBackground) { BrowserScreen(::shrink) }
+                        } }
                     }
                     MessagesHere()
                 }

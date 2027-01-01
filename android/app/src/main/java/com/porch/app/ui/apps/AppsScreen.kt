@@ -126,7 +126,7 @@ fun AppsScreen(onOpen: (MiniApp) -> Unit) {
         MiniApps.streaks.open(me.id); MiniApps.streakLogs.open(me.id)
         MiniApps.cleanup()
         launch { Birthdays.load(me.id) }
-        launch { attempt { Repo.myCoins() }.onSuccess { if (AppsMemory.who == me.id) { AppsMemory.coins = it.balance; lastBalance = it.balance }; coinsNow = it.balance } }
+        launch { attempt { Repo.myCoins() }.onSuccess { if (AppsMemory.who == me.id) { AppsMemory.coins = it.balance; lastBalance = it.balance; TodayCoins.note(me.id, it.today) }; coinsNow = it.balance } }
         attempt {
             Repo.myGames().count { it.status == "playing" && it.turnId() == me.id && me.id !in it.hiddenBy } +
                 Repo.myLudo().count { it.status == "playing" && it.players.getOrNull(it.turn) == me.id && me.id !in it.hiddenBy }
@@ -175,7 +175,7 @@ fun AppsScreen(onOpen: (MiniApp) -> Unit) {
         // no days and no names here: someone glancing at the screen (or a screenshot) shouldn't learn you count anything
         MiniApp.Streaks -> "Only you see it"
         MiniApp.Games -> if (moves == 0) "Alone or with friends" else if (moves == 1) "Your move in 1 game" else "Your move in $moves games"
-        MiniApp.Coins -> coinsNow?.takeIf { it > 0 }?.let { if (it == 1L) "You have 1" else "You have ${coins(it)}" } ?: "Send some to a friend"
+        MiniApp.Coins -> TodayCoins.of(me.id)?.let { "${coins(it.toLong())} to collect" } ?: coinsNow?.takeIf { it > 0 }?.let { if (it == 1L) "You have 1" else "You have ${coins(it)}" } ?: "Send some to a friend"
         MiniApp.Shop -> "Frames, names and themes"
         MiniApp.Browser -> "Without ads and trackers"
         MiniApp.Trip -> trip?.let { "On, for ${it.trip.name}" } ?: "Wakes you near your stop"
@@ -194,7 +194,7 @@ fun AppsScreen(onOpen: (MiniApp) -> Unit) {
         short = mapOf(
             MiniApp.Prayer to PrayerTimes.city(com.porch.app.PorchApp.instance).name,
             MiniApp.Streaks to "Private",
-            MiniApp.Games to if (moves > 0) "Your move" else "Play", MiniApp.Coins to (coinsNow?.takeIf { it > 0 }?.let { shortMoney(it.toDouble()) } ?: "Send"), MiniApp.Shop to "Your style", MiniApp.Trip to if (trip?.test == false) "On" else "Wake up there"),
+            MiniApp.Games to if (moves > 0) "Your move" else "Play", MiniApp.Coins to (TodayCoins.of(me.id)?.let { "Collect $it" } ?: coinsNow?.takeIf { it > 0 }?.let { shortMoney(it.toDouble()) } ?: "Send"), MiniApp.Shop to "Your style", MiniApp.Trip to if (trip?.test == false) "On" else "Wake up there"),
     )
 
     Column(Modifier.fillMaxSize()) {

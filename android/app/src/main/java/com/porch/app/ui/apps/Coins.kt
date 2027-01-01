@@ -47,6 +47,9 @@ import com.porch.app.data.AppState
 import com.porch.app.data.CoinRow
 import com.porch.app.data.Coins
 import com.porch.app.data.Errors
+import com.porch.app.data.Quest
+import com.porch.app.data.Quests
+import com.porch.app.data.together
 import com.porch.app.data.Repo
 import com.porch.app.data.attempt
 import com.porch.app.ui.chats.PeoplePicker
@@ -75,7 +78,7 @@ internal var lastBalance: Long?
 
 /** Porch coins (database update 097): points inside Porch, not money. The database moves them; this only asks. */
 @Composable
-fun CoinsScreen(onBack: () -> Unit, onOpenPost: (Long) -> Unit = {}, onShop: () -> Unit = {}) {
+fun CoinsScreen(onBack: () -> Unit, onOpenPost: (Long) -> Unit = {}, onShop: () -> Unit = {}, onGo: (goal: String) -> Unit = {}) {
     val me = AppState.me ?: return
     val scope = rememberCoroutineScope()
     var data by rememberLast<Coins?>("coins", null)
@@ -86,15 +89,31 @@ fun CoinsScreen(onBack: () -> Unit, onOpenPost: (Long) -> Unit = {}, onShop: () 
     var giving by remember { mutableStateOf(false) }   // the owner's "Give coins" instead of sending your own
     var to by remember { mutableStateOf<PickedPerson?>(null) }
     val owner = me.staffRole == "owner"
+    var quests by rememberLast<Quests?>("quests", null)
+    var collecting by remember { mutableStateOf<Long?>(null) }
+    val buzz = androidx.compose.ui.platform.LocalHapticFeedback.current
     suspend fun load() {
-        attempt { Repo.myCoins() }.onSuccess { data = it; lastBalance = it.balance; error = null }.onFailure { error = Errors.message(it) }
+        val (mine, todo) = together({ attempt { Repo.myCoins() } }, { attempt { Repo.myQuests() } })
+        mine.onSuccess { data = it; lastBalance = it.balance; TodayCoins.note(me.id, it.today); error = null }.onFailure { error = Errors.message(it) }
+        todo.onSuccess { quests = it }   // without it only the quests are missing
         if (owner) attempt { Repo.coinTotals() }.onSuccess { totals = it }
         refreshing = false
     }
     LaunchedEffect(me.id) { load() }
     Scaffold(topBar = { PorchTopBar(title = { BarTitle("Coins") }, navigationIcon = { BackButton(onBack) }) }) { pad ->
         PullToRefreshBox(refreshing, { refreshing = true; scope.launch { load() } }, Modifier.padding(pad).fillMaxSize()) {
-            CoinsBody(data, error, totals.takeIf { owner }, onSend = { giving = false; picking = true }, onGive = { giving = true; picking = true }, onOpenPost = onOpenPost, onShop = onShop)
+            CoinsBody(data, error, totals.takeIf { owner }, quests = quests, collecting = collecting, onGo = { onGo(it.goal) }, onCollect = { q ->
+                if (collecting == null) { collecting = q.id; scope.launch {
+                    attempt { Repo.claimQuest(q.id) }.onSuccess { now ->
+                        buzz.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                        quests = quests?.let { all -> all.copy(quests = all.quests.map { if (it.id == q.id) it.copy(collected = true, done = it.target) else it }) }
+                        data = data?.copy(balance = now); lastBalance = now
+                        if (q.goal == "daily" || q.goal == "gift") TodayCoins.note(me.id, TodayCoins.of(me.id)?.minus(q.coins)?.takeIf { it > 0 })
+                        attempt { Repo.myCoins() }.onSuccess { data = it }   // its line in the history
+                    }.onFailure { AppState.toast(Errors.message(it)); load() }
+                    collecting = null
+                } }
+            }, onSend = { giving = false; picking = true }, onGive = { giving = true; picking = true }, onOpenPost = onOpenPost, onShop = onShop)
         }
     }
     if (picking) PeoplePicker(if (giving) "Whose coins?" else "Send coins to", multi = false, noBots = true, withMe = giving, onDismiss = { picking = false }) { to = it.first() }
@@ -172,7 +191,11 @@ internal fun CoinMark(size: androidx.compose.ui.unit.Dp) = Box(Modifier.size(siz
 }
 
 @Composable
-internal fun CoinsBody(data: Coins?, error: String?, totals: Pair<Long, Long>?, onSend: () -> Unit, onGive: () -> Unit, onOpenPost: (Long) -> Unit = {}, onShop: () -> Unit = {}) {
+internal fun CoinsBody(data: Coins?, error: String?, totals: Pair<Long, Long>?, onSend: () -> Unit, onGive: () -> Unit, onOpenPost: (Long) -> Unit = {}, onShop: () -> Unit = {},
+    quests: Quests? = null, collecting: Long? = null, onCollect: (Quest) -> Unit = {}, onGo: (Quest) -> Unit = {}) {
+    // Collect stands first while there is something to collect; without quests the page is what it was.
+    val collects = quests?.on == true
+    var history by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 96.dp)) {
         item {
             Column(Modifier.padding(horizontal = Space.lg).fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(MaterialTheme.colorScheme.surfaceContainer).padding(Space.xl)) {
@@ -181,7 +204,7 @@ internal fun CoinsBody(data: Coins?, error: String?, totals: Pair<Long, Long>?, 
                     Spacer(Modifier.width(Space.md))
                     Column {
                         Text("Your coins", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(data?.let { coins(it.balance) } ?: "–", style = MaterialTheme.typography.headlineLarge.copy(fontSize = 34.sp, fontWeight = FontWeight.ExtraBold))
+                        Text(data?.let { counted(it.balance) } ?: "–", style = MaterialTheme.typography.headlineLarge.copy(fontSize = 34.sp, fontWeight = FontWeight.ExtraBold))
                     }
                 }
                 Spacer(Modifier.height(Space.lg))
@@ -203,8 +226,10 @@ internal fun CoinsBody(data: Coins?, error: String?, totals: Pair<Long, Long>?, 
                 }
                 Icon(PorchIcons.Right, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Text("History", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = Space.lg, vertical = Space.sm))
+            if (collects) com.porch.app.ui.components.PillTabs(listOf("Collect", "History"), if (history) 1 else 0, { history = it == 1 })
+            else Text("History", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = Space.lg, vertical = Space.sm))
         }
+        if (collects && !history) { item { CollectBody(quests!!, collecting, onCollect, onGo) }; return@LazyColumn }
         val rows = data?.history
         when {
             rows == null -> item { if (error == null) com.porch.app.ui.settings.ListLoading(4) else Text(error, Modifier.padding(horizontal = Space.lg), color = MaterialTheme.colorScheme.onSurfaceVariant) }
@@ -212,6 +237,13 @@ internal fun CoinsBody(data: Coins?, error: String?, totals: Pair<Long, Long>?, 
             else -> items(rows, key = { it.id }) { CoinLine(it, onOpenPost) }
         }
     }
+}
+
+/** The number counts up when coins come in, and stands still otherwise. */
+@Composable
+private fun counted(balance: Long): String {
+    val shown by androidx.compose.animation.core.animateIntAsState(balance.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(), androidx.compose.animation.core.tween(500), label = "coins")
+    return if (balance > Int.MAX_VALUE) coins(balance) else coins(shown.toLong())
 }
 
 @Composable

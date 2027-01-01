@@ -651,13 +651,17 @@ private fun CoinItem(n: NotificationRow, c: com.porch.app.data.CoinNews, modifie
 }
 
 /** A message from the Porch team to everyone: the Porch logo, a title and the whole message. */
+/** What a gift to everybody leads to (190): the Coins page, inside Porch. */
+internal const val COINS_LINK = "https://porch.bd/#/coins"
+
 @Composable
 internal fun BroadcastItem(n: NotificationRow, b: com.porch.app.data.BroadcastSnippet, modifier: Modifier) {
     val uri = androidx.compose.ui.platform.LocalUriHandler.current
     val link = b.link?.takeIf { it.startsWith("https://") }
+    val context = androidx.compose.ui.platform.LocalContext.current
     Row(
         modifier.fillMaxWidth()
-            .then(if (link != null) Modifier.clickable { runCatching { uri.openUri(link) } } else Modifier)
+            .then(if (link != null) Modifier.clickable { if (link == COINS_LINK) com.porch.app.ui.PendingLink.open(context, android.net.Uri.parse("porch://apps/coins")) else runCatching { uri.openUri(link) } } else Modifier)
             .padding(horizontal = Space.lg, vertical = 12.dp),
         verticalAlignment = Alignment.Top,
     ) {
@@ -669,7 +673,7 @@ internal fun BroadcastItem(n: NotificationRow, b: com.porch.app.data.BroadcastSn
                 Text("  From Porch", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Text(b.body, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 2.dp))
-            if (link != null) Text("Open link", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 4.dp))
+            if (link != null) Text(if (link == COINS_LINK) "Claim" else "Open link", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 4.dp))
             Text(timeAgo(n.createdAt), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp))
         }
         if (!n.read) Box(Modifier.padding(start = Space.sm, top = 18.dp).size(8.dp).background(com.porch.app.ui.theme.UnreadBlue, CircleShape))
