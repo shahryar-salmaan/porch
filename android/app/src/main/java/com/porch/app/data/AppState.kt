@@ -193,8 +193,9 @@ object AppState {
     fun quote(postId: Long) { quoteRequests.tryEmit(postId) }
     /** Someone tapped "Add to your story" on a post: MainScreen opens the story maker with it. */
     val storyRequests = MutableSharedFlow<FeedPost>(extraBufferCapacity = 1)
-    val composeRequests = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
-    fun compose() { composeRequests.tryEmit(Unit) }
+    /** Someone wants to write a post; true: starting with their photos. */
+    val composeRequests = MutableSharedFlow<Boolean>(extraBufferCapacity = 1)
+    fun compose(photos: Boolean = false) { composeRequests.tryEmit(photos) }
 
     fun toast(text: String) { if (text.isNotBlank()) messages.tryEmit(text) }
 

@@ -273,7 +273,7 @@ fun MainScreen() {
     com.porch.app.ui.settings.StatusClock()
     com.porch.app.ui.components.ShareIntoPorch(onPost = { write(ComposeRoute()) })
     com.porch.app.ui.profile.QrCardHere()
-    LaunchedEffect(Unit) { AppState.composeRequests.collect { write(ComposeRoute()) } }
+    LaunchedEffect(Unit) { AppState.composeRequests.collect { write(ComposeRoute(photos = it)) } }
 
     // Push: save this phone's address, and ask for permission once, after sign-in (not at first launch).
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { PushTokens.register(context) }
@@ -483,7 +483,7 @@ fun MainScreen() {
             page<PostRoute> { PostScreen(it.toRoute<PostRoute>().id, back, profile, post) }
             page<ChatRoute> { ChatScreen(it.toRoute<ChatRoute>().chatId, back, profile, onOpenPost = post, onOpenSettings = { s -> nav.navigate(SettingsSectionRoute(s)) }, onOpenChat = { id -> nav.navigate(ChatRoute(id)) }) }
             page<GroupRoute> { GroupScreen(it.toRoute<GroupRoute>().slug, back, profile, post, onCompose = { id -> write(ComposeRoute(id)) }) }
-            page<ComposeRoute> { val r = it.toRoute<ComposeRoute>(); ComposeScreen(r.communityId, onDone = back, quoteOf = r.quoteOf) }
+            page<ComposeRoute> { val r = it.toRoute<ComposeRoute>(); ComposeScreen(r.communityId, onDone = back, quoteOf = r.quoteOf, photosFirst = r.photos) }
             page<NewChatRoute> {
                 NewChatScreen(back, onOpened = { id -> nav.navigate(ChatRoute(id)) { popUpTo<NewChatRoute> { inclusive = true } } })
             }

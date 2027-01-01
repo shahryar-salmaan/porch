@@ -1404,11 +1404,11 @@ private fun ComposePrompt() {
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
         modifier = Modifier.fillMaxWidth().padding(bottom = Space.md),
     ) {
-        Row(Modifier.padding(Space.md), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(start = Space.md), verticalAlignment = Alignment.CenterVertically) {
             Avatar(me.active.avatarUrl, me.active.displayName, 32.dp, id = me.active.id)
             Spacer(Modifier.width(Space.md))
             Text("What's on your mind?", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
-            Icon(PorchIcons.Photo, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            com.porch.app.ui.components.PhotoButton()
         }
     }
 }

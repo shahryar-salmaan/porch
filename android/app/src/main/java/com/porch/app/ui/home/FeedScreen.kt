@@ -645,7 +645,7 @@ fun FeedScreen(onOpenProfile: (String) -> Unit, onOpenPost: (Long) -> Unit, onCo
                             HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
                             // Threads-style: your picture and a quiet prompt, no grey box.
                             Row(
-                                Modifier.fillMaxWidth().clickable(onClick = onCompose).padding(horizontal = Space.lg, vertical = Space.md),
+                                Modifier.fillMaxWidth().clickable(onClick = onCompose).padding(start = Space.lg, end = Space.xs).padding(vertical = Space.sm),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 // your picture and name open your profile; the rest opens the composer
@@ -658,7 +658,7 @@ fun FeedScreen(onOpenProfile: (String) -> Unit, onOpenPost: (Long) -> Unit, onCo
                                         modifier = Modifier.clickable(onClick = openMe))
                                     Text("What's new?", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
                                 }
-                                Icon(PorchIcons.Photo, "Add a photo", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                com.porch.app.ui.components.PhotoButton()
                             }
                             HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
                         }
@@ -776,7 +776,7 @@ fun Wordmark() {
 
 /** Write a post (optionally inside a group, or quoting another post). */
 @Composable
-fun ComposeScreen(communityId: String?, onDone: () -> Unit, quoteOf: Long? = null) {
+fun ComposeScreen(communityId: String?, onDone: () -> Unit, quoteOf: Long? = null, photosFirst: Boolean = false) {
     val me = AppState.me ?: return
     val context = LocalContext.current
     // An unfinished post is kept as a draft (on this phone only) until it's posted.
@@ -824,6 +824,7 @@ fun ComposeScreen(communityId: String?, onDone: () -> Unit, quoteOf: Long? = nul
     var video by remember { mutableStateOf<com.porch.app.data.FilmMaking?>(null) }
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { video?.forget() } }   // left without posting (a posted one is no longer here)
     val pickMedia = com.porch.app.ui.components.rememberMediaPick(MAX_PHOTOS, chat = false, havePhotos = photos.isNotEmpty(), haveVideo = video != null, onPhotos = ::addPhotos) { film -> video?.forget(); video = com.porch.app.data.FilmMaking(pasteContext, film) }
+    com.porch.app.ui.components.PhotosFirst(photosFirst, pickMedia)
     // shared from another app: it stands here already
     LaunchedEffect(Unit) {
         if (draftKey != null) com.porch.app.ui.components.ShareInto.takeForPost()?.let { s ->
@@ -934,9 +935,9 @@ fun ComposeScreen(communityId: String?, onDone: () -> Unit, quoteOf: Long? = nul
                 }
             }
             Spacer(Modifier.height(Space.md))
-            // The keyboard opens straight away, ready to write.
+            // The keyboard opens straight away, ready to write (not over the photos somebody came for).
             val writeFocus = remember { androidx.compose.ui.focus.FocusRequester() }
-            LaunchedEffect(Unit) { runCatching { writeFocus.requestFocus() } }
+            LaunchedEffect(Unit) { if (!photosFirst) runCatching { writeFocus.requestFocus() } }
             MentionTextField(
                 text, { text = it },
                 if (quoteOf != null) "Say something about this…" else if (pollOn) "Ask a question…" else "What's new? Type @ to mention someone.",

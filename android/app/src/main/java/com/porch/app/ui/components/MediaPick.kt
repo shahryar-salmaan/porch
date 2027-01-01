@@ -4,6 +4,10 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -82,4 +86,20 @@ fun rememberMediaPick(
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(most.coerceAtLeast(2))) { take(it.take(most)) }
     film?.let { VideoEditor(Uri.parse(it), room ?: VideoRoom(postsLeft = 1, chatsLeft = 1), chat, onDismiss = { film = null }, onUse = onVideo) }
     return MediaPick({ pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) }, ::take)
+}
+
+/**
+ * The photo sign beside "What's new?" on Home and your profile. It was only a picture there: tapping it opened the keyboard,
+ * and the photos were one more tap away (the owner's video, 1 Jan 2027).
+ */
+@Composable
+fun PhotoButton() = androidx.compose.material3.IconButton(onClick = { AppState.compose(photos = true) }, modifier = Modifier.size(56.dp)) {
+    androidx.compose.material3.Icon(PorchIcons.Photo, "Add a photo", Modifier.size(24.dp), tint = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+/** The phone's photos open with the page, once. */
+@Composable
+fun PhotosFirst(yes: Boolean, pick: MediaPick) {
+    var asked by rememberSaveable { mutableStateOf(!yes) }
+    LaunchedEffect(Unit) { if (!asked) { asked = true; pick.phone() } }
 }
