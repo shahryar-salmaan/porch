@@ -7,7 +7,10 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import com.porch.app.data.MiniApps
 import com.porch.app.data.WalletAccount
@@ -81,6 +84,24 @@ class WalletLookTest {
         rule.onNodeWithContentDescription("Hide amounts").performClick(); rule.waitForIdle(); save("wallet-hidden")
         rule.onNodeWithText("You owe ৳••• on cards").assertExists()
         rule.onNodeWithContentDescription("Show amounts").performClick()
+    }
+
+    /** History from another app: seen first, then added, and taken out again. What an account shows stays as it was. */
+    @Test fun bringInHistory() {
+        val before = entries().size
+        fun shows() = com.porch.app.ui.apps.balances(MiniApps.accounts.rows.value, entries())["a"]
+        val showed = shows()
+        val file = "Date,Type,Amount,Account,To,Category,Note\n03/04/2026,Expense,120,cash,,Foods,Lunch\n04/04/2026,Income,9000,Brac Bank,,Salary,\n05/04/2026,Transfer,2000,Brac Bank,Cash,,\n06/04/2026,Expense,80,Cash,,Cat shop,\nTotal,,5,,,,"
+        rule.setContent { PorchTheme(theme = "dark") {
+            val accounts by MiniApps.accounts.rows.collectAsState(); val entries by MiniApps.entries.rows.collectAsState(); val cats by MiniApps.categories.rows.collectAsState()
+            com.porch.app.ui.apps.WalletImportSheet("me", accounts, entries, cats, "BDT", file) {}
+        } }
+        rule.waitUntil(5000) { rule.onAllNodesWithText("4 entries").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("3 Apr 2026").assertExists(); save("wallet-import")
+        rule.onNodeWithText("Add 4 entries").performScrollTo().performClick(); rule.waitForIdle(); save("wallet-imported")
+        assertEquals(before + 4, entries().size); assertEquals(showed, shows())
+        rule.onNodeWithText("Take them out again").performClick(); rule.waitForIdle()
+        assertEquals(before, entries().size); assertEquals(showed, shows())
     }
 
     /** Categories with Porch's icons, and one of your own with an icon or an emoji. */

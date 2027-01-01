@@ -2407,6 +2407,7 @@ input.ma-check { width: 20px; height: 20px; flex: none; margin: 0; }
 .some-people h3 { margin: 0; }
 .some-people .grow { min-width: 0; }
 .some-people .grow strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.post-talk { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 36px; margin-top: 4px; padding: 0; border: 0; background: none; color: var(--muted); font: inherit; font-size: .92rem; text-align: left; cursor: pointer; } .post-talk .ellipsis { min-width: 0; } .post-talk strong { margin-right: 4px; color: var(--ink); font-weight: 600; }
 .back-again { display: flex; align-items: center; gap: 6px; margin: 0; padding: 10px 0 0 4px; }
 
 /* Apps page: a look inside, and the rest as icons */
@@ -2896,3 +2897,10 @@ button.set-row .ms-dot { margin: 0 20px; }
 .pick-action:hover { background: var(--soft); }
 .pick-action.unsend { color: var(--danger, #d33); }
 .pick-action.pale { opacity: .35; }
+
+/* History brought in from another money app */
+.wallet-found { display: flex; align-items: center; gap: 8px; font-size: 1.3rem; }
+.wallet-foundrow { display: flex; align-items: center; gap: 12px; min-height: 48px; }
+.wallet-foundrow .grow { min-width: 0; overflow-wrap: anywhere; } .wallet-foundrow .grow .small { display: block; }
+.wallet-foundrow strong { white-space: nowrap; }
+.wallet-new { margin-left: 8px; padding: 2px 8px; border-radius: 9px; background: var(--line); font-size: .75rem; }

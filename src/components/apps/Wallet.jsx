@@ -12,9 +12,10 @@ import { AppHead, Chips, MonthBar, Sheet, Waiting } from './Shared.jsx';
 import { hideAmounts, seen, useHidden } from '../../lib/apps/walletEyes.js';
 import { WALLET_PICKS } from '../../lib/apps/walletIcons.js';
 import { SmallSign, WalletSign } from './WalletSign.jsx';
+import { WalletImport } from './WalletImport.jsx';
 import { Amount, BudgetLine, ComingUp, PlanSheet, PlansPage, ReportsPage } from './WalletPlans.jsx';
 
-const KIND_ICON = { cash: 'cash', mobile: 'phone', bank: 'bank', card: 'card', savings: 'savings', other: 'wallet' };
+export const KIND_ICON = { cash: 'cash', mobile: 'phone', bank: 'bank', card: 'card', savings: 'savings', other: 'wallet' };
 const newAccount = (name = '', kind = 'cash') => ({ id: newId(), name, kind, currency: 'BDT', opening: 0, color: '', archived: false });
 
 /** Your money: accounts, what came in and went out, and where it went this month. */
@@ -37,9 +38,10 @@ export default function Wallet() {
   const [entry, setEntry] = useState(null);
   const [account, setAccount] = useState(null);
   const [cats, setCats] = useState(false);
+  const [bringing, setBringing] = useState(false);
   const [allCats, setAllCats] = useState(false);
   const [showHidden, setShowHidden] = useState(false);
-  const closePlan = useCallback(() => setEditPlan(null), []), closeEntry = useCallback(() => { setEntry(null); setPaying(null); }, []), closeAccount = useCallback(() => setAccount(null), []), closeCats = useCallback(() => setCats(false), []), closeSetting = useCallback(() => setSetting(null), []);
+  const closePlan = useCallback(() => setEditPlan(null), []), closeEntry = useCallback(() => { setEntry(null); setPaying(null); }, []), closeAccount = useCallback(() => setAccount(null), []), closeCats = useCallback(() => setCats(false), []), closeSetting = useCallback(() => setSetting(null), []), closeBringing = useCallback(() => setBringing(false), []);
 
   const accounts = (viewAs ? withOlderAccounts(acc.rows, ent.rows, t('ma_olderAccount')) : [...acc.rows]).sort((a, b) => ((a.created_at || '') < (b.created_at || '') ? -1 : 1));
   const live = accounts.filter((a) => !a.archived), hidden = accounts.length - live.length;
@@ -123,12 +125,12 @@ export default function Wallet() {
         {live.length > 0 && !viewAs && page === 'money' && <button type="button" className="btn primary" onClick={blank}><Icon name="plus" size={18} /> {t('ma_add')}</button>}
       </AppHead>
       {accounts.length === 0 ? (viewAs ? <p className="muted center">{t('ma_theirWalletEmpty')}</p> : (
-        <FirstAccounts onOther={() => setAccount(newAccount('', 'card'))} />
+        <FirstAccounts onOther={() => setAccount(newAccount('', 'card'))} onImport={() => setBringing(true)} />
       )) : (
         <>
           {!opened && <Chips label={t('ma_wallet')} value={page} onPick={setPage} options={['money', 'plans', 'reports'].map((k) => [k, t(`wp_p_${k}`)])} />}
           {page === 'plans' && <PlansPage plans={plan.rows} entries={ent.rows} accounts={accounts} cats={cat.rows} main={main} spent={monthSums(flows, thisMonth, only).spent} onNew={newPlan} onOpen={setEditPlan} onPay={pay} />}
-          {page === 'reports' && <><MonthBar month={month} onMonth={goMonth} max={thisMonth} /><ReportsPage month={month} flows={flows.filter((e) => !only || e.account_id === only)} entries={ent.rows} accounts={accounts.filter((a) => (only ? a.id === only : a.currency === main))} byId={byId} cats={cat.rows} sign={sign} /></>}
+          {page === 'reports' && <><MonthBar month={month} onMonth={goMonth} max={thisMonth} /><ReportsPage month={month} flows={flows.filter((e) => !only || e.account_id === only)} entries={ent.rows} accounts={accounts.filter((a) => (only ? a.id === only : a.currency === main))} byId={byId} cats={cat.rows} sign={sign} onImport={() => setBringing(true)} /></>}
           {page === 'money' && <>
           {opened ? <AccountHead a={opened} now={nowIn[opened.id]} earned={earned} spent={spent} canMove={live.length > 1 && !opened.archived} onMove={() => move(opened)} onSet={() => setSetting(opened)} onEdit={() => setAccount(opened)} /> : <>
           <section className="wallet-card">
@@ -201,13 +203,14 @@ export default function Wallet() {
       {editPlan && <PlanSheet start={editPlan} isNew={!plan.rows.some((p) => p.id === editPlan.id)} accounts={live} cats={cat.rows} entries={ent.rows} onClose={closePlan} />}
       {account && <AccountSheet key={account.id} start={account} isNew={!acc.rows.some((a) => a.id === account.id)} entries={ent.rows} onAnother={() => setAccount(newAccount())} onClose={closeAccount} />}
       {setting && <SetBalance a={setting} now={nowIn[setting.id]} onClose={closeSetting} />}
+      {bringing && <WalletImport me={me} accounts={accounts} entries={ent.rows} cats={cat.rows} ready={acc.ready && ent.ready && cat.ready} main={main} onClose={closeBringing} />}
       {cats && <CategoriesSheet cats={cat.rows} onClose={closeCats} />}
     </>
   );
 }
 
 /** The first time: how much is in each place, all on one screen. Each one filled in becomes an account of its own. */
-function FirstAccounts({ onOther }) {
+function FirstAccounts({ onOther, onImport }) {
   const t = useT();
   const [amounts, setAmounts] = useState({});
   const filled = [['Cash', 'cash'], ['bKash', 'mobile'], ['Nagad', 'mobile'], ['Bank', 'bank']].map(([n, k]) => ({ ...newAccount(n, k), text: (amounts[n] || '').trim() }));
@@ -220,6 +223,7 @@ function FirstAccounts({ onOther }) {
       {filled.map((a) => <label key={a.name}><span className="row"><span style={{ color: accountColor(a) }}><Icon name={KIND_ICON[a.kind]} size={18} /></span> {a.name}</span><input inputMode="decimal" placeholder="৳0" value={amounts[a.name] || ''} onChange={(e) => setAmounts({ ...amounts, [a.name]: typed(e.target.value).slice(0, 12) })} /></label>)}
       <button className="btn primary wide" disabled={!ok}>{t('ma_startWallet')}</button>
       <button type="button" className="link" onClick={onOther}>{t('ma_otherPlace')}</button>
+      <button type="button" className="link" onClick={onImport}>{t('wi_title')}</button>
     </form>
   );
 }

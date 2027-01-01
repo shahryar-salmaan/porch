@@ -121,7 +121,7 @@ fun walletCategories(kind: String, mine: List<com.porch.app.data.WalletCategory>
 fun categoryEmoji(c: String, mine: List<com.porch.app.data.WalletCategory>): String =
     (walletCategories("expense", mine, true) + walletCategories("income", mine, true)).firstOrNull { it.name.equals(c, ignoreCase = true) }?.emoji ?: categoryEmoji(c)
 
-private fun kindIcon(kind: String) = when (kind) {
+internal fun kindIcon(kind: String) = when (kind) {
     "mobile" -> PorchIcons.Phone
     "bank" -> PorchIcons.Bank
     "card" -> PorchIcons.Card
@@ -167,6 +167,7 @@ fun WalletScreen(onBack: () -> Unit) {
     var setting by remember { mutableStateOf<WalletAccount?>(null) }
     val homeList = androidx.compose.foundation.lazy.rememberLazyListState()
     var managing by remember { mutableStateOf(false) }
+    var bringing by remember { mutableStateOf(false) }
     var month by rememberSaveable { mutableStateOf(YearMonth.now().toString()) }
     var adding by remember { mutableStateOf<WalletEntry?>(null) }
     var editingAccount by remember { mutableStateOf<WalletAccount?>(null) }
@@ -275,7 +276,7 @@ fun WalletScreen(onBack: () -> Unit) {
                 return@LazyColumn
             }
             if (accounts.isEmpty()) {
-                item { FirstAccounts({ list -> MiniApps.accounts.putAll(list.map { (n, k, v) -> WalletAccount(MiniApps.newId(), me.id, n, k, opening = v) }) }) { editingAccount = WalletAccount(MiniApps.newId(), me.id, "", "card") } }
+                item { FirstAccounts({ list -> MiniApps.accounts.putAll(list.map { (n, k, v) -> WalletAccount(MiniApps.newId(), me.id, n, k, opening = v) }) }, { bringing = true }) { editingAccount = WalletAccount(MiniApps.newId(), me.id, "", "card") } }
                 return@LazyColumn
             }
             if (!searching && opened == null) item(key = "pages") {
@@ -294,7 +295,7 @@ fun WalletScreen(onBack: () -> Unit) {
                 item(key = "reportMonth") { MonthTitle(ym, ym < YearMonth.now(), ::step) }
                 item(key = "reports") {
                     val same = remember(accounts, main, accountFilter) { accounts.filter { it.currency == main && (accountFilter == null || it.id == accountFilter) } }
-                    ReportsPage(ym, flows, entries, same, cats, symbol(main)) { shareCsv(context, entries, byId) }
+                    ReportsPage(ym, flows, entries, same, cats, symbol(main), { bringing = true }) { shareCsv(context, entries, byId) }
                 }
                 return@LazyColumn
             }
@@ -385,6 +386,7 @@ fun WalletScreen(onBack: () -> Unit) {
     adding?.let { e -> EntrySheet(e, live.ifEmpty { accounts }, cats, entries, onDismiss = { adding = null; paying = null }, onSaved = ::paid) }
     editingPlan?.let { p -> PlanSheet(p, live, cats, entries, onDismiss = { editingPlan = null }) }
     setting?.let { a -> SetBalanceDialog(a, now[a.id] ?: 0.0, { setting = null }, MiniApps.accounts::put) }
+    if (bringing) WalletImportSheet(me.id, accounts, entries, cats, main, onDismiss = { bringing = false })
     if (managing) CategoriesSheet(me.id, cats, onDismiss = { managing = false })
     editingAccount?.let { a -> androidx.compose.runtime.key(a.id) { AccountSheet(a, entries, onAnother = { editingAccount = WalletAccount(MiniApps.newId(), me.id, "", "cash") }, onDismiss = { if (editingAccount?.id == a.id) editingAccount = null }) } }
 }
@@ -494,7 +496,7 @@ private fun WhereItWent(byCategory: List<Pair<String, Double>>, cats: List<com.p
 
 /** The first time: how much is in each place, all on one screen. Each one filled in becomes an account of its own. */
 @Composable
-private fun FirstAccounts(onStart: (List<Triple<String, String, Double>>) -> Unit, onOther: () -> Unit) {
+private fun FirstAccounts(onStart: (List<Triple<String, String, Double>>) -> Unit, onImport: () -> Unit, onOther: () -> Unit) {
     val places = listOf("Cash" to "cash", "bKash" to "mobile", "Nagad" to "mobile", "Bank" to "bank")
     val amounts = remember { androidx.compose.runtime.mutableStateMapOf<String, String>() }
     val filled = places.mapNotNull { (n, k) -> amounts[n]?.takeIf { it.isNotBlank() }?.let { Triple(n, k, it.toDoubleOrNull()) } }
@@ -509,6 +511,7 @@ private fun FirstAccounts(onStart: (List<Triple<String, String, Double>>) -> Uni
         }
         Button(onClick = { onStart(filled.map { (n, k, v) -> Triple(n, k, v!!) }) }, Modifier.fillMaxWidth(), enabled = filled.isNotEmpty() && filled.all { it.third != null }) { Text("Start") }
         TextButton(onClick = onOther) { Text("Something else, like a card or dollars") }
+        TextButton(onClick = onImport) { Text("Bring in from another app") }
     }
 }
 

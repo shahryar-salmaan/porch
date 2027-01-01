@@ -191,7 +191,7 @@ export function PlanSheet({ start, isNew, accounts, cats, entries, onClose }) {
 }
 
 /** How the month went, what changed, and how everything together grew. `flows` has no debts in it; `accounts` are of one currency. */
-export function ReportsPage({ month, flows, entries, accounts, byId, cats, sign }) {
+export function ReportsPage({ month, flows, entries, accounts, byId, cats, sign, onImport }) {
   const t = useT();
   const r = reportOf(flows, month, isoDay()), worth = worthByMonth(accounts, entries, month), kept = round2(r.earned - r.spent);
   const signed = (v) => (v < 0 ? '−' : '') + sign + seen(Math.abs(v));
@@ -216,6 +216,7 @@ export function ReportsPage({ month, flows, entries, accounts, byId, cats, sign 
       <Part title={t('wp_together')} side={t('wp_monthEnds')}><WorthLine worth={worth} signed={signed} />
         {worth.length > 1 && <div className="ma-two" style={{ marginTop: 10 }}>{[['wp_began', worth.at(-2)[1]], [month === isoDay().slice(0, 7) ? 'wp_now' : 'wp_ended', worth.at(-1)[1]]].map(([k, v]) => <span key={k}><span className="muted small">{t(k)}</span><br /><strong>{signed(v)}</strong></span>)}</div>}</Part>
       {!viewAs && <button type="button" className="btn" style={{ marginTop: 12 }} onClick={table}><Icon name="download" size={18} /> {t('wp_table')}</button>}
+      {!viewAs && <button type="button" className="btn" style={{ marginTop: 8 }} onClick={onImport}><Icon name="fileIn" size={18} /> {t('wi_title')}</button>}
     </>
   );
 }
