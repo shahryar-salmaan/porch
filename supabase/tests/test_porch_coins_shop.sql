@@ -14,7 +14,7 @@ set role authenticated;
 select set_config('request.jwt.claim.sub', :'alice', false);
 select test.ok((public.my_shop()->>'welcome')::boolean, 'a welcome gift is waiting');
 select test.expect_error($$select public.buy_shop_item('sunrise', 60, null, gen_random_uuid())$$, 'not_enough_coins');
-select test.ok(json_array_length(public.my_shop()->'items') = 189 and not exists (select 1 from public.shop_owned), 'nothing is yours without paying');
+select test.ok(json_array_length(public.my_shop()->'items') = 191 and not exists (select 1 from public.shop_owned), 'nothing is yours without paying');
 select test.ok(public.claim_welcome_coins() = 100, 'the welcome gift is 100');
 select test.expect_error('select public.claim_welcome_coins()', 'welcome_taken');
 select test.ok(not (public.my_shop()->>'welcome')::boolean, 'and only once');
