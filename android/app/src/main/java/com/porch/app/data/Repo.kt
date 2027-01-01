@@ -1651,7 +1651,7 @@ object Repo {
             filter { eq("id", chatId) }
         }.decodeList<ChatInfo>().firstOrNull()
 
-        val base = "id, kind, name, avatar_url"
+        val base = "id, kind, name, avatar_url, direct_key"
         val style = "$base, theme, quick_emoji"
         return try {
             try { load("$style, disappearing_seconds, add_approval") } catch (e: PostgrestRestException) { if (e.code != "42703") throw e; load("$style, disappearing_seconds") }

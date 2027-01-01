@@ -1442,7 +1442,8 @@ const en = {
   err_invalid: 'Something in the form is too long or not allowed. Please check it.',
   err_generic: 'Something went wrong. Please try again.',
   // staff roles and admin dashboard
-  job_owner: 'Founder & CEO', job_owner_help: 'everything, including choosing Operations Directors. There is only one.', job_null: 'Member',
+  nameYou: '{name} (You)', messageYourself: 'Message yourself', messageYourselfHint: 'Keep notes, links and photos here. Only you can see them.',
+  job_owner: 'Owner', job_owner_help: 'everything, including choosing Operations Directors. There is only one.', job_null: 'Member',
   // the same titles as the Android app (StaffRoles.kt)
   job_admin: 'Operations Director', job_admin_help: 'almost everything: bans, verification, staff (except other Operations Directors), bots and the audit log.',
   job_bots: 'Bot Platform Manager', job_bots_help: 'decide which bots may post and read the feed.',

@@ -316,7 +316,9 @@ data class ChatSummary(
     @SerialName("last_sticker") val lastSticker: Boolean = false,
     @SerialName("last_sender_name") val lastSenderName: String? = null,
 ) {
-    val title: String get() = if (kind == "group") name ?: "Group" else otherNickname ?: otherName ?: otherUsername ?: "Chat"
+    val title: String get() = if (kind == "group") name ?: "Group" else if (withMe) youName(otherName.orEmpty()) else otherNickname ?: otherName ?: otherUsername ?: "Chat"
+    /** Your chat with yourself, for notes of your own (197). */
+    val withMe: Boolean get() = kind != "group" && otherId != null && otherId == AppState.me?.id
     val picture: String? get() = if (kind == "group") avatarUrl else otherAvatar
 }
 
@@ -444,7 +446,12 @@ data class ChatInfo(
     @SerialName("disappearing_seconds") val disappearingSeconds: Int? = null,
     /** An admin says yes before somebody new comes in (database update 193). */
     @SerialName("add_approval") val addApproval: Boolean = false,
+    /** "you:you" for the chat with yourself (197). */
+    @SerialName("direct_key") val directKey: String? = null,
 )
+
+/** How you stand in a list of chats and people to write to. */
+fun youName(name: String) = "$name (You)"
 
 /** What the secret link of a group chat shows (update 195). [approval]: an admin decides who comes in. */
 @Serializable

@@ -5,7 +5,7 @@ Everything is checked by the database, not by the app, so hiding a button never 
 
 | Title | In the database | What they can do |
 | --- | --- | --- |
-| **Founder & CEO** | `owner` | Everything, also what is listed under "Only the owner". Only one |
+| **Owner** | `owner` | Everything, also what is listed under "Only the owner". Only one |
 | **Operations Director** | `admin` | Almost everything: bans, appeals, verified ticks, bots, staff (not other Operations Directors), email addresses, the audit log, messages to everyone |
 | **Head of Trust & Safety** | `safety` | All a Trust & Safety Officer does, and banning for good |
 | **Trust & Safety Officer** | `moderator` | Reports; removing posts, comments, stories and reported messages; limits; suspending up to 30 days |

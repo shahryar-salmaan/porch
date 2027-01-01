@@ -272,7 +272,7 @@ export function ChatList({ section }) {
 
       {mainInbox && mode === 'direct' && (
         <div className="card">
-          <PeoplePicker onPick={openDirect} />
+          <PeoplePicker onPick={openDirect} withMe />
         </div>
       )}
       {mainInbox && mode === 'group' && <NewGroup onDone={() => setMode(null)} />}
@@ -293,7 +293,7 @@ export function ChatList({ section }) {
       {inbox !== 'requests' && rows?.length > 0 && (
         <div className="card chat-list">
           {rows.map((c) => {
-            const title = c.kind === 'group' ? c.name : c.other_nickname || c.other_name || t('deletedUser');
+            const title = c.kind === 'group' ? c.name : c.other_id === me.id ? t('nameYou', { name: c.other_name }) : c.other_nickname || c.other_name || t('deletedUser');
             const pic = c.kind === 'group'
               ? { id: null, display_name: c.name, avatar_url: c.avatar_url }
               : { id: c.other_id, display_name: c.other_name, avatar_url: c.other_avatar };
@@ -343,7 +343,7 @@ export function ChatList({ section }) {
 }
 
 // Search for people (and bots) to chat with or add to a group.
-function PeoplePicker({ onPick, exclude = [], multi = false, picked = [] }) {
+function PeoplePicker({ onPick, exclude = [], multi = false, picked = [], withMe = false }) {
   const { me } = useApp();
   const t = useT();
   const [query, setQuery] = useState('');
@@ -370,6 +370,12 @@ function PeoplePicker({ onPick, exclude = [], multi = false, picked = [] }) {
     <div className="picker">
       <input autoFocus placeholder={t('searchPeople')} value={query} onChange={(e) => setQuery(e.target.value)} />
       <div className="picker-list">
+        {withMe && !query.trim() && (
+          <button type="button" className="picker-row" onClick={() => onPick(me)}>
+            <Avatar profile={me} size={32} />
+            <span className="grow">{t('nameYou', { name: me.display_name })} <span className="muted small">{t('messageYourself')}</span></span>
+          </button>
+        )}
         {results.filter((p) => !exclude.includes(p.id)).map((p) => {
           const on = picked.includes(p.id);
           return (
@@ -433,7 +439,7 @@ const chatTimerLabels = [[0, 'disappearingOff'], [3600, 'disappearingHour'], [86
 const messageExpired = (m, now = Date.now()) => m?.expires_at && Date.parse(m.expires_at) <= now;
 
 async function loadChatRow(chatId) {
-  const base = 'id, kind, name, avatar_url';
+  const base = 'id, kind, name, avatar_url, direct_key';
   const style = `${base}, theme, quick_emoji`;
   const select = (cols) => supabase.from('chats').select(cols).eq('id', chatId).maybeSingle();
   let { data, error } = await select(`${style}, disappearing_seconds, add_approval`);
@@ -1186,7 +1192,7 @@ function OneChat({ chatId }) {
     if (seen) (seenAt[seen.id] ||= []).push(m.profile);
   }
   const myLast = newestFirst.find((x) => x.sender_id === me.id && x.id > 0 && !x.sending && !x.failed);
-  const myLastState = !myLast || othersIn.some((o) => (o.last_read_id || 0) >= myLast.id) ? null
+  const myLastState = !myLast || othersIn.length === 0 && chat.kind === 'direct' || othersIn.some((o) => (o.last_read_id || 0) >= myLast.id) ? null
     : othersIn.some((o) => (o.last_delivered_id || 0) >= myLast.id) ? t('delivered') : t('sent');
   const typers = Object.keys(typing).map((id) => memberById[id]?.profile).filter(Boolean);
 
@@ -1194,7 +1200,8 @@ function OneChat({ chatId }) {
   const pinned = !mine ? [] : pins.list.map((m) => byId[m.id] || m)
     .filter((m) => m.id > (mine.cleared_id || 0) && !m.deleted_at && !m.expires_at);
 
-  const title = chat.kind === 'group' ? chat.name : other?.display_name || t('deletedUser');
+  const myself = chat.direct_key === `${me.id}:${me.id}`; // the chat with yourself (197)
+  const title = chat.kind === 'group' ? chat.name : myself ? t('nameYou', { name: me.display_name }) : other?.display_name || t('deletedUser');
   const shown = [
     ...visibleMessages.map((m) => {
       const sent = sentAs(m);
@@ -1228,10 +1235,10 @@ function OneChat({ chatId }) {
           </a>
         ) : (
           <button className="row grow plain" onClick={() => setShowInfo(!showInfo)}>
-            <Avatar profile={{ display_name: chat.name, avatar_url: chat.avatar_url }} size={36} />
+            <Avatar profile={myself ? me : { display_name: chat.name, avatar_url: chat.avatar_url }} size={36} />
             <span className="ellipsis">
               <strong>{title}</strong>
-              <span className="muted small"> · {t('membersCount', { n: members.length })}</span>
+              {!myself && <span className="muted small"> · {t('membersCount', { n: members.length })}</span>}
             </span>
           </button>
         )}
@@ -1278,7 +1285,7 @@ function OneChat({ chatId }) {
             <a className="btn small ghost" href={`#/u/${encodeURIComponent(other.username)}`}>{t('viewProfile')}</a>
             <p className="muted small">{t('sayHi')}</p>
           </div>
-        ) : <p className="muted center empty">{t('sayHi')}</p>)}
+        ) : <p className="muted center empty">{myself ? t('messageYourselfHint') : t('sayHi')}</p>)}
         {shown.map((m, i) => {
           const prev = shown[i - 1];
           const next = shown[i + 1];

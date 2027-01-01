@@ -103,7 +103,7 @@ internal fun rememberPeople(typed: String, exclude: Set<String> = emptySet(), no
     val friends = rows?.filter { it.relation == "friends" }?.map { it.picked() }
     val everyone = if (q.isEmpty()) friends else (friendsMatching(friends.orEmpty(), q) + others?.takeIf { it.first == q }?.second.orEmpty()).distinctBy { it.id }
     // yourself on top, where that makes sense
-    val self = AppState.me?.active?.takeIf { withMe }?.let { PickedPerson(it.id, it.displayName, it.avatarUrl, it.username, it.verified) }
+    val self = AppState.me?.active?.takeIf { withMe }?.let { PickedPerson(it.id, com.porch.app.data.youName(it.displayName), it.avatarUrl, it.username, it.verified) }
     val you = if (self == null) emptyList() else friendsMatching(listOf(self), q)
     return PeopleFound(everyone?.filter { it.id !in exclude && it.id != me }?.let { you + it }, q.isNotEmpty() && others?.first != q && failed == null, failed)
 }
@@ -187,7 +187,7 @@ fun NewChatScreen(onBack: () -> Unit, onOpened: (String) -> Unit) {
     }
 
     var q by remember { mutableStateOf("") }
-    val found = rememberPeople(q)
+    val found = rememberPeople(q, withMe = true)
     Scaffold(topBar = { PorchTopBar(title = { BarTitle("New chat") }, navigationIcon = { BackButton(onBack) }) }) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
             NewChatBody(q, { q = it.take(40) }, found, opening, onGroup = { group = true }) { p -> open(p.id) { ChatCache.withPerson(AppState.me?.id.orEmpty(), p) } }

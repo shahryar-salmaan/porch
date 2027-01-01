@@ -50,7 +50,7 @@ internal val STAFF_ROLES = listOf(
     Pick("bots", "Bot Platform Manager", "Decides which bots may post and read (on the website)"),
     Pick("admin", "Operations Director", "Almost everything: bans, verification, staff, the audit log"),
 )
-internal fun roleLabel(role: String?) = if (role == "owner") "Founder & CEO" else STAFF_ROLES.firstOrNull { it.key == role.orEmpty() }?.label ?: role.orEmpty()
+internal fun roleLabel(role: String?) = if (role == "owner") "Owner" else STAFF_ROLES.firstOrNull { it.key == role.orEmpty() }?.label ?: role.orEmpty()
 
 /** The roles you may give someone who has [current] now; none when you can't change them. The database checks it again. */
 internal fun rolesToGive(current: String?, can: (String) -> Boolean): List<Pick> = when {

@@ -724,7 +724,7 @@ fun ChatRow(
     val unread = c.unread > 0
     val muted = isMuted(c.mutedUntil)
     ChatOptionsMenu(c.id, meId, unread = unread, mutedUntil = c.mutedUntil, onChanged = onChanged, sheetTitle = c.title, sheetAvatar = c.picture,
-        ignored = ignored.takeIf { c.requestState == "open" }, canHead = c.requestState == "open", blockId = c.otherId.takeIf { c.kind == "direct" }) { openMenu ->
+        ignored = ignored.takeIf { c.requestState == "open" }, canHead = c.requestState == "open", blockId = c.otherId.takeIf { c.kind == "direct" && !c.withMe }) { openMenu ->
         Row(
             modifier.fillMaxWidth().padding(horizontal = 8.dp).clip(RoundedCornerShape(16.dp))
                 .combinedClickable(
@@ -1029,7 +1029,8 @@ private fun OneChat(
     fun nameOf(id: String?): String? = byId[id]?.let { it.nickname ?: it.profile?.displayName }
     val other = members.firstOrNull { it.profileId != me.id }
     val kind = info?.kind ?: preview?.kind
-    val title = if (kind == "group") info?.name ?: preview?.title ?: "Group" else other?.nickname ?: other?.profile?.displayName ?: preview?.title ?: ""
+    val myself = info?.directKey == "${me.id}:${me.id}"   // the chat with yourself (197)
+    val title = if (myself) com.porch.app.data.youName(me.active?.displayName.orEmpty()) else if (kind == "group") info?.name ?: preview?.title ?: "Group" else other?.nickname ?: other?.profile?.displayName ?: preview?.title ?: ""
     val mine = byId[me.id]
     // Messages you sent that are still on their way (or didn't go): shown at once, at the end.
     // (kept in the phone's outbox, so they survive no internet and closing the app)
@@ -1077,7 +1078,7 @@ private fun OneChat(
         val missing = messages.mapNotNull { it.replyTo }.filter { it > 0 && it !in messageById && it !in extraQuotes }.distinct().take(50)
         if (missing.isNotEmpty()) runCatching { Repo.messagesByIds(chatId, missing) }.onSuccess { got -> got.forEach { extraQuotes[it.id] = it } }
     }
-    val avatarUrl = if (kind == "group") info?.avatarUrl ?: preview?.avatarUrl else other?.profile?.avatarUrl ?: preview?.avatarUrl
+    val avatarUrl = if (kind == "group") info?.avatarUrl ?: preview?.avatarUrl else if (myself) me.active?.avatarUrl else other?.profile?.avatarUrl ?: preview?.avatarUrl
     val username = other?.profile?.username ?: preview?.username
     val verified = if (kind == "group") null else other?.profile?.verified ?: preview?.verified
     val isBot = other?.profile?.isBot ?: preview?.isBot ?: false
@@ -1655,6 +1656,7 @@ private fun OneChat(
                                 if (kind != "group" && id != null && otherState == null) attempt { Repo.lastSeen(id) }.onSuccess { seenAt = it }
                             }
                             val sub = when {
+                                myself -> "Message yourself"
                                 kind == "group" && members.isNotEmpty() -> {
                                     val online = members.count { m -> m.profileId != me.id && active[m.profileId].let { it == "online" || it == "playing" } }
                                     "${members.size} members" + if (online > 0) " · $online online" else ""
@@ -1733,6 +1735,7 @@ private fun OneChat(
                         val myLastState = myLast?.let { ml ->
                             when {
                                 ml.id < 0 -> ""   // on its way
+                                myself -> null
                                 others.any { it.requestState == "open" && it.lastReadId >= ml.id } -> null   // their picture shows instead
                                 others.any { it.lastDeliveredId >= ml.id } -> "Delivered"
                                 else -> "Sent"
@@ -1812,8 +1815,8 @@ private fun OneChat(
                         }
                         item(key = "top") { if (loadingOlder) SmallLoading()
                             else if (kind == "direct" && (shown.isEmpty() || (olderDone && clearedId == 0L))) Box(if (shown.isEmpty()) Modifier.fillMaxWidth().fillParentMaxHeight(0.95f) else Modifier.fillMaxWidth().padding(top = Space.xl, bottom = Space.lg), contentAlignment = Alignment.Center) {
-                                ChatIntro(me.id, title, avatarUrl, username, verified, isBot, username?.let { u -> { onOpenProfile(u) } },
-                                    if (shown.isEmpty() && mine != null && mine.requestState == "open" && !com.porch.app.data.ViewAs.on) ({
+                                ChatIntro(me.id, title, avatarUrl, username, verified, isBot, username?.takeIf { !myself }?.let { u -> { onOpenProfile(u) } }, myself = myself, onHello =
+                                    if (!myself && shown.isEmpty() && mine != null && mine.requestState == "open" && !com.porch.app.data.ViewAs.on) ({
                                         queue(Outgoing(-System.nanoTime(), "👋", emptyList(), null, null, java.time.Instant.now().toString()))
                                     }) else null)
                             }
@@ -2084,7 +2087,7 @@ private fun OneChat(
             members.all { it.requestState == "open" } && (kind != "group" || amAdmin)
         ChatInfoScreen(
             chatId = chatId, clearedId = clearedId, meId = me.id, title = title,
-            subtitle = if (kind == "group") "${members.size} members" else username?.let { "@$it" },
+            subtitle = if (myself) "Only you can see this chat" else if (kind == "group") "${members.size} members" else username?.let { "@$it" },
             avatarUrl = avatarUrl, isGroup = kind == "group", members = members,
             other = if (kind == "group") null else other, pinnedCount = pinned.size,
             muted = isMuted(mine?.mutedUntil), mutedTill = mine?.mutedUntil?.let { mutedTill(it) }, ignored = chatIgnored,
@@ -2243,7 +2246,7 @@ private fun OneChat(
             }
         }
     }
-    if (deleteChat) ConfirmDialog("Delete conversation?", "It's cleared for you only. The others still have it.", "Delete", danger = true,
+    if (deleteChat) ConfirmDialog("Delete conversation?", if (myself) "Everything in it is cleared." else "It's cleared for you only. The others still have it.", "Delete", danger = true,
         onConfirm = {
             scope.launch {
                 attempt { Repo.clearChat(chatId) }.onSuccess { ChatCache.loaded.remove(chatId); onBack() }
@@ -2339,11 +2342,12 @@ internal fun ChatRowSkeleton() {
 /** Soft grey message shapes shown for a moment while a chat opens for the first time. */
 /** Who this chat is with, at its very start: big picture, name, how you know each other, and a hello to send with one tap. */
 @Composable
-internal fun ChatIntro(me: String, name: String, avatar: String?, username: String?, verified: String?, isBot: Boolean, onProfile: (() -> Unit)?, onHello: (() -> Unit)?) {
+internal fun ChatIntro(me: String, name: String, avatar: String?, username: String?, verified: String?, isBot: Boolean, onProfile: (() -> Unit)?, onHello: (() -> Unit)?, myself: Boolean = false) {
     val seen = remember(me, username) { username?.let { com.porch.app.ui.profile.ProfileMemory.get(me, it) } }
     val grey = MaterialTheme.colorScheme.onSurfaceVariant
     val lines = buildList {
-        if (seen?.friend == "friends") add("You're friends on Porch") else if (seen?.followsMe == true) add("Follows you")
+        if (myself) add("Keep notes, links and photos here. Only you can see them.")
+        else if (seen?.friend == "friends") add("You're friends on Porch") else if (seen?.followsMe == true) add("Follows you")
         val m = seen?.mutuals.orEmpty()
         if (m.isNotEmpty()) add("You both know ${m[0].displayName}" + when (m.size) { 1 -> ""; 2 -> " and ${m[1].displayName}"; else -> " and ${m.size - 1} others" })
     }
@@ -2354,7 +2358,7 @@ internal fun ChatIntro(me: String, name: String, avatar: String?, username: Stri
             Spacer(Modifier.width(4.dp))
             com.porch.app.ui.components.NameBadges(verified, isBot)
         }
-        if (username != null) Text("@$username", style = MaterialTheme.typography.bodyMedium, color = grey)
+        if (username != null && !myself) Text("@$username", style = MaterialTheme.typography.bodyMedium, color = grey)
         lines.forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = grey, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(top = 4.dp)) }
         Row(Modifier.padding(top = Space.lg).height(38.dp), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {   // the place stays while it loads, so nothing moves
             if (onProfile != null) com.porch.app.ui.components.ProfileButton("View profile", onProfile)
@@ -2465,7 +2469,7 @@ fun ChatOptionsMenu(
         onConfirm = { confirmBlock = false; run { Repo.setBlocked(meId, blockId, true); AppState.toast("Blocked") } },
         onDismiss = { confirmBlock = false })
     if (confirmDelete) {
-        ConfirmDialog("Delete conversation?", "It's cleared for you only. The others still have it.", "Delete", danger = true,
+        ConfirmDialog("Delete conversation?", "It's cleared for you. Anyone else in it still has it.", "Delete", danger = true,
             onConfirm = {
                 scope.launch {
                     attempt { Repo.clearChat(chatId) }

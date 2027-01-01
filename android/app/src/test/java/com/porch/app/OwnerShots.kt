@@ -35,6 +35,18 @@ class OwnerShots {
     private val nadia get() = Fake.me.copy(id = "9", username = "nadia", displayName = "Nadia Rahman")
 
     /** Porch's own emoji in names, last lines, chips and badges. The pictures are fetched first, or the photo is taken too early. */
+    /** The chat with yourself: first in New chat, and how it starts. */
+    @Test @Config(sdk = [35], qualifiers = "w360dp-h520dp-xxhdpi") fun messageYourself() {
+        Fake.signIn()
+        val me = com.porch.app.data.AppState.me!!
+        val row = com.porch.app.data.ChatSummary(id = "c", kind = "direct", otherId = me.id, otherName = "Nadia Rahman")
+        org.junit.Assert.assertTrue(row.withMe); assertEquals("Nadia Rahman (You)", row.title)
+        org.junit.Assert.assertFalse(row.copy(otherId = "someone").withMe)
+        val people = listOf(com.porch.app.ui.chats.PickedPerson(me.id, "Nadia Rahman (You)", null, "nadia"), com.porch.app.ui.chats.PickedPerson("r", "Rafi Ahmed", null, "rafi"))
+        shot("message-yourself-new") { Column(Modifier.padding(top = 12.dp)) { com.porch.app.ui.chats.NewChatBody("", {}, com.porch.app.ui.chats.PeopleFound(people, false, null), null, {}) {} } }
+        shot("message-yourself") { Column(Modifier.padding(top = 60.dp)) { com.porch.app.ui.chats.ChatIntro(me.id, "Nadia Rahman (You)", null, "nadia", null, false, null, null, myself = true) } }
+    }
+
     /** Somebody opened a group chat's secret link. */
     @Test @Config(sdk = [35], qualifiers = "w360dp-h420dp-xxhdpi") fun groupLink() {
         val g = com.porch.app.data.LinkedChat("ab12ab12ab12ab12ab12", "Weekend trips", null, false, 12)
