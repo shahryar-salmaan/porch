@@ -1,3 +1,4 @@
+import './Steed.css';
 import { starPath } from '../lib/looks.js';
 import { Drawing } from './ShopFrame.jsx';
 
@@ -10,7 +11,14 @@ export const effectSpot = (i) => ({ x: (i * 75.488 + 7) % 100, y: (i * 56.984 + 
 export default function ShopEffect({ item, tall }) {
   const n = (COUNT[item.style] || 0) * (tall ? 2 : 1);
   // things with their own drawing (update 115), such as a petal and a flower: layers with the same g belong together
-  const things = item.art ? [...new Set(item.art.map((l) => l.g || 0))].sort().map((g) => item.art.filter((l) => (l.g || 0) === g)) : null;
+  const things = item.art ? [...new Set(item.art.map((l) => l.g || 0))].sort((a, b) => a - b).map((g) => item.art.filter((l) => (l.g || 0) === g)) : null;
+  if (item.style === 'steed') {
+    return (
+      <span className={`cover-effect steed ${tall ? 'tall' : ''}`} aria-hidden="true">
+        <span>{things?.map((layers, i) => <Drawing key={i} layers={layers} className={`ink${i}`} />)}</span>
+      </span>
+    );
+  }
   return (
     <span className={`cover-effect fx-${item.style} ${tall ? 'tall' : ''} ${things ? 'drawn' : ''}`} aria-hidden="true">
       {Array.from({ length: n }, (_, i) => {
