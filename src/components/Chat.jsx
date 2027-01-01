@@ -31,6 +31,7 @@ import { QuietLine } from './MyStatus.jsx';
 import { ask, showError, toast, toastAction } from '../lib/feedback.jsx';
 import { Icon } from './Icons.jsx';
 import { MentionList } from './Mentions.jsx';
+import { fitting, latelyFirst, typingName, withoutName } from '../lib/mentioning.js';
 import { PhotoViewer } from './PhotoViewer.jsx';
 import { ChatVideo } from './Video.jsx';
 import { tapOrTwice } from '../lib/doubleTap.js';
@@ -79,7 +80,7 @@ import { leaveWords } from '../lib/groupPowers.js';
 import { ShopItemSheet } from './CoinShop.jsx';
 import { loadShop as fetchShop } from '../lib/shop.js';
 import { sameSiteHash, tokenize } from '../lib/richText.js';
-import { plainNames, useMentionNames } from '../lib/mentionNames.js';
+import { mentionName, plainNames, useMentionNames } from '../lib/mentionNames.js';
 import { Emoji, emojify } from '../lib/emoji.jsx';
 
 const EmojiPicker = lazyPage(() => import('./EmojiPicker.jsx'), 'EmojiPicker'); // all the emoji: only when opened
@@ -295,7 +296,7 @@ export function ChatList({ section }) {
               ? { id: null, display_name: c.name, avatar_url: c.avatar_url }
               : { id: c.other_id, display_name: c.other_name, avatar_url: c.other_avatar };
             const news = c.last_kind === 'system' && timerNews(c.last_body);
-            const said = news ? timerWords(news, c.last_sender === me.id, t) : plainNames(rowWords(c, t));
+            const said = news ? timerWords(news, c.last_sender === me.id, t) : plainNames(rowWords(c, t), true);
             const preview = said && c.last_sender === me.id && c.last_kind !== 'system' ? `${t('youPrefix')}${said}`
               : said && c.last_sender_name ? `${c.last_sender_name.split(' ')[0]}: ${said}` : said;
             const unread = Number(c.unread) > 0;
@@ -314,7 +315,7 @@ export function ChatList({ section }) {
                   {c.last_message_at && <span className="chat-when">{listTime(c.last_message_at)}</span>}
                   </div>
                   <div className="chat-preview">
-                    <span className="ellipsis">{draft ? <><b className="draft-sign">{t('draftSign')}</b> {plainNames(draft)}</> : c.last_kind === 'temporary' && <Icon name="timer" size={14} className="timer-sign" />}{!draft && (preview || (c.kind === 'group' ? t('membersCount', { n: Number(c.member_count) }) : ''))}</span>
+                    <span className="ellipsis">{draft ? <><b className="draft-sign">{t('draftSign')}</b> {plainNames(draft, true)}</> : c.last_kind === 'temporary' && <Icon name="timer" size={14} className="timer-sign" />}{!draft && (preview || (c.kind === 'group' ? t('membersCount', { n: Number(c.member_count) }) : ''))}</span>
                     <span className="chat-end">
                       {unread ? <span className={`unread-dot ${muted ? 'quiet' : ''}`} aria-label={t('unreadCount', { n: Number(c.unread) })} />
                         : c.last_seen && <span className="chat-seen" role="img" aria-label={t('seen')} title={t('seen')}><Avatar profile={{ ...pic, id: null }} size={16} /></span>}
@@ -488,6 +489,8 @@ function OneChat({ chatId }) {
     [members, formerMembers],
   );
   const byId = useMemo(() => Object.fromEntries(messages.map((m) => [m.id, m])), [messages]);
+  // who wrote last: first in the list when writing "@"
+  const lately = useMemo(() => [...new Set(messages.slice(-80).reverse().map((m) => m.sender_id).filter(Boolean))], [messages]);
   // Replies to messages older than what's loaded: fetch those few so the quote still shows.
   const [extraQuotes, setExtraQuotes] = useState({});
   useEffect(() => {
@@ -1375,6 +1378,7 @@ function OneChat({ chatId }) {
           key={editing?.id || chatId}
           draftKey={editing ? null : [me.id, chatId, !chat.disappearing_seconds]}
           members={members.filter((x) => x.profile.id !== me.id).map((x) => x.profile)}
+          lately={lately}
           replyTo={replyTo}
           replySender={replyTo ? memberById[replyTo.sender_id]?.profile : null}
           editing={editing}
@@ -1421,8 +1425,11 @@ function OneChat({ chatId }) {
 function Body({ text, members, shortLinks = false }) {
   const byName = new Map(Object.values(members).map((m) => [m.profile.username, m.profile.display_name]));
   return tokenize(text).map((part, i) => {
-    if (part.type === 'mention' && byName.has(part.username)) return <a key={i} className="mention" href={`#/u/${encodeURIComponent(part.username)}`}>{emojify(byName.get(part.username) || part.value)}</a>;
     if (part.type === 'mention' && part.username === 'everyone') return <span key={i} className="mention">{part.value}</span>;
+    if (part.type === 'mention') {   // "@Name", whoever it is and whatever their username
+      const name = byName.get(part.username) || mentionName(part.username);
+      if (name) return <a key={i} className="mention" href={`#/u/${encodeURIComponent(part.username)}`}>{emojify(`@${name}`)}</a>;
+    }
     if (part.type === 'tag') return <a key={i} className="msg-link" href={`#/tag/${encodeURIComponent(part.tag)}`}>{part.value}</a>;
     if (part.type === 'url') {
       const inside = sameSiteHash(part.value) || porchPlace(part.value);
@@ -1622,7 +1629,7 @@ function Message({ m: msg, removes = false, info = false, pick = null, onPick, o
               {replied.image_url && !replied.deleted_at && <QuoteThumb ref_={replied.image_url} viewer={replied.expires_at ? null : meId} />}
               <span className="quote-text">
                 <strong>{repliedSender?.display_name || ''}</strong>
-                <span>{replied.deleted_at ? t('messageDeleted') : sharedPostId(replied.body) ? t('sharedAPost') : sharedProfileName(replied.body) ? `@${sharedProfileName(replied.body)}` : plainNames(replied.body) || (replied.audio_url ? t('voiceMessage') : (replied.additional_image_urls?.length ? t('nPhotos', { n: replied.additional_image_urls.length + 1 }) : isSticker(replied.image_url) ? t('sticker') : t('photo')))}</span>
+                <span>{replied.deleted_at ? t('messageDeleted') : sharedPostId(replied.body) ? t('sharedAPost') : sharedProfileName(replied.body) ? `@${sharedProfileName(replied.body)}` : plainNames(replied.body, true) || (replied.audio_url ? t('voiceMessage') : (replied.additional_image_urls?.length ? t('nPhotos', { n: replied.additional_image_urls.length + 1 }) : isSticker(replied.image_url) ? t('sticker') : t('photo')))}</span>
               </span>
             </button>
           )}
@@ -1969,9 +1976,14 @@ function TrayPhoto({ file, onRemove }) {
   );
 }
 
-function Composer({ members, replyTo, replySender, editing, onCancel, onTyping, onSend, quick, textOnly, timer, onTimer, allowEveryone, onPoll, onEditLast, typeAgain, draftKey }) {
+function Composer({ members, lately, replyTo, replySender, editing, onCancel, onTyping, onSend, quick, textOnly, timer, onTimer, allowEveryone, onPoll, onEditLast, typeAgain, draftKey }) {
   const t = useT();
   const [text, setText] = useState(() => editing?.body || (draftKey?.[2] ? draftOf(...draftKey) : ''));
+  // writing an @name: where the cursor is, which one is marked, and the names chosen from the list
+  const [cursor, setCursor] = useState(0);
+  const [active, setActive] = useState(0);
+  const [closedAt, setClosedAt] = useState(-1);
+  const chosen = useRef(new Set());
   const [draftMe, draftChat, keepsDraft] = draftKey || [];
   useEffect(() => { if (draftChat) keepDraft(draftMe, draftChat, keepsDraft ? text : ''); }, [draftMe, draftChat, keepsDraft, text]);
   const [files, setFiles] = useState([]); // photos waiting to be sent, up to ten in one message
@@ -2038,18 +2050,36 @@ function Composer({ members, replyTo, replySender, editing, onCancel, onTyping, 
   const keepKeyboard = (e) => { if (document.activeElement === inputRef.current) e.preventDefault(); };
 
   // @mention suggestions while typing a name
-  const match = /(^|\s)@([a-z0-9._-]*)$/i.exec(text);
-  const mentionQuery = match?.[2].toLowerCase();
-  const suggestions = mentionQuery === undefined ? [] : members.filter((p) =>
-    (!allowEveryone || p.username !== 'everyone')
-    && (p.username.startsWith(mentionQuery) || p.display_name.toLowerCase().startsWith(mentionQuery))).slice(0, 6);
-  if (allowEveryone && mentionQuery !== undefined && 'everyone'.startsWith(mentionQuery)) {
+  const typed = typingName(text, cursor);
+  const mentionQuery = typed === null || closedAt === cursor || chosen.current.has(typed.toLowerCase()) ? null : typed;
+  const suggestions = mentionQuery === null ? [] : fitting(mentionQuery, latelyFirst(members.filter((p) => !allowEveryone || p.username !== 'everyone'), lately));
+  if (allowEveryone && mentionQuery !== null && 'everyone'.startsWith(mentionQuery.toLowerCase())) {
     suggestions.unshift({ id: 'chat-everyone', username: 'everyone', display_name: t('mentionEveryone') });
+  }
+  const activeOne = Math.min(active, suggestions.length - 1);
+
+  function moveCursor(at) {
+    setCursor(at);
+    requestAnimationFrame(() => { inputRef.current?.focus(); inputRef.current?.setSelectionRange(at, at); });
   }
 
   function pickMention(p) {
-    setText(text.replace(/@([a-z0-9._-]*)$/i, `@${p.username} `));
-    inputRef.current?.focus();
+    const start = cursor - mentionQuery.length - 1;
+    chosen.current.add(p.username.toLowerCase());
+    setText(`${text.slice(0, start)}@${p.username} ${text.slice(cursor).replace(/^ /, '')}`);
+    moveCursor(start + p.username.length + 2);
+  }
+
+  // The list of people takes the arrows, Enter and Escape while it is open.
+  function mentionKey(e) {
+    if (!suggestions.length) return false;
+    if (e.key === 'ArrowDown') setActive((activeOne + 1) % suggestions.length);
+    else if (e.key === 'ArrowUp') setActive((activeOne - 1 + suggestions.length) % suggestions.length);
+    else if (e.key === 'Tab' || (e.key === 'Enter' && !e.shiftKey && window.matchMedia('(pointer: fine)').matches)) pickMention(suggestions[activeOne]);
+    else if (e.key === 'Escape') setClosedAt(cursor);
+    else return false;
+    e.preventDefault();
+    return true;
   }
 
   async function submit(e) {
@@ -2088,7 +2118,7 @@ function Composer({ members, replyTo, replySender, editing, onCancel, onTyping, 
         </div>
       )}
       {suggestions.length > 0 && (
-        <MentionList people={suggestions} query={mentionQuery} onPick={pickMention} />
+        <MentionList people={suggestions} query={mentionQuery} active={window.matchMedia('(pointer: fine)').matches ? activeOne : -1} onPick={pickMention} />
       )}
       {/* While recording, the message box stays underneath, out of sight, so the finger on the microphone keeps its place. */}
       <div className={`composer-under ${voice.on ? 'recording' : ''}`}>
@@ -2121,10 +2151,18 @@ function Composer({ members, replyTo, replySender, editing, onCancel, onTyping, 
             value={text}
             maxLength={4000}
             onChange={(e) => {
-              setText(e.target.value);
-              onTyping(e.target.value.trim() !== '');
+              const at = e.target.selectionStart ?? e.target.value.length;
+              // Backspace right behind a whole name takes all of it
+              const cut = withoutName(text, e.target.value, at, (u) => chosen.current.has(u));
+              setText(cut ? cut.text : e.target.value);
+              if (cut) moveCursor(cut.cursor); else setCursor(at);
+              setActive(0);
+              setClosedAt(-1);
+              onTyping((cut ? cut.text : e.target.value).trim() !== '');
             }}
+            onSelect={(e) => setCursor(e.target.selectionStart ?? 0)}
             onKeyDown={(e) => {
+              if (mentionKey(e)) return;
               if (e.key === 'Enter' && !e.shiftKey && window.matchMedia('(pointer: fine)').matches) submit(e);
               // Up in an empty box: edit your last message. Escape: leave it as it was.
               else if (e.key === 'ArrowUp' && !text && !files.length && !editing && !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey) { if (onEditLast()) e.preventDefault(); }

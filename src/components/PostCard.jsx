@@ -2,7 +2,7 @@ import { useHoverOpen } from '../lib/hoverOpen.js';
 import ListLoading from './ListLoading.jsx';
 import { usePin } from '../lib/pins.js';
 import { LinkCard } from './LinkCard.jsx';
-import { Fragment, useCallback, useEffect, useRef, useState, Suspense } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, Suspense } from 'react';
 import { useDismiss } from '../lib/useDismiss.js';
 import { noteFollow } from '../lib/friends.js';
 import { supabase } from '../supabase.js';
@@ -674,6 +674,8 @@ function Comments({ postId, postAuthor, authorName, onChanged, write = false }) 
   const { me, version, can } = useApp();
   const t = useT();
   const [items, setItems] = useState(null);
+  // who commented, the last one first: offered first when writing "@"
+  const people = useMemo(() => (items || []).map((c) => c.author).filter((a) => a && a.id !== me.id).reverse().filter((a, n, all) => all.findIndex((x) => x.id === a.id) === n).slice(0, 12), [items, me.id]);
   const [text, setText] = useState('');
   // a photo to go with the comment you're writing: { file, url }
   const [photo, setPhoto] = useState(null);
@@ -961,6 +963,7 @@ function Comments({ postId, postAuthor, authorName, onChanged, write = false }) 
         <MentionInput
           as="input"
           ref={inputRef}
+          nearby={people}
           className="grow"
           placeholder={replyTo ? t('writeReply') : t('writeComment')}
           value={text}

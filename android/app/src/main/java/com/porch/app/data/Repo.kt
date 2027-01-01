@@ -67,6 +67,9 @@ object Repo {
         put("p_key", key)
         putJsonArray("p_items") { items.forEach { (id, data, rev) -> add(buildJsonObject { put("id", id); put("data", data); put("rev", rev) }) } }
     }).decodeAs()
+    suspend fun browserCodeStart(lock: String, proof: String): JsonObject = db.rpc("browser_code_start", buildJsonObject { put("p_lock", lock); put("p_proof", proof) }).decodeAs()
+    suspend fun browserCodeOpen(proof: String): JsonObject = db.rpc("browser_code_open", buildJsonObject { put("p_proof", proof) }).decodeAs()
+    suspend fun browserCodeChange(key: String, lock: String, proof: String): Boolean = db.rpc("browser_code_change", buildJsonObject { put("p_key", key); put("p_lock", lock); put("p_proof", proof) }).decodeAs()
     suspend fun browserStop() { db.rpc("browser_sync_stop") }
 
     // ------------------------------------------------------------ auth

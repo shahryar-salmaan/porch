@@ -56,6 +56,16 @@ class VideoShots {
         }
     }
 
+    @Test fun controls() {
+        for ((name, held) in listOf("video-controls" to false, "video-controls-held" to true)) shot(name) {
+            Box(Modifier.fillMaxSize().background(sky)) {
+                com.porch.app.ui.components.RoundButton(com.porch.app.ui.components.PorchIcons.Close, "Close", Modifier.padding(8.dp)) {}
+                com.porch.app.ui.components.RoundButton(com.porch.app.ui.components.PorchIcons.Download, "Save video", Modifier.align(androidx.compose.ui.Alignment.TopEnd).padding(8.dp), far = if (held) 0.6f else null) {}
+                com.porch.app.ui.components.VideoControls({ 0.37f }, 14, held, quiet = held, Modifier.align(androidx.compose.ui.Alignment.BottomCenter), {}, {}, {})
+            }
+        }
+    }
+
     @Test fun onItsWay() {
         val cover = java.io.File.createTempFile("cover", ".jpg").apply { outputStream().use { Bitmap.createBitmap(720, 1280, Bitmap.Config.ARGB_8888).apply { eraseColor(android.graphics.Color.rgb(60, 80, 110)) }.compress(Bitmap.CompressFormat.JPEG, 80, it) } }
         val p = com.porch.app.data.Pending(-5, "c", "me", photoPath = cover.path, createdAt = "2026-12-26T10:00:00Z", video = com.porch.app.data.PendingVideo("content://x", 40_000, 720, 1280, true, 0, 24_000, 0, true, seconds = 24))

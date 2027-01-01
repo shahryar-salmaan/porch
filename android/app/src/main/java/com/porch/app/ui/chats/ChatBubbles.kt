@@ -387,8 +387,10 @@ fun MessageBubble(
                                 .then(click),
                         ) {
                             Column(
-                                (if (onlyLink) Modifier.padding(4.dp) else Modifier.padding(start = 13.dp + (worn?.left ?: 0.dp), end = 13.dp + (worn?.right ?: 0.dp), top = 8.dp, bottom = 8.dp))
+                                (if (onlyLink) Modifier.padding(4.dp) else Modifier.padding(horizontal = 13.dp + (worn?.beside ?: 0.dp), vertical = 8.dp))
                                     .then(if (photoInBubble) Modifier.width(ChatPhotoWidth) else Modifier),
+                                // a short word in a bubble that can't get smaller stands in its middle
+                                horizontalAlignment = if (worn != null && link == null && !photoInBubble) Alignment.CenterHorizontally else Alignment.Start,
                             ) {
                                 if (deleted) {
                                     Text("Message deleted", style = MaterialTheme.typography.bodyMedium.copy(fontStyle = FontStyle.Italic))
@@ -405,7 +407,7 @@ fun MessageBubble(
                                     )
                                     // A message that is only a link is its card; otherwise the words, then the card.
                                     if (m.body.isNotBlank() && !onlyLink) com.porch.app.ui.components.HugLines { onLayout ->
-                                        RichText(m.body, onMention = onOpenProfile, onTextLayout = onLayout, linkColor = LocalContentColor.current, mentionColor = LocalContentColor.current, onPostLink = onOpenPost,
+                                        RichText(m.body, onMention = onOpenProfile, onTextLayout = onLayout, linkColor = LocalContentColor.current, mentionColor = LocalContentColor.current, chat = true, onPostLink = onOpenPost,
                                             style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp, lineHeight = 21.sp), shortLinks = true)
                                     }
                                     if (link != null) com.porch.app.ui.components.ChatLinkCard(link, LocalContentColor.current,
@@ -548,7 +550,7 @@ private fun QuotedLine(q: Message, name: String?, mine: Boolean, onOpen: (() -> 
         deleted -> "Message deleted"
         com.porch.app.ui.components.sharedPostId(q.body) != null -> "Shared a post"
         com.porch.app.ui.components.sharedProfileName(q.body) != null -> "@${com.porch.app.ui.components.sharedProfileName(q.body)}"
-        q.body.isNotBlank() -> com.porch.app.data.MentionNames.plain(q.body)
+        q.body.isNotBlank() -> com.porch.app.data.MentionNames.plain(q.body, chat = true)
         q.audioUrl != null -> "Voice message"
         q.photoUrls.size > 1 -> "${q.photoUrls.size} photos"
         Stickers.isSticker(q.imageUrl) -> "Sticker"
@@ -669,7 +671,9 @@ fun MessageSheet(
         Spacer(Modifier.height(Space.sm))
         Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = RoundedCornerShape(18.dp), modifier = Modifier.padding(horizontal = Space.lg)) {
             Column {
-                SheetAction(PorchIcons.Reply, "Reply") { close(onReply) }
+                // What already stood in the bar isn't said again here: a short list, whole above the keyboard too.
+                val inBar = actionsOnly && !com.porch.app.data.ViewAs.on
+                if (!inBar) SheetAction(PorchIcons.Reply, "Reply") { close(onReply) }
                 if (onPin != null) SheetAction(PorchIcons.Pin, if (pinned) "Unpin message" else "Pin message") { close(onPin) }
                 val link = remember(m.body) { com.porch.app.data.LinkPreviews.firstLink(m.body) }
                 val onlyLink = link != null && com.porch.app.data.LinkPreviews.isOnlyLink(m.body)
@@ -677,13 +681,13 @@ fun MessageSheet(
                     val uri = androidx.compose.ui.platform.LocalUriHandler.current
                     SheetAction(PorchIcons.Globe, "Open link") { close { runCatching { uri.openUri(link) } } }
                 }
-                if (m.body.isNotBlank()) SheetAction(PorchIcons.Copy, if (onlyLink) "Copy link" else "Copy text") { close(onCopy) }
-                if (onForward != null && m.canBeForwarded()) SheetAction(PorchIcons.Forward, "Forward") { close(onForward) }
+                if (!inBar && m.body.isNotBlank()) SheetAction(PorchIcons.Copy, if (onlyLink) "Copy link" else "Copy text") { close(onCopy) }
+                if (!inBar && onForward != null && m.canBeForwarded()) SheetAction(PorchIcons.Forward, "Forward") { close(onForward) }
                 if (onSelect != null && canBePicked(m)) SheetAction(PorchIcons.SquareCheck, "Select messages") { close(onSelect) }
                 if (onInfo != null) SheetAction(PorchIcons.Info, "Message info") { close(onInfo) }
                 // Add a photo or sticker to your stickers
                 val porchSticker = m.imageUrl?.let { Stickers.isSticker(it) && Stickers.isPorch(Stickers.nameOf(it)) } == true
-                if (m.imageUrl != null && m.additionalImageUrls.isEmpty() && !porchSticker) {
+                if (m.imageUrl != null && m.video == null && m.additionalImageUrls.isEmpty() && !porchSticker) {
                     var adding by remember(m.id) { mutableStateOf(false) }
                     val sticker = Stickers.isSticker(m.imageUrl)
                     SheetAction(PorchIcons.React,
@@ -699,7 +703,8 @@ fun MessageSheet(
                     }
                 }
                 // Save a photo straight from here (also in the photo viewer)
-                m.imageUrl?.takeIf { !Stickers.isSticker(it) }?.let { ref ->
+                m.video?.let { SaveVideoRow(it) { close {} } }
+                m.imageUrl?.takeIf { m.video == null && !Stickers.isSticker(it) }?.let { ref ->
                     val context = androidx.compose.ui.platform.LocalContext.current
                     var saving by remember(ref) { mutableStateOf(false) }
                     SheetAction(PorchIcons.Download,
@@ -736,8 +741,9 @@ fun MessageSheet(
                         }
                     }
                 }
-                if (mine && onRemove == null && !m.forwarded && m.body.isNotBlank() && m.poll == null && m.coins == null && m.call == null) SheetAction(PorchIcons.Edit, "Edit") { close(onEdit) }
-                if (onRemove != null) SheetAction(PorchIcons.Trash, "Remove for everyone", danger = true) { close(onRemove) }
+                if (!inBar && mine && onRemove == null && !m.forwarded && m.body.isNotBlank() && m.poll == null && m.coins == null && m.call == null) SheetAction(PorchIcons.Edit, "Edit") { close(onEdit) }
+                if (inBar && (mine || onRemove != null)) Unit
+                else if (onRemove != null) SheetAction(PorchIcons.Trash, "Remove for everyone", danger = true) { close(onRemove) }
                 else if (mine) SheetAction(PorchIcons.Trash, "Unsend", danger = true) { close(onDelete) }
                 if (!mine) SheetAction(PorchIcons.Flag, "Report", danger = true) { close(onReport) }
             }
@@ -749,6 +755,18 @@ fun MessageSheet(
     } else com.porch.app.ui.components.ModalBottomSheet(
         onDismissRequest = onDismiss, sheetState = state, containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
     ) { content() }
+}
+
+/** A video is saved as a video: this used to offer "Save photo" and kept only its cover. */
+@Composable
+private fun SaveVideoRow(video: com.porch.app.data.VideoRef, onPressed: () -> Unit) {
+    if (!com.porch.app.ui.components.VideoSave.can(video)) return
+    val save = com.porch.app.ui.components.rememberVideoSave(video)
+    val going = video.name in com.porch.app.ui.components.VideoSave.far
+    SheetAction(PorchIcons.Download, if (going) "Saving video…" else "Save video", enabled = !going) {
+        save()
+        if (android.os.Build.VERSION.SDK_INT >= 29) onPressed()   // before that the phone may ask first, and this has to hear the answer
+    }
 }
 
 @Composable

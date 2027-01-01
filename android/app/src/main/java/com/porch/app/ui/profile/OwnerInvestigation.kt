@@ -445,7 +445,7 @@ private fun MediaFound(media: List<InvestigatedMedia>?, done: Boolean, onPhoto: 
                         .background(MaterialTheme.colorScheme.surfaceContainerHighest).clickable(enabled = url != null, onClick = onOpen))
                     val film = m.video
                     if (film == null) Shown(Modifier.weight(1f)) { url?.let(onPhoto) }
-                    else Box(Modifier.weight(1f)) { com.porch.app.ui.components.VideoCard(film, url) { open -> Shown(Modifier.fillMaxWidth(), open) } }
+                    else Box(Modifier.weight(1f)) { com.porch.app.ui.components.VideoCard(film, url, save = false) { open -> Shown(Modifier.fillMaxWidth(), open) } }
                 }
                 repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
             }

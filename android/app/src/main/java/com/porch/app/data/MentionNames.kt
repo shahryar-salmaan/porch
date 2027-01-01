@@ -34,7 +34,7 @@ object MentionNames {
     }
 
     /** The words with names instead of usernames, for one line of text (the chats list, a quoted message). */
-    fun plain(text: String): String = if ('@' !in text) text else MENTION.replace(text) { m -> of(m.groupValues[1]) ?: m.value }
+    fun plain(text: String, chat: Boolean = false): String = if ('@' !in text) text else MENTION.replace(text) { m -> of(m.groupValues[1])?.let { if (chat) "@$it" else it } ?: m.value }
 
     private fun ask(me: String, u: String) {
         if (u == "everyone" || whose == me && u in asked) return

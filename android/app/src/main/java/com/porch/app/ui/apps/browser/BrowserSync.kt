@@ -27,6 +27,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.boolean
+import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -35,14 +36,18 @@ import kotlinx.serialization.json.long
 /** What the server says and keeps; a pretend one in the tests. */
 internal interface SyncServer {
     suspend fun get(after: Long): JsonObject
-    suspend fun start(lock: String): JsonObject
+    suspend fun start(lock: String, proof: String): JsonObject
+    suspend fun open(proof: String): JsonObject
+    suspend fun change(key: String, lock: String, proof: String): Boolean
     suspend fun put(key: String, items: List<SyncItem>): JsonObject
     suspend fun stop()
 }
 @Serializable internal data class SyncItem(val id: String, val data: String, val rev: Long)
 internal object PorchServer : SyncServer {
     override suspend fun get(after: Long) = Repo.browserGet(after)
-    override suspend fun start(lock: String) = Repo.browserStart(lock)
+    override suspend fun start(lock: String, proof: String) = Repo.browserCodeStart(lock, proof)
+    override suspend fun open(proof: String) = Repo.browserCodeOpen(proof)
+    override suspend fun change(key: String, lock: String, proof: String) = Repo.browserCodeChange(key, lock, proof)
     override suspend fun put(key: String, items: List<SyncItem>) = Repo.browserPut(key, items.map { Triple(it.id, it.data, it.rev) })
     override suspend fun stop() = Repo.browserStop()
 }
@@ -59,8 +64,10 @@ internal interface Crumbs {
 @Serializable private data class Shared(val engine: String, val block: Boolean, val allowed: List<String>, val saveData: Boolean, val dark: Boolean, val textSize: Int, val keepHistory: Boolean, val keepTabs: Boolean, val porchLinks: Boolean)
 private fun BrowserKept.shared() = Shared(engine, block, allowed, saveData, dark, textSize, keepHistory, keepTabs, porchLinks)
 
-/** Off: nobody started it. Elsewhere: another phone did, and this one needs the password once. */
+/** Off: nobody started it. Elsewhere: another phone did, and this one needs the code once. */
 internal enum class SyncStage { Unknown, Off, Elsewhere, On, Closed }
+/** How a code or password did: [left] tries before it has to wait, or [wait] minutes. */
+internal data class Tried(val ok: Boolean, val left: Int? = null, val wait: Int? = null)
 
 /**
  * The same Browser on all your phones. It asks when the Browser opens and sends what changed when something important
@@ -70,7 +77,9 @@ internal class BrowserSync(private val store: BrowserStore, private val vault: B
     var stage by mutableStateOf(if (vault.kept.sync != null) SyncStage.On else SyncStage.Unknown); private set
     var busy by mutableStateOf(false); private set
     var last by mutableStateOf(0L); private set
-    /** The other phone's lock, until the password opens it. */
+    /** Six digits open it; false: a long password from before database update 189. */
+    var byCode by mutableStateOf(true); private set
+    /** The other phone's lock, until the code opens it. */
     private var lock: Pair<String, String>? = null
     private val one = Mutex()
     private var asked = 0L
@@ -107,7 +116,8 @@ internal class BrowserSync(private val store: BrowserStore, private val vault: B
             if (r["on"]?.jsonPrimitive?.boolean == false) { stage = if (s != null) SyncStage.On else SyncStage.Closed; return }
             val key = r["key"]?.jsonPrimitive?.content
             if (key == null) { if (s != null) leave(); stage = SyncStage.Off; return }
-            if (s == null || s.keyId != key) { if (s != null) leave(); lock = key to r.getValue("lock").jsonPrimitive.content; stage = SyncStage.Elsewhere; return }
+            r["lock"]?.jsonPrimitive?.content?.let { byCode = Locks.isCode(it) }
+            if (s == null || s.keyId != key) { if (s != null) leave(); elsewhere(key, r.getValue("lock").jsonPrimitive.content); return }
             take(r.getValue("items").jsonArray.map { json.decodeFromJsonElement(SyncItem.serializer(), it) })
             more = r["more"]?.jsonPrimitive?.boolean == true
         }
@@ -116,20 +126,34 @@ internal class BrowserSync(private val store: BrowserStore, private val vault: B
     /** Turned off or started again on another phone: what is here stays here, on its own. */
     private fun leave() { vault.change { it.copy(sync = null) }; stage = SyncStage.Off }
 
-    /** Starts it with a new password. False: another phone was first, and its password is needed. */
-    suspend fun begin(password: String): Boolean = one.withLock {
+    /** Starts it with a new code. False: another phone was first, and its code is needed. */
+    suspend fun begin(code: String): Boolean = one.withLock {
         val key = Locks.bytes(32)
-        val mine = withContext(Dispatchers.Default) { Locks.lockKey(key, password) }
-        val r = server.start(mine)
-        val stands = r.getValue("lock").jsonPrimitive.content; val id = r.getValue("key").jsonPrimitive.content
-        if (stands != mine) { lock = id to stands; stage = SyncStage.Elsewhere; return@withLock false }
-        on(id, key); true
+        val mine = withContext(Dispatchers.Default) { Locks.lockCode(key, code) }
+        val r = server.start(mine.lock, mine.proof)
+        val id = r.getValue("key").jsonPrimitive.content
+        if (!r.getValue("mine").jsonPrimitive.boolean) { elsewhere(id, r.getValue("lock").jsonPrimitive.content); return@withLock false }
+        byCode = true; on(id, key); true
     }
-    /** The password of the other phone. False: it isn't that one. */
-    suspend fun join(password: String): Boolean = one.withLock {
-        val (id, l) = lock ?: return@withLock false
-        val key = withContext(Dispatchers.Default) { Locks.openKey(l, password) } ?: return@withLock false
-        on(id, key); true
+    private fun elsewhere(id: String, shown: String) { lock = id to shown; byCode = Locks.isCode(shown); stage = SyncStage.Elsewhere }
+    /** The code (or, from before, the password) of the other phone. */
+    suspend fun join(secret: String): Tried = one.withLock {
+        val (id, l) = lock ?: return@withLock Tried(false)
+        if (!Locks.isCode(l)) {
+            val key = withContext(Dispatchers.Default) { Locks.openKey(l, secret) } ?: return@withLock Tried(false)
+            on(id, key); return@withLock Tried(true)
+        }
+        val (proof, opens) = withContext(Dispatchers.Default) { Locks.knowing(l, secret) } ?: return@withLock Tried(false)
+        val r = server.open(proof)
+        val whole = r["lock"]?.jsonPrimitive?.content ?: return@withLock Tried(false, r["left"]?.jsonPrimitive?.int, r["wait"]?.jsonPrimitive?.int)
+        val key = opens(whole) ?: return@withLock Tried(false)
+        on(r.getValue("key").jsonPrimitive.content, key); Tried(true)
+    }
+    /** Another code, or six digits instead of a password. What is kept stays, and the other phones go on without typing it. */
+    suspend fun change(code: String): Boolean = one.withLock {
+        val s = vault.kept.sync ?: return@withLock false
+        val next = withContext(Dispatchers.Default) { Locks.lockCode(Locks.back(s.key), code) }
+        server.change(s.keyId, next.lock, next.proof).also { if (it) byCode = true }
     }
     private suspend fun on(id: String, key: ByteArray) {
         vault.change { it.copy(sync = SyncState(id, Locks.text(key), Locks.text(Locks.bytes(9)))) }

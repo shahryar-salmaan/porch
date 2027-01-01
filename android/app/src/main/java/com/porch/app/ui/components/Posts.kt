@@ -28,6 +28,7 @@ import androidx.compose.foundation.content.consume
 import androidx.compose.foundation.content.contentReceiver
 import androidx.compose.foundation.content.hasMediaType
 import androidx.compose.foundation.text.input.maxLength
+import androidx.compose.foundation.text.input.then
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -143,6 +144,8 @@ fun RichText(
     onPostLink: ((Long) -> Unit)? = null,
     /** Chats: show "site.com/page", not the whole address. */
     shortLinks: Boolean = false,
+    /** In a message an @name is "@Name", bold, without a patch, like Messenger's (the owner's wish, 1 Jan 2027). */
+    chat: Boolean = false,
 ) {
     val context = LocalContext.current
     val uri = LocalUriHandler.current
@@ -151,9 +154,9 @@ fun RichText(
     // an @username shows the person's name; the username stays in the text itself
     val who = remember(text) { tokenRegex.findAll(text).mapNotNull { it.groups[1]?.value }.distinct().toList() }
     val called = if (who.isEmpty()) emptyMap() else who.associateWith { com.porch.app.data.MentionNames.of(it) }
-    val annotated: AnnotatedString = remember(text, linkColor, mentionColor, shortLinks, style.fontWeight, called) {
+    val annotated: AnnotatedString = remember(text, linkColor, mentionColor, shortLinks, style.fontWeight, called, chat) {
         // a little heavier than the words around it, never lighter (short posts are already bold)
-        val weight = FontWeight(maxOf(FontWeight.SemiBold.weight, style.fontWeight?.weight ?: 0))
+        val weight = FontWeight(maxOf((if (chat) FontWeight.Bold else FontWeight.SemiBold).weight, style.fontWeight?.weight ?: 0))
         val accent = SpanStyle(color = mentionColor, fontWeight = weight)
         buildAnnotatedString {
             var last = 0
@@ -162,9 +165,9 @@ fun RichText(
                 append(text.substring(last, m.range.first))
                 val mention = m.groups[1]?.value
                 if (mention != null) {
-                    val shown = called[mention] ?: m.value
-                    if (text.getOrNull(m.range.first - 1) == ' ') spaces += length - 1
-                    if (text.getOrNull(m.range.last + 1) == ' ') spaces += length + shown.length
+                    val shown = called[mention]?.let { if (chat) "@$it" else it } ?: m.value
+                    if (!chat && text.getOrNull(m.range.first - 1) == ' ') spaces += length - 1
+                    if (!chat && text.getOrNull(m.range.last + 1) == ' ') spaces += length + shown.length
                     if (mention.equals(EVERYONE, ignoreCase = true)) {   // nobody's profile
                         pushStringAnnotation(EVERYONE, ""); pushStyle(accent); append(m.value); pop(); pop()
                     } else withLink(LinkAnnotation.Clickable("m:$mention", TextLinkStyles(accent)) { openProfile(mention.lowercase()) }) { append(shown) }
@@ -206,7 +209,7 @@ fun RichText(
     val (withEmoji, inline) = rememberEmojiText(annotated)
     // the soft patch behind each @name; text without one costs nothing extra
     val names = remember(withEmoji) { mentionRanges(withEmoji) }
-    if (names.isEmpty()) return Text(withEmoji, style = style, modifier = modifier, inlineContent = inline, onTextLayout = onTextLayout)
+    if (chat || names.isEmpty()) return Text(withEmoji, style = style, modifier = modifier, inlineContent = inline, onTextLayout = onTextLayout)
     var patches by remember { mutableStateOf<List<androidx.compose.ui.geometry.Rect>>(emptyList()) }
     Text(withEmoji, style = style, inlineContent = inline,
         modifier = modifier.drawBehind { drawMentionPatches(patches, mentionColor.copy(alpha = 0.14f)) },
@@ -242,7 +245,7 @@ fun HugLines(content: @Composable (onLayout: (androidx.compose.ui.text.TextLayou
  * "@username " in the text. [chatId] limits suggestions to a chat's members.
  */
 @Composable
-fun MentionTextField(
+internal fun MentionTextField(
     value: TextFieldValue,
     onValueChange: (TextFieldValue) -> Unit,
     placeholder: String,
@@ -263,53 +266,31 @@ fun MentionTextField(
     barColor: Color = Color.Unspecified,
     leading: (@Composable () -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
+    /** Given when the list stands over the whole row ([MentionsOver]), not in here. */
+    mentions: Mentions? = null,
+    /** A message box: a chosen name stands there as "@Name". */
+    chat: Boolean = false,
 ) {
-    var suggestions by remember { mutableStateOf<List<MentionSuggestion>>(emptyList()) }
-    // the "@word" being typed right before the cursor
-    val before = value.text.take(value.selection.start)
-    val query = Regex("(?:^|\\s)@([A-Za-z0-9._-]{0,20})$").find(before)?.groupValues?.get(1)
-
-    LaunchedEffect(query, chatId, allowEveryone) {
-        if (query == null) { suggestions = emptyList(); return@LaunchedEffect }
-        val everyone = if (allowEveryone && "everyone".startsWith(query, ignoreCase = true)) {
-            listOf(MentionSuggestion("chat-everyone", "everyone", "Everyone in this chat"))
-        } else emptyList()
-        if (!localPeople.isNullOrEmpty()) {
-            val q = query.lowercase()
-            val starts = localPeople.filter { it.username.lowercase().startsWith(q) || it.displayName.lowercase().split(' ').any { w -> w.startsWith(q) } }
-            val contains = if (q.isEmpty()) emptyList() else localPeople.filter { it !in starts && (q in it.username.lowercase() || q in it.displayName.lowercase()) }
-            suggestions = everyone + (starts + contains).take(8)
-            return@LaunchedEffect
-        }
-        suggestions = everyone
-        delay(250)
-        val people = attempt { Repo.mentionSuggestions(query, chatId) }.getOrDefault(emptyList())
-        suggestions = everyone + people.filterNot { allowEveryone && it.username == "everyone" }
-    }
-
+    val own = mentions == null
+    val mentions = mentions ?: rememberMentions(value, onValueChange, chatId, allowEveryone, localPeople)
     Column(modifier) {
         val list = @Composable {
-            if (suggestions.isNotEmpty() && query != null) MentionList(suggestions, query,
-                if (plain) Modifier.padding(top = Space.xs, bottom = Space.sm) else Modifier.padding(bottom = Space.xs)) { s ->
-                val start = before.length - query.length - 1
-                val newText = value.text.substring(0, start) + "@${s.username} " + value.text.substring(value.selection.start).removePrefix(" ")
-                onValueChange(TextFieldValue(newText, TextRange(start + s.username.length + 2)))
-                suggestions = emptyList()
-            }
+            if (own && mentions.open) MentionList(mentions.people, mentions.typed.orEmpty(),
+                if (plain) Modifier.padding(top = Space.xs, bottom = Space.sm) else Modifier.padding(bottom = Space.xs), onPick = mentions.pick)
         }
-        // Above a bar at the bottom of the screen; under the words when writing a post, so they don't jump down.
+        // Under the words when writing a post, so they don't jump down. A box in a bar gets its list from MentionsOver.
         if (!plain) list()
-        val minLines = if (plain && suggestions.isNotEmpty() && query != null) 1 else minLines
+        val minLines = if (plain && mentions.open) 1 else minLines
         if (leading != null || trailing != null) {
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(barColor), verticalAlignment = Alignment.Bottom) {
                 leading?.invoke()
                 Box(Modifier.weight(1f)) {
-                    ImageTextField(value, onValueChange, placeholder, minLines, maxLines, maxLength, fieldModifier, onImage ?: {}, inBar = true)
+                    ImageTextField(value, onValueChange, placeholder, minLines, maxLines, maxLength, fieldModifier, onImage ?: {}, inBar = true, mentions = mentions, chat = chat)
                 }
                 trailing?.invoke()
             }
         } else if ((pill || plain) && onImage != null) {
-            ImageTextField(value, onValueChange, placeholder, minLines, maxLines, maxLength, fieldModifier, onImage, plain)
+            ImageTextField(value, onValueChange, placeholder, minLines, maxLines, maxLength, fieldModifier, onImage, plain, mentions = mentions, chat = chat)
         } else if (pill || plain) {
             // A soft grey rounded box with no outline, like chat and comment boxes in modern apps.
             TextField(
@@ -363,6 +344,8 @@ private fun ImageTextField(
     onImage: (android.net.Uri) -> Unit,
     plain: Boolean = false, // the post box: big text, no grey background
     inBar: Boolean = false, // inside the chat's message bar, which draws the background itself
+    mentions: Mentions,
+    chat: Boolean = false,
 ) {
     val state = androidx.compose.foundation.text.input.rememberTextFieldState(value.text, value.selection)
     val current by androidx.compose.runtime.rememberUpdatedState(value)
@@ -394,8 +377,8 @@ private fun ImageTextField(
             else if (plain) androidx.compose.foundation.layout.PaddingValues(vertical = 8.dp)   // lines up with the picture above it
             else TextFieldDefaults.contentPaddingWithoutLabel(),
         lineLimits = androidx.compose.foundation.text.input.TextFieldLineLimits.MultiLine(minLines, maxLines),
-        inputTransformation = androidx.compose.foundation.text.input.InputTransformation.maxLength(maxLength),
-        outputTransformation = rememberMentionInk(),
+        inputTransformation = remember(maxLength, mentions) { androidx.compose.foundation.text.input.InputTransformation.maxLength(maxLength).then(WholeNames { mentions.names.keys }) },
+        outputTransformation = rememberMentionInk(mentions.names, chat),
         shape = RoundedCornerShape(24.dp),
         colors = TextFieldDefaults.colors(
             focusedContainerColor = if (plain || inBar) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -921,7 +904,7 @@ fun PostCard(
                         .onSuccess {
                             // its pictures go too, not only the words
                             if (post.authorId == me.id) AppState.finish { Repo.deleteMyPhotos(me.id, listOfNotNull(post.imageUrl) + post.additionalImageUrls) }
-                            AppState.toast("Post deleted"); onChanged(null) }
+                            AppState.toast("Post deleted"); AppState.postsGone.tryEmit(post.id); onChanged(null) }
                         .onFailure { AppState.toast(Errors.message(it)) }
                 }
             },

@@ -31,6 +31,7 @@ class NamesAndSuspendedTest {
     @Test fun namesInsteadOfUsernames() {
         fakeApp(); Fake.signIn()
         MentionNames.forTests("me", mapOf("nadia" to "Nadia Rahman", "gone" to ""))
+        assertEquals("Hi @Nadia Rahman, @gone", MentionNames.plain("Hi @nadia, @gone", chat = true))
         assertEquals("Hi Nadia Rahman, @gone and @everyone, a@nadia.com", MentionNames.plain("Hi @Nadia, @gone and @everyone, a@nadia.com"))
         for (dark in listOf(false, true)) shot("names-in-text", dark) { Column(Modifier.padding(16.dp), Arrangement.spacedBy(12.dp)) {
             RichText("Rain on the roof with @nadia and @gone, cha on the stove. #cha", {})

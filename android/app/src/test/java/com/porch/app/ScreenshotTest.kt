@@ -345,10 +345,23 @@ class ScreenshotTest {
                 com.porch.app.ui.chats.MessageBubble(com.porch.app.data.Message(id = 1, chatId = "c", senderId = "x", body = "Are you coming to the lake on Friday?", createdAt = ago(3)),
                     false, true, true, null, null, true, null, null, emptyList(), onLongPress = {}, onReply = {}, onOpenReactions = {}, onOpenSender = {}, onOpenProfile = {},
                     modifier = Modifier.padding(top = 300.dp, start = 12.dp))
-                com.porch.app.ui.chats.MessageHold(com.porch.app.data.Message(id = 1, chatId = "c", senderId = "x", body = "Hi", createdAt = ago(3)), mine = dark, "love", 900, {}, {}, {}, {}, {}, {}, {}, {}, still = true)
+                com.porch.app.ui.chats.MessageHold(com.porch.app.data.Message(id = 1, chatId = "c", senderId = "x", body = "Hi", createdAt = ago(3)), mine = dark, "love", 900, {}, {}, {}, {}, {}, {}, {}, {}, still = true, onEdit = if (dark) ({}) else null)
             }
         }
     } }
+    @Test fun messageMore() { listOf(false, true).forEach { dark ->   // what "More" shows, above the keyboard too: nothing the bar has already
+        shot("message-more", dark) { androidx.compose.foundation.layout.Box(Modifier.size(411.dp, 420.dp)) {
+            com.porch.app.ui.chats.MessageSheet(com.porch.app.data.Message(id = 1, chatId = "c", senderId = "x", body = "See you there", createdAt = ago(3)), mine = true, null,
+                {}, {}, {}, {}, {}, {}, {}, {}, onPin = {}, inlineAboveKeyboard = true, onForward = {}, actionsOnly = true, onSelect = {}, onInfo = {})
+        } }
+    } }
+    @Test fun whatCanBeEdited() {
+        val m = com.porch.app.data.Message(id = 1, chatId = "c", senderId = "me", body = "Hi", createdAt = ago(3))
+        fun may(x: com.porch.app.data.Message) = com.porch.app.ui.chats.mayEdit(x, "me")
+        org.junit.Assert.assertEquals(listOf(true, false, false, false, false, false),
+            listOf(may(m), may(m.copy(senderId = "x")), may(m.copy(id = -1)), may(m.copy(body = "")), may(m.copy(forwarded = true)), may(m.copy(deletedAt = ago(1)))))
+        org.junit.Assert.assertEquals(listOf(false, true), listOf("Hi", "Hi!").map { com.porch.app.ui.chats.isRealEdit(m, it) })
+    }
     @Test fun heldReactionsStayOnScreen() {
         val at = { top: Int -> com.porch.app.ui.chats.reactionsTop(top, 100, 1000, 150, 10) }
         org.junit.Assert.assertEquals(390, at(500))     // just above the message

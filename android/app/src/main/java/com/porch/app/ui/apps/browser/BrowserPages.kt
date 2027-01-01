@@ -338,7 +338,7 @@ internal fun BrowserSettingsBody(k: BrowserKept, apart: Boolean, onBack: () -> U
                 outsideRow()
                 ToggleRow("Open links from Porch here", k.porchLinks, "Links in posts and chats open in this Browser", PorchIcons.Link) { on -> change { it.copy(porchLinks = on) } }
             }
-            SettingsCard("Privacy", (if (sync == SyncStage.On) "What goes to your other phones is locked on this one first. Porch can't read it." else "History, bookmarks and settings stay on this phone.") + if (apart) "" else " On this phone all your Porch profiles share the same sign-ins on sites, until Android System WebView is updated.") {
+            SettingsCard("Privacy", (if (sync == SyncStage.On) "What goes to your other phones is locked on this one first." else "History, bookmarks and settings stay on this phone.") + if (apart) "" else " On this phone all your Porch profiles share the same sign-ins on sites, until Android System WebView is updated.") {
                 ToggleRow("Keep history", k.keepHistory, icon = PorchIcons.History) { on -> change { it.copy(keepHistory = on) } }
                 ToggleRow("Keep my tabs", k.keepTabs, "They are there again next time", PorchIcons.Layers) { on -> onTabsKept(on) }
                 ItemRow("Clear history", icon = PorchIcons.Trash, onClick = onClear)

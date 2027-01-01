@@ -122,7 +122,7 @@ internal object BrowserOutside {
     private fun open() {
         val b = BrowserMini.now
         if (b == null || !mine(b)) { close(); return }
-        runCatching { app.startActivity(Intent(app, FloatingBrowserActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), asItIs(app)) }
+        runCatching { app.startActivity(com.porch.app.notify.overOthers(Intent(app, FloatingBrowserActivity::class.java)), asItIs(app)) }
     }
 }
 
