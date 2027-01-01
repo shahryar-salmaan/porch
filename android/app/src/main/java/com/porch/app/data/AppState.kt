@@ -204,6 +204,17 @@ object AppState {
     val actions = MutableSharedFlow<Action>(extraBufferCapacity = 4)
     fun toast(text: String, label: String, onAction: () -> Unit) { actions.tryEmit(Action(text, label, onAction)) }
 
+    /** What you just posted, until Home put it at the top; and its number, for the short message. */
+    val ownPost = MutableStateFlow<FeedPost?>(null)
+    val posted = MutableSharedFlow<Long>(extraBufferCapacity = 4)
+    /** You posted: Home shows it at once, whatever order For You has. */
+    fun justPosted(id: Long, inGroup: Boolean) = finish {
+        if (!inGroup) attempt { Repo.post(id) }.getOrNull()?.let { if (it.authorId == me?.id) ownPost.value = it }
+        bump(); posted.emit(id)
+    }
+    /** A post was deleted: every list it is in lets it go, not only the one it was deleted from. */
+    val postsGone = MutableSharedFlow<Long>(extraBufferCapacity = 8)
+
     fun bump() = bumpGeneral(refreshHomeFeed = true)
 
     private fun bumpGeneral(refreshHomeFeed: Boolean) {

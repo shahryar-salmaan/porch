@@ -55,8 +55,6 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import com.porch.app.ui.components.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -220,7 +218,6 @@ private fun FirstProfileScreen() {
 fun MainScreen() {
     val nav = rememberNavController()
     val context = LocalContext.current
-    val snackbar = remember { SnackbarHostState() }
     fun write(to: ComposeRoute) { if (com.porch.app.data.ViewAs.on) AppState.toast("This is a read-only view: you can't post here.") else nav.navigate(to) }
     if (!com.porch.app.ui.home.Welcome.isNew(AppState.me, days = 1)) com.porch.app.notify.BackgroundRunPrompt()   // the first day asks for nothing more
     val entry by nav.currentBackStackEntryAsState()
@@ -252,15 +249,11 @@ fun MainScreen() {
     }
     var askNotifications by remember { mutableStateOf(false) }
 
-    LaunchedEffect(Unit) { AppState.messages.collect { if (com.porch.app.ui.components.MessagePlaces.none) snackbar.showSnackbar(it) } }
-    LaunchedEffect(Unit) {
-        AppState.actions.collect { a ->
-            launch {
-                val r = snackbar.showSnackbar(a.text, actionLabel = a.label, duration = androidx.compose.material3.SnackbarDuration.Long)
-                if (r == androidx.compose.material3.SnackbarResult.ActionPerformed) a.onAction()
-            }
-        }
-    }
+    // you posted: Home shows it itself, anywhere else a tap does
+    LaunchedEffect(Unit) { AppState.posted.collect { id ->
+        if (pager.currentPage == 0 && nav.currentDestination?.hasRoute(HomeRoute::class) == true) AppState.toast("Posted")
+        else AppState.toast("Posted", "View") { nav.navigate(PostRoute(id)) }
+    } }
     // Came back from "Display over other apps" after allowing it: chat heads go on.
     androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
         if (com.porch.app.ui.components.Setup.finishPending(context)) AppState.toast("Chat heads are on")
@@ -345,7 +338,7 @@ fun MainScreen() {
                         }
                     }
                 }
-                SnackbarHost(snackbar, when {
+                com.porch.app.ui.components.MainMessages(when {
                     dest?.hasRoute(ChatRoute::class) == true -> Modifier.imePadding().padding(bottom = com.porch.app.ui.components.ABOVE_BOX)
                     // the Browser's bar is at the bottom
                     dest?.hasRoute(MiniAppRoute::class) == true && entry?.toRoute<MiniAppRoute>()?.app == "browser" -> Modifier.imePadding().padding(bottom = com.porch.app.ui.components.ABOVE_BOX)

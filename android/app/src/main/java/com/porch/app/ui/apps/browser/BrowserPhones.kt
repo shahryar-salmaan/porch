@@ -1,6 +1,9 @@
 package com.porch.app.ui.apps.browser
 
 import androidx.compose.foundation.background
+import androidx.compose.ui.draw.alpha
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -86,39 +89,57 @@ internal fun PhonesPage(sync: BrowserSync, onBack: () -> Unit) {
     var wrong by remember { mutableStateOf<String?>(null) }
     fun work(what: suspend () -> Unit) { if (working) return; working = true; wrong = null; scope.launch { try { what() } catch (e: Exception) { wrong = com.porch.app.data.Errors.message(e) } finally { working = false } } }
     LaunchedEffect(Unit) { sync.fetch() }
+    val context = LocalContext.current
+    var changing by remember { mutableStateOf(false) }
+    val check = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { if (it.resultCode == Activity.RESULT_OK) changing = true }
     PhonesBody(sync.stage, working, wrong, onBack,
-        onStart = { p -> work { if (sync.begin(p)) AppState.toast("Your Browser is ready for your other phones") else wrong = "Another phone of yours was first. Use the password you chose there." } },
-        onJoin = { p -> work { if (sync.join(p)) { AppState.toast("Your Browser is here"); onBack() } else wrong = "That isn't the Browser password." } },
-        onStop = { work { sync.stop() } })
+        onStart = { c -> work { if (sync.begin(c)) AppState.toast("Your Browser is ready for your other phones") else wrong = "Another phone of yours was first. Use the code you chose there." } },
+        onJoin = { c -> work { val t = sync.join(c); if (t.ok) { AppState.toast("Your Browser is here"); onBack() } else wrong = triedWords(t, sync.byCode) } },
+        onStop = { work { sync.stop() } }, byCode = sync.byCode, changing = changing,
+        // a new code opens everything on a new phone, so first the phone's own lock, like for the saved passwords
+        onChange = { lockOf(context, "Browser code")?.let { runCatching { check.launch(it) } } ?: AppState.toast("Set a screen lock on this phone first, then you can change the code.") },
+        onChanged = { c -> work { if (sync.change(c)) { changing = false; AppState.toast("Your Browser opens with the new code now") } else wrong = "It was turned off on another phone." } })
+}
+
+/** Asks for the phone's own lock; null when it has none. */
+private fun lockOf(c: Context, title: String) = c.getSystemService(KeyguardManager::class.java)?.takeIf { it.isDeviceSecure }
+    ?.let { @Suppress("DEPRECATION") it.createConfirmDeviceCredentialIntent(title, "Show that it's you") }
+
+internal fun triedWords(t: Tried, code: Boolean): String = when {
+    t.wait != null -> "Too many wrong codes. Try again in " + (if (t.wait == 1) "a minute." else "${t.wait} minutes.")
+    t.left != null -> "That isn't the code. " + (if (t.left == 1) "One more try, then you have to wait an hour." else "${t.left} tries left.")
+    else -> if (code) "That isn't the code." else "That isn't the Browser password."
 }
 
 @Composable
-internal fun PhonesBody(stage: SyncStage, working: Boolean, wrong: String?, onBack: () -> Unit, onStart: (String) -> Unit, onJoin: (String) -> Unit, onStop: () -> Unit) {
-    var one by remember(stage) { mutableStateOf("") }
-    var two by remember(stage) { mutableStateOf("") }
+internal fun PhonesBody(stage: SyncStage, working: Boolean, wrong: String?, onBack: () -> Unit, onStart: (String) -> Unit, onJoin: (String) -> Unit, onStop: () -> Unit,
+    byCode: Boolean = true, changing: Boolean = false, onChange: () -> Unit = {}, onChanged: (String) -> Unit = {}) {
     var stopping by remember { mutableStateOf(false) }
     val soft = MaterialTheme.colorScheme.onSurfaceVariant
     SecretHere()
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).navigationBarsPadding()) {
         TopAppBar(navigationIcon = { IconButton(onClick = onBack) { Icon(PorchIcons.Back, "Back") } }, title = { Text("All your phones", fontWeight = FontWeight.Bold) })
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = Space.xl).padding(bottom = 48.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Column(Modifier.verticalScroll(rememberScrollState()).imePadding().padding(horizontal = Space.xl).padding(bottom = 48.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Text(when (stage) { SyncStage.On -> "This is on"; SyncStage.Elsewhere -> "Bring your Browser here"; else -> "Sign in once, on every phone" }, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
             Text(when (stage) {
-                SyncStage.Elsewhere -> "Type the Browser password you chose on your other phone. You need it only this once."
-                SyncStage.On -> "Open the Browser on another phone with this Porch profile and type your Browser password there once. Then both are the same."
+                SyncStage.Elsewhere -> if (byCode) "Type the six digits you chose on your other phone. You need them only this once." else "Type the Browser password you chose on your other phone. You need it only this once."
+                SyncStage.On -> "Open the Browser on another phone with this Porch profile and type your " + (if (byCode) "six digits" else "Browser password") + " there once. Then both are the same."
                 else -> "Sign in to a site on one phone, and you're signed in on your other phones too. Saved passwords, bookmarks, history, tabs and settings come along."
             }, color = soft)
-            if (stage != SyncStage.On) {
-                PasswordField(one, { one = it }, "Browser password", isNew = stage != SyncStage.Elsewhere)
-                if (stage != SyncStage.Elsewhere) PasswordField(two, { two = it }, "The same once more", isNew = true)
-                val why = if (stage == SyncStage.Elsewhere) null else if (one.isEmpty()) null else weak(one) ?: if (two.isNotEmpty() && two != one) "The two aren't the same" else null
-                (wrong ?: why)?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
-                val ok = !working && if (stage == SyncStage.Elsewhere) one.isNotEmpty() else weak(one) == null && one == two
-                DialogConfirm({ if (stage == SyncStage.Elsewhere) onJoin(one) else onStart(one) }, Modifier.fillMaxWidth(), enabled = ok) { Text(if (working) "One moment…" else if (stage == SyncStage.Elsewhere) "Bring it here" else "Turn on") }
-            } else wrong?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            when {
+                stage == SyncStage.Elsewhere && byCode -> OneCode(working, wrong, "Your Browser code", onJoin)
+                stage == SyncStage.Elsewhere -> OldPassword(working, wrong, onJoin)
+                stage != SyncStage.On -> NewCode(working, wrong, onStart)
+                changing -> NewCode(working, wrong, onChanged)
+                else -> {
+                    DialogConfirm(onChange, Modifier.fillMaxWidth(), enabled = !working) { Text(if (byCode) "Change the code" else "Use six digits instead") }
+                    wrong?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                }
+            }
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(MaterialTheme.colorScheme.surfaceContainerLow).padding(Space.lg), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Point(PorchIcons.Lock, "Everything is locked on your phone first. Nobody at Porch can read it.")
-                Point(PorchIcons.Alert, "Choose a password you use nowhere else and write it down. Porch can't tell you what it was.")
+                Point(PorchIcons.Lock, "Everything is locked on your phone first. Porch never gets your code.")
+                if (byCode) Point(PorchIcons.Shield, "After five wrong codes you have to wait an hour.")
+                Point(PorchIcons.Alert, "Forgot it? Choose a new one on a phone where your Browser is on. Porch can't tell you what it was.")
                 Point(PorchIcons.Globe, "A few sites, like banks, ask again on every new phone. That is their own rule.")
             }
             if (stage == SyncStage.On || stage == SyncStage.Elsewhere) DialogCancel({ stopping = true }, Modifier.fillMaxWidth()) { Text(if (stage == SyncStage.On) "Turn off on all phones" else "I forgot it: start again") }
@@ -127,6 +148,68 @@ internal fun PhonesBody(stage: SyncStage, working: Boolean, wrong: String?, onBa
     if (stopping) PorchSheet(if (stage == SyncStage.On) "Turn it off?" else "Start again?", "What is kept for your phones at Porch is deleted. What is on each phone stays there.", onDismiss = { stopping = false }) { close ->
         Row(Modifier.padding(horizontal = Space.xl), horizontalArrangement = Arrangement.spacedBy(10.dp)) { DialogCancel({ close {} }, Modifier.weight(1f)) { Text("Not now") }; DialogConfirm({ close(onStop) }, Modifier.weight(1f)) { Text(if (stage == SyncStage.On) "Turn off" else "Start again") } }
     }
+}
+
+/** A long password from before the six digits. */
+@Composable
+private fun OldPassword(working: Boolean, wrong: String?, onDone: (String) -> Unit) {
+    var words by remember { mutableStateOf("") }
+    PasswordField(words, { words = it }, "Browser password", isNew = false)
+    wrong?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
+    DialogConfirm({ onDone(words) }, Modifier.fillMaxWidth(), enabled = !working && words.isNotEmpty()) { Text(if (working) "One moment…" else "Bring it here") }
+}
+
+@Composable
+private fun SmallLine(words: String, bad: Boolean) = Text(words, Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center, style = MaterialTheme.typography.bodyMedium,
+    color = if (bad) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+
+/** The sixth digit sends it: no button to press. */
+@Composable
+private fun OneCode(working: Boolean, wrong: String?, name: String, onDone: (String) -> Unit) {
+    var now by remember { mutableStateOf("") }
+    LaunchedEffect(wrong) { if (wrong != null) now = "" }
+    CodeBoxes(now, name, wrong != null && now.isEmpty(), !working) { now = it; if (it.length == Locks.DIGITS) onDone(it) }
+    SmallLine(if (working) "One moment…" else wrong ?: name, wrong != null && !working)
+}
+
+/** Choosing one: six digits, then the same six again. */
+@Composable
+private fun NewCode(working: Boolean, wrong: String?, onDone: (String) -> Unit) {
+    var first by remember { mutableStateOf<String?>(null) }
+    var now by remember { mutableStateOf("") }
+    var why by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(wrong) { if (wrong != null) { first = null; now = ""; why = wrong } }
+    CodeBoxes(now, if (first == null) "Choose six digits" else "The same six digits again", why != null && now.isEmpty(), !working) {
+        now = it; if (it.isNotEmpty()) why = null
+        if (it.length == Locks.DIGITS) when {
+            first == null -> { why = weakCode(it); if (why == null) first = it; now = "" }
+            first == it -> onDone(it)
+            else -> { why = "That wasn't the same. Choose again."; first = null; now = "" }
+        }
+    }
+    SmallLine(if (working) "One moment…" else why ?: if (first == null) "Choose six digits" else "Once more, the same six", why != null && !working)
+}
+
+/** Six boxes for the digits, shown as dots. One text field lies under them, so pasting and deleting work as always. */
+@Composable
+internal fun CodeBoxes(code: String, name: String, bad: Boolean, enabled: Boolean, onCode: (String) -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    androidx.compose.foundation.text.BasicTextField(code, { t -> onCode(t.filter { it in '0'..'9' }.take(Locks.DIGITS)) }, Modifier.fillMaxWidth().padding(top = 6.dp).semantics { contentDescription = name }, enabled = enabled, singleLine = true,
+        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number, imeAction = androidx.compose.ui.text.input.ImeAction.Done),
+        visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+        decorationBox = { field ->
+            Box {
+                Box(Modifier.size(1.dp).alpha(0f)) { field() }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
+                    repeat(Locks.DIGITS) { i ->
+                        val edge = when { bad -> scheme.error; enabled && i == code.length -> scheme.primary; else -> Color.Transparent }
+                        Box(Modifier.weight(1f).widthIn(max = 54.dp).height(60.dp).clip(RoundedCornerShape(18.dp)).background(scheme.surfaceContainerHigh).border(2.dp, edge, RoundedCornerShape(18.dp)), contentAlignment = Alignment.Center) {
+                            if (i < code.length) Box(Modifier.size(13.dp).background(scheme.onSurface, CircleShape))
+                        }
+                    }
+                }
+            }
+        })
 }
 
 @Composable
@@ -175,8 +258,7 @@ internal fun PasswordsPage(vault: BrowserVault, onBack: () -> Unit, onChanged: (
     PasswordsBody(vault.kept, onBack, onOpen = { l ->
         if (android.os.SystemClock.elapsedRealtime() < until) opened = l
         else {
-            val k = context.getSystemService(KeyguardManager::class.java)
-            @Suppress("DEPRECATION") val i = k?.takeIf { it.isDeviceSecure }?.createConfirmDeviceCredentialIntent("Saved passwords", "Show that it's you")
+            val i = lockOf(context, "Saved passwords")
             if (i == null) AppState.toast("Set a screen lock on this phone first, then you can see your passwords.") else { asking = l; runCatching { check.launch(i) } }
         }
     }, onAsk = { site -> vault.change { it.copy(never = it.never - site) }; onChanged() })

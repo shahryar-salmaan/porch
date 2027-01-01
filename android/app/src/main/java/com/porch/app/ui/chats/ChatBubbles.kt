@@ -407,7 +407,7 @@ fun MessageBubble(
                                     )
                                     // A message that is only a link is its card; otherwise the words, then the card.
                                     if (m.body.isNotBlank() && !onlyLink) com.porch.app.ui.components.HugLines { onLayout ->
-                                        RichText(m.body, onMention = onOpenProfile, onTextLayout = onLayout, linkColor = LocalContentColor.current, mentionColor = LocalContentColor.current, onPostLink = onOpenPost,
+                                        RichText(m.body, onMention = onOpenProfile, onTextLayout = onLayout, linkColor = LocalContentColor.current, mentionColor = LocalContentColor.current, chat = true, onPostLink = onOpenPost,
                                             style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp, lineHeight = 21.sp), shortLinks = true)
                                     }
                                     if (link != null) com.porch.app.ui.components.ChatLinkCard(link, LocalContentColor.current,
@@ -550,7 +550,7 @@ private fun QuotedLine(q: Message, name: String?, mine: Boolean, onOpen: (() -> 
         deleted -> "Message deleted"
         com.porch.app.ui.components.sharedPostId(q.body) != null -> "Shared a post"
         com.porch.app.ui.components.sharedProfileName(q.body) != null -> "@${com.porch.app.ui.components.sharedProfileName(q.body)}"
-        q.body.isNotBlank() -> com.porch.app.data.MentionNames.plain(q.body)
+        q.body.isNotBlank() -> com.porch.app.data.MentionNames.plain(q.body, chat = true)
         q.audioUrl != null -> "Voice message"
         q.photoUrls.size > 1 -> "${q.photoUrls.size} photos"
         Stickers.isSticker(q.imageUrl) -> "Sticker"

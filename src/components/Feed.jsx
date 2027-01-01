@@ -222,6 +222,7 @@ export function Composer({ communityId = null }) {
           throw e4;
         }
       }
+      window.dispatchEvent(new CustomEvent('porch-posted', { detail: { id: data.id, group: communityId } }));   // the list below shows it at once
       setText(''); setFile(null); setFeeling(''); setLocation(''); setTagged([]); setCustom([]); setExtra(null);
       setPollOn(false); setPollOpts(['', '']); setPollDays(1); setPollMulti(false);
       clearQuote();
@@ -525,6 +526,22 @@ export function PostList({ authorId = null, friendsOnly = false, followingOnly =
     }
   }, [communityId, ranked, me.id]);
 
+  // What you just posted stands first at once, and stays there while this list is open, whatever For You would say.
+  const mine = useRef(null);
+  useEffect(() => {
+    if (!(homeFeed || authorId === me.id || communityId) || saved || tag || reposts || postId) return undefined;
+    const posted = async (e) => {
+      if ((e.detail.group || null) !== (communityId || null)) return;
+      const post = await loadPost(e.detail.id).catch(() => null);
+      if (!post) return;
+      const item = { key: 'p' + post.id, post, at: post.created_at, repostedBy: null };
+      mine.current = item;
+      setItems((old) => [item, ...(old || []).filter((i) => i.key !== item.key)]);
+    };
+    window.addEventListener('porch-posted', posted);
+    return () => window.removeEventListener('porch-posted', posted);
+  }, [homeFeed, authorId, communityId, saved, tag, reposts, postId, me.id]);
+
   const load = useCallback(async () => {
     const request = ++generation.current;
     setNewPosts(false);
@@ -532,9 +549,10 @@ export function PostList({ authorId = null, friendsOnly = false, followingOnly =
     paging.current = false;
     setBusy(false);
     try {
-      const list = await fetchPage(0);
+      let list = await fetchPage(0);
       if (request !== generation.current) return;
       const count = list.length;
+      if (mine.current) list = [mine.current, ...list.filter((i) => i.key !== mine.current.key)];
       offsetRef.current = count;
       setMore(count === PAGE && !reposts);
       setItems(list);
@@ -603,6 +621,7 @@ export function PostList({ authorId = null, friendsOnly = false, followingOnly =
       setNewPosts(false);
       setOlderPin(old => old && (old.post.id === what.removed || old.post.author_id === what.blocked) ? null : old);
     }
+    if (what?.removed && mine.current?.post.id === what.removed) mine.current = null;
     if (what?.removed) setItems((old) => old && old.filter((i) => i.post.id !== what.removed));
     else if (what?.blocked) setItems((old) => old && old.filter((i) => i.post.author_id !== what.blocked));
     else refreshInPlace();

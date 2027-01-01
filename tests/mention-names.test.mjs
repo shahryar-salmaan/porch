@@ -21,6 +21,7 @@ test('people already on the screen are not asked for', async () => {
   namesFrom(async () => { n += 1; return []; });
   knowNames([{ username: 'rafi', display_name: 'Rafi' }]);
   assert.equal(plainNames('hi @rafi, see @everyone at a@rafi.com'), 'hi Rafi, see @everyone at a@rafi.com');
+  assert.equal(plainNames('hi @rafi', true), 'hi @Rafi');   // in chats
   await wait();
   assert.equal(n, 0);
 });

@@ -80,7 +80,7 @@ import { leaveWords } from '../lib/groupPowers.js';
 import { ShopItemSheet } from './CoinShop.jsx';
 import { loadShop as fetchShop } from '../lib/shop.js';
 import { sameSiteHash, tokenize } from '../lib/richText.js';
-import { plainNames, useMentionNames } from '../lib/mentionNames.js';
+import { mentionName, plainNames, useMentionNames } from '../lib/mentionNames.js';
 import { Emoji, emojify } from '../lib/emoji.jsx';
 
 const EmojiPicker = lazyPage(() => import('./EmojiPicker.jsx'), 'EmojiPicker'); // all the emoji: only when opened
@@ -296,7 +296,7 @@ export function ChatList({ section }) {
               ? { id: null, display_name: c.name, avatar_url: c.avatar_url }
               : { id: c.other_id, display_name: c.other_name, avatar_url: c.other_avatar };
             const news = c.last_kind === 'system' && timerNews(c.last_body);
-            const said = news ? timerWords(news, c.last_sender === me.id, t) : plainNames(rowWords(c, t));
+            const said = news ? timerWords(news, c.last_sender === me.id, t) : plainNames(rowWords(c, t), true);
             const preview = said && c.last_sender === me.id && c.last_kind !== 'system' ? `${t('youPrefix')}${said}`
               : said && c.last_sender_name ? `${c.last_sender_name.split(' ')[0]}: ${said}` : said;
             const unread = Number(c.unread) > 0;
@@ -315,7 +315,7 @@ export function ChatList({ section }) {
                   {c.last_message_at && <span className="chat-when">{listTime(c.last_message_at)}</span>}
                   </div>
                   <div className="chat-preview">
-                    <span className="ellipsis">{draft ? <><b className="draft-sign">{t('draftSign')}</b> {plainNames(draft)}</> : c.last_kind === 'temporary' && <Icon name="timer" size={14} className="timer-sign" />}{!draft && (preview || (c.kind === 'group' ? t('membersCount', { n: Number(c.member_count) }) : ''))}</span>
+                    <span className="ellipsis">{draft ? <><b className="draft-sign">{t('draftSign')}</b> {plainNames(draft, true)}</> : c.last_kind === 'temporary' && <Icon name="timer" size={14} className="timer-sign" />}{!draft && (preview || (c.kind === 'group' ? t('membersCount', { n: Number(c.member_count) }) : ''))}</span>
                     <span className="chat-end">
                       {unread ? <span className={`unread-dot ${muted ? 'quiet' : ''}`} aria-label={t('unreadCount', { n: Number(c.unread) })} />
                         : c.last_seen && <span className="chat-seen" role="img" aria-label={t('seen')} title={t('seen')}><Avatar profile={{ ...pic, id: null }} size={16} /></span>}
@@ -1425,8 +1425,11 @@ function OneChat({ chatId }) {
 function Body({ text, members, shortLinks = false }) {
   const byName = new Map(Object.values(members).map((m) => [m.profile.username, m.profile.display_name]));
   return tokenize(text).map((part, i) => {
-    if (part.type === 'mention' && byName.has(part.username)) return <a key={i} className="mention" href={`#/u/${encodeURIComponent(part.username)}`}>{emojify(byName.get(part.username) || part.value)}</a>;
     if (part.type === 'mention' && part.username === 'everyone') return <span key={i} className="mention">{part.value}</span>;
+    if (part.type === 'mention') {   // "@Name", whoever it is and whatever their username
+      const name = byName.get(part.username) || mentionName(part.username);
+      if (name) return <a key={i} className="mention" href={`#/u/${encodeURIComponent(part.username)}`}>{emojify(`@${name}`)}</a>;
+    }
     if (part.type === 'tag') return <a key={i} className="msg-link" href={`#/tag/${encodeURIComponent(part.tag)}`}>{part.value}</a>;
     if (part.type === 'url') {
       const inside = sameSiteHash(part.value) || porchPlace(part.value);
@@ -1626,7 +1629,7 @@ function Message({ m: msg, removes = false, info = false, pick = null, onPick, o
               {replied.image_url && !replied.deleted_at && <QuoteThumb ref_={replied.image_url} viewer={replied.expires_at ? null : meId} />}
               <span className="quote-text">
                 <strong>{repliedSender?.display_name || ''}</strong>
-                <span>{replied.deleted_at ? t('messageDeleted') : sharedPostId(replied.body) ? t('sharedAPost') : sharedProfileName(replied.body) ? `@${sharedProfileName(replied.body)}` : plainNames(replied.body) || (replied.audio_url ? t('voiceMessage') : (replied.additional_image_urls?.length ? t('nPhotos', { n: replied.additional_image_urls.length + 1 }) : isSticker(replied.image_url) ? t('sticker') : t('photo')))}</span>
+                <span>{replied.deleted_at ? t('messageDeleted') : sharedPostId(replied.body) ? t('sharedAPost') : sharedProfileName(replied.body) ? `@${sharedProfileName(replied.body)}` : plainNames(replied.body, true) || (replied.audio_url ? t('voiceMessage') : (replied.additional_image_urls?.length ? t('nPhotos', { n: replied.additional_image_urls.length + 1 }) : isSticker(replied.image_url) ? t('sticker') : t('photo')))}</span>
               </span>
             </button>
           )}

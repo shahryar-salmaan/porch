@@ -197,7 +197,7 @@ class PostListModel(
 
     fun hide(post: FeedPost) {
         val at = posts.indexOfFirst { it.id == post.id }
-        posts.removeAll { it.id == post.id }
+        posts.removeAll { it.id == post.id }; if (mine?.id == post.id) mine = null
         viewModelScope.launch {
             attempt { Repo.hidePost(post.id, true) }
                 .onSuccess {
@@ -317,6 +317,7 @@ class PostListModel(
         if (profileId != null && me != null) com.porch.app.ui.profile.ProfileMemory.posts(me, profileId)?.let { posts.addAll(it.first); pinned = it.second }
         if (keptAs != null && me != null) (com.porch.app.ui.components.LastSeen.get("$me/$keptAs") as? List<*>)?.let { posts.addAll(it.filterIsInstance<FeedPost>()) }
         refresh()
+        viewModelScope.launch { AppState.postsGone.collect { id -> if (mine?.id == id) mine = null; if (posts.any { it.id == id } || pinned?.id == id) replace(id, null) } }
         // your comments count at once under the post, in every list it is in
         viewModelScope.launch {
             AppState.commentChanges.collect { (id, by) ->
@@ -333,10 +334,20 @@ class PostListModel(
         if (keptAs != null) com.porch.app.ui.components.LastSeen.put("$me/$keptAs", posts.take(20))
     }
 
+    /** What you just posted stays first until you pull for new posts, whatever For You would say. */
+    private var mine: FeedPost? = null
+    private var mineExtra = false   // not one of the posts the server sent, so its next page doesn't count it
+    fun putFirst(p: FeedPost) {
+        mineExtra = posts.none { it.id == p.id }
+        mine = p; posts.removeAll { it.id == p.id }; posts.add(0, p); error = null
+    }
+
     // Keep the ranking we checked so tapping the pill cannot fetch a different page.
     fun showPage(page: List<FeedPost>) {
         posts.clear()
-        posts.addAll(page)
+        val own = mine
+        mineExtra = own != null && page.none { it.id == own.id }
+        posts.addAll(if (own == null) page else listOf(own) + page.filter { it.id != own.id })
         endReached = page.size < 20
         error = null
         chooseAsks()
@@ -349,6 +360,7 @@ class PostListModel(
         viewModelScope.launch {
             // pulled: what you just saw counts as seen
             if (pull && visit != null) { com.porch.app.data.PostViews.flush(true); visit.end() }
+            if (pull) mine = null
             // which post is pinned is asked at the same time, so it doesn't push the others down later
             val pin = if (profileId == null) null else async { attempt { Repo.pinnedPostId(profileId) } }
             attempt { load(null) }
@@ -383,7 +395,7 @@ class PostListModel(
         loading = true
         viewModelScope.launch {
             // reposts mixed into a profile don't count for "older than"
-            attempt { loadAt?.invoke(posts.size) ?: load(cursor(posts.lastOrNull { it.repostedBy == null } ?: posts.last())) }
+            attempt { loadAt?.invoke(posts.size - if (mineExtra) 1 else 0) ?: load(cursor(posts.lastOrNull { it.repostedBy == null } ?: posts.last())) }
                 .onSuccess { page ->
                     val fresh = page.filter { p -> posts.none { it.id == p.id && it.repostedBy == p.repostedBy } }
                     posts.addAll(fresh)
@@ -397,6 +409,7 @@ class PostListModel(
     }
 
     fun replace(id: Long, p: FeedPost?) {
+        if (mine?.id == id) mine = p
         if (pinned?.id == id) pinned = p?.takeUnless { it.hiddenFromProfile }?.copy(repostedBy = null, repostedAt = null)
         // the same post can be there twice on a profile (posted and reposted)
         if (p == null) posts.removeAll { it.id == id }
@@ -592,6 +605,13 @@ fun FeedScreen(onOpenProfile: (String) -> Unit, onOpenPost: (Long) -> Unit, onCo
         if (listState.firstVisibleItemIndex > 12) listState.scrollToItem(8)
         listState.animateScrollToItem(0)
         bar.state.heightOffset = 0f
+    }
+    // You posted: it stands at the top at once, and Home goes there.
+    val own by AppState.ownPost.collectAsState()
+    LaunchedEffect(own, model) {
+        val p = own ?: return@LaunchedEffect
+        model.putFirst(p); AppState.ownPost.value = null
+        scope.launch { listState.scrollToItem(0); bar.state.heightOffset = 0f }
     }
     val veryTop by remember(listState) { derivedStateOf { listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0 } }
     var goingUp by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
@@ -854,7 +874,7 @@ fun ComposeScreen(communityId: String?, onDone: () -> Unit, quoteOf: Long? = nul
         val poll = if (pollOn) pollChoices to pollDays else null
         val multi = pollMulti
         val film = video
-        suspend fun publish(urls: List<String>, clip: com.porch.app.data.VideoRef? = null) {
+        suspend fun publish(urls: List<String>, clip: com.porch.app.data.VideoRef? = null): Long {
             val id = Repo.createPost(
                 me.id, body, visibility, urls, communityId,
                 feeling = postFeeling, location = postLocation, quoteOf = quoteOf,
@@ -865,18 +885,20 @@ fun ComposeScreen(communityId: String?, onDone: () -> Unit, quoteOf: Long? = nul
                 try { Repo.addPoll(id, poll.first, poll.second, multi) }
                 catch (e: Exception) { runCatching { Repo.deletePost(id) }; throw e }
             }
+            return id
         }
         if (film != null) {
             // Home shows how far it is; what was sent already isn't sent again after "Try again"
             var sent: Pair<com.porch.app.data.VideoRef, String>? = null
-            com.porch.app.data.BackSends.start(com.porch.app.data.BackSend(com.porch.app.data.BackSend.POST, me.id, done = { AppState.bump() }, forget = film::forget) { progress ->
+            var made = 0L
+            com.porch.app.data.BackSends.start(com.porch.app.data.BackSend(com.porch.app.data.BackSend.POST, me.id, done = { AppState.justPosted(made, communityId != null) }, forget = film::forget) { progress ->
                 val half = com.porch.app.data.Sending.SMALL
                 val (ref, cover) = sent ?: kotlinx.coroutines.coroutineScope {
                     val watch = launch { androidx.compose.runtime.snapshotFlow { film.far }.collect { progress(it * half) } }
                     val ready = try { film.ready() } finally { watch.cancel() }
                     com.porch.app.data.Videos.upload(me.id, null, ready, { progress(half + it * (0.99f - half)) })
                 }.also { sent = it }
-                publish(listOf(cover), ref)
+                made = publish(listOf(cover), ref)
             })
             draftKey?.let { drafts.edit().remove(it).apply() }
             text = TextFieldValue(""); video = null; onDone()
@@ -890,10 +912,10 @@ fun ComposeScreen(communityId: String?, onDone: () -> Unit, quoteOf: Long? = nul
                         Repo.uploadPhoto(me.id, bytes, gif).also { uploadedPhotos[uri] = it }
                     }
                 })
-            }.onSuccess {
+            }.onSuccess { id ->
                 draftKey?.let { drafts.edit().remove(it).apply() }
                 text = TextFieldValue("")
-                AppState.toast("Posted"); AppState.bump(); onDone()
+                AppState.justPosted(id, communityId != null); onDone()
             }
                 .onFailure { error = Errors.message(it) }
             busy = false

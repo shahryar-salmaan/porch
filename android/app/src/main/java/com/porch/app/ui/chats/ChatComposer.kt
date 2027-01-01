@@ -158,7 +158,7 @@ internal fun ChatMessageBar(
     val typing = text.text.isNotEmpty()
     val turn by animateFloatAsState(if (plusOpen) 45f else 0f, tween(PANEL_MS), label = "plus")
     MentionTextField(
-        text, onText, "Message", modifier, chatId = chatId, maxLines = 5, maxLength = 2000, pill = true,
+        text, onText, "Message", modifier, chatId = chatId, maxLines = 5, maxLength = 2000, pill = true, chat = true,
         fieldModifier = fieldModifier, allowEveryone = allowEveryone, localPeople = people, onImage = actions.onImage, barColor = barColor,
         leading = {
             // the + turns into a × while its panel is open

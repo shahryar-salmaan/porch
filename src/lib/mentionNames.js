@@ -53,7 +53,7 @@ export function mentionName(username) {
 
 const MENTION = /(?<![\w@./-])@([a-z0-9][a-z0-9._-]{1,18}[a-z0-9])/gi;
 /** One line of text with names instead of usernames (the chats list, a quoted message). */
-export const plainNames = (text) => (text && text.includes('@') ? text.replace(MENTION, (all, u) => mentionName(u) || all) : text);
+export const plainNames = (text, chat = false) => (text && text.includes('@') ? text.replace(MENTION, (all, u) => { const n = mentionName(u); return n ? (chat ? '@' : '') + n : all; }) : text);
 
 /** Draw again when names arrive. */
 export function useMentionNames() {

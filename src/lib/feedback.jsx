@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { friendlyError } from './util.js';
 import { useT } from './i18n.jsx';
+import { signOf, staysFor } from './shortSign.js';
+import { Icon } from '../components/Icons.jsx';
 
 // Small messages ("toasts") and yes/no questions shown inside the app,
 // instead of the browser's alert() and confirm() boxes.
@@ -15,9 +17,9 @@ const subscribe = (l) => { listeners.add(l); return () => listeners.delete(l); }
 export function toast(text, kind = 'info', action = null) {
   if (!text) return;
   const id = Math.random().toString(36).slice(2);
-  toasts = [...toasts.slice(-3), { id, text: String(text), kind, action }];
+  toasts = [{ id, text: String(text), kind, action }];   // the newest takes the place of the one before
   emit();
-  setTimeout(() => { toasts = toasts.filter((x) => x.id !== id); emit(); }, kind === 'error' || action ? 6000 : 3500);
+  setTimeout(() => { toasts = toasts.filter((x) => x.id !== id); emit(); }, staysFor(String(text), Boolean(action)));
 }
 
 /** A message with a button, e.g. toastAction('Post hidden', 'Undo', undo). */
@@ -84,16 +86,17 @@ export function FeedbackHost() {
   return (
     <>
       <div className="toasts" role="status" aria-live="polite">
-        {list.map((x) => (
-          <div key={x.id} className={`toast ${x.kind}`}>
-            {x.text}
+        {list.map((x) => { const sign = x.kind === 'error' ? 'trouble' : signOf(x.text); return (
+          <div key={x.id} className={`toast ${sign || ''}`} onClick={() => { toasts = toasts.filter((y) => y.id !== x.id); emit(); }}>
+            {sign && <i className="toast-sign" aria-hidden="true"><Icon name={sign === 'done' ? 'check' : 'alert'} size={sign === 'done' ? 14 : 24} /></i>}
+            <span>{x.text}</span>
             {x.action && (
               <button type="button" className="toast-action" onClick={() => {
                 toasts = toasts.filter((y) => y.id !== x.id); emit(); x.action.onAction();
               }}>{x.action.label}</button>
             )}
           </div>
-        ))}
+        ); })}
       </div>
       {q && (
         <div className="modal-backdrop" onClick={() => answer(false)}>

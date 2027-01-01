@@ -759,7 +759,7 @@ fun ChatRow(
                         style = MaterialTheme.typography.bodyMedium)
                     if (draft.isEmpty() && c.lastKind == "temporary") Icon(PorchIcons.Timer, null, Modifier.padding(end = 4.dp).size(14.dp), tint = if (unread) MaterialTheme.colorScheme.onSurface else soft)
                     // One line, whatever the message has in it: a new line in it would leave an empty space here.
-                    Text(draft.ifEmpty { com.porch.app.data.MentionNames.plain(oneLine(chatPreview(c, meId))) }, color = if (unread) MaterialTheme.colorScheme.onSurface else soft, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    Text(draft.ifEmpty { com.porch.app.data.MentionNames.plain(oneLine(chatPreview(c, meId)), chat = true) }, color = if (unread) MaterialTheme.colorScheme.onSurface else soft, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         fontWeight = if (unread) FontWeight.SemiBold else FontWeight.Normal,
                         style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
                     if (unread) Box(

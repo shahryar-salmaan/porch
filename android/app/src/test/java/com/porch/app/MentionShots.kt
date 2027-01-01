@@ -54,14 +54,14 @@ class MentionShots {
         MentionSuggestion("c", "nadia", "Nadia Rahman", isFriend = true),
     )
 
-    @Test fun looks() { Fake.signIn(); listOf(false, true).forEach { dark -> shot("mentions", dark) { Column {
+    @Test fun looks() { Fake.signIn(); com.porch.app.data.MentionNames.forTests(com.porch.app.data.AppState.me!!.id, mapOf("rafi.ahmed" to "Rafi Ahmed", "nadia" to "Nadia Rahman")); listOf(false, true).forEach { dark -> shot("mentions", dark) { Column {
         PostCard(Fake.posts[1].copy(body = "Out by the river with @rafi.ahmed and @nadia"), {}, {}, {})
         PostCard(Fake.posts[0].copy(imageUrl = "x", body = "My old friend @rafi.ahmed 😁 came along, then we met @a_very_long_name_19 and @nadia for #cha at https://example.com/tea."), {}, {}, {})
         RichText("@nadia thank you!", {}, Modifier.padding(16.dp), MaterialTheme.typography.bodyMedium)
         listOf(Color(0xFF7A3DF0) to Color.White, MaterialTheme.colorScheme.surfaceContainerHigh to MaterialTheme.colorScheme.onSurface).forEach { (bubble, ink) ->
             androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides ink) {
                 RichText("@everyone tea at five? @rafi.ahmed brings biscuits", {}, Modifier.padding(16.dp, 4.dp).clip(RoundedCornerShape(18.dp)).background(bubble).padding(14.dp, 9.dp).width(230.dp),
-                    linkColor = ink, mentionColor = ink)
+                    linkColor = ink, mentionColor = ink, chat = true)
             }
         }
     } } } }
@@ -73,7 +73,7 @@ class MentionShots {
         rule.setContent { com.porch.app.ui.theme.PorchTheme(theme = if (dark.value) "dark" else "light") {
             androidx.compose.material3.Surface(color = MaterialTheme.colorScheme.background) { Column(Modifier.padding(16.dp)) {
                 MentionTextField(at("Tea with @nadia and @ra"), {}, "", plain = true, onImage = {}, localPeople = people.drop(1), minLines = 4)
-                MentionTextField(at("@nadia hello @"), {}, "", pill = true, onImage = {}, localPeople = people.drop(1), allowEveryone = true)
+                MentionTextField(at("@nadia hello @"), {}, "", chat = true, pill = true, onImage = {}, localPeople = people.drop(1), allowEveryone = true)
                 MentionTextField(at("@nadia thank you"), {}, "", pill = true)
             } }
         } }

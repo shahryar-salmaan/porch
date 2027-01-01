@@ -42,6 +42,24 @@ internal object Locks {
         if (kind != "1" || rounds.toInt() !in 1..5_000_000) return null
         open(slow(password, back(salt), rounds.toInt()), locked, "porch-browser-key")?.takeIf { it.size == 32 }
     }.getOrNull()
+
+    // The six digits. The server gives the lock only to a phone that shows the proof, and stops after five wrong ones:
+    // a million codes are tried out quickly by whoever holds the lock. The code itself is never sent.
+    const val DIGITS = 6
+    class Code(val lock: String, val proof: String)
+    private class Halves(private val stretched: ByteArray) {
+        private fun half(what: String) = Mac.getInstance("HmacSHA256").run { init(SecretKeySpec(stretched, "HmacSHA256")); doFinal("porch-browser-code:$what".toByteArray()) }
+        val opens = half("opens"); val proof = text(half("proof"))
+    }
+    fun isCode(lock: String) = lock.startsWith("2.")
+    fun lockCode(key: ByteArray, code: String, rounds: Int = ROUNDS): Code { val salt = bytes(16); val h = Halves(slow(code, salt, rounds)); return Code("2.$rounds.${text(salt)}.${lock(h.opens, key, "porch-browser-key")}", h.proof) }
+    /** What a phone shows to get the lock, and how it opens it then. [shown]: the lock without its inside. */
+    fun knowing(shown: String, code: String): Pair<String, (String) -> ByteArray?>? = runCatching {
+        val (kind, rounds, salt) = shown.split('.')
+        if (kind != "2" || rounds.toInt() !in 1..5_000_000) return null
+        val h = Halves(slow(code, back(salt), rounds.toInt()))
+        h.proof to { whole: String -> open(h.opens, whole.substringAfterLast('.'), "porch-browser-key")?.takeIf { it.size == 32 } }
+    }.getOrNull()
     private fun slow(password: String, salt: ByteArray, rounds: Int) = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
         .generateSecret(PBEKeySpec(java.text.Normalizer.normalize(password, java.text.Normalizer.Form.NFKC).toCharArray(), salt, rounds, 256)).encoded
 
@@ -50,11 +68,10 @@ internal object Locks {
     fun short(s: String): String = text(java.security.MessageDigest.getInstance("SHA-256").digest(s.toByteArray())).take(12)
 }
 
-/** What is wrong with a new Browser password, or null. */
-internal fun weak(password: String): String? = when {
-    password.length < 10 -> "At least 10 characters"
-    password.all { it.isDigit() } -> "Not only numbers"
-    password.toSet().size < 5 -> "Too easy to guess"
+/** What is wrong with a new Browser code, or null. */
+internal fun weakCode(code: String): String? = when {
+    code.length != Locks.DIGITS || code.any { it !in '0'..'9' } -> "Six digits"
+    code.toSet().size < 3 || code.zipWithNext { a, b -> b - a }.toSet().let { it == setOf(1) || it == setOf(-1) } || code.take(3) == code.drop(3) -> "Too easy to guess. Choose other digits."
     else -> null
 }
 

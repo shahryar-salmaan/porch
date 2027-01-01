@@ -190,17 +190,17 @@ private fun KeepCard(onOpen: () -> Unit, onAway: () -> Unit) = Row(Modifier.fill
     Icon(PorchIcons.Lock, null, Modifier.size(24.dp), tint = MaterialTheme.colorScheme.primary)
     Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
         Text("Keep your sign-ins", fontWeight = FontWeight.Bold)
-        Text("New phone, or cleared Porch? One password brings them back.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("New phone, or cleared Porch? Six digits bring them back.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
     IconButton(onClick = onAway, Modifier.size(44.dp)) { Icon(PorchIcons.Close, "Don't offer this here", Modifier.size(19.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
 }
 
 /** Once, back on the start page after somebody signed in to a site: that is when it is worth something. Never in the middle of signing in. */
 @Composable
-internal fun KeepSheet(onYes: () -> Unit, onDismiss: () -> Unit) = PorchSheet("Keep your sign-ins?", "You signed in to a site. One Browser password brings your sign-ins to your other phones, and back after clearing Porch. Everything is locked on your phone first: nobody at Porch can read it.", onDismiss = onDismiss) { close ->
+internal fun KeepSheet(onYes: () -> Unit, onDismiss: () -> Unit) = PorchSheet("Keep your sign-ins?", "You signed in to a site. Six digits of your own bring your sign-ins to your other phones, and back after clearing Porch. Everything is locked on your phone first, and Porch never gets your code.", onDismiss = onDismiss) { close ->
     Row(Modifier.padding(start = Space.xl, end = Space.xl, top = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         com.porch.app.ui.components.DialogCancel({ close {} }, Modifier.weight(1f)) { Text("Not now") }
-        com.porch.app.ui.components.DialogConfirm({ close(onYes) }, Modifier.weight(1f)) { Text("Choose a password") }
+        com.porch.app.ui.components.DialogConfirm({ close(onYes) }, Modifier.weight(1f)) { Text("Choose a code") }
     }
 }
 

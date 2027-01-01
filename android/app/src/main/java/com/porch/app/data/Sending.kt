@@ -95,7 +95,7 @@ class BackSend(val kind: String, val me: String, private val done: suspend () ->
                 Sending.during(if (kind == STORY) "Sharing your story" else "Sharing your post") { g -> work { p -> g.at(p); if (p > far) far = p } }
             }.onSuccess {
                 BackSends.all.remove(this@BackSend); forget()
-                AppState.toast(if (kind == STORY) "Added to your story" else "Posted")
+                if (kind == STORY) AppState.toast("Added to your story")
                 done()
             }.onFailure {
                 problem = if (it.message == "other_account") "Switch back to the account it is from, then try again." else Sending.trouble(it)

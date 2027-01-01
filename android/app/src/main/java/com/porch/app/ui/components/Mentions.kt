@@ -69,7 +69,7 @@ import com.porch.app.ui.theme.Space
 
 /*
  * How @names look, in one place: posts, comments, profiles, chats, and while you type.
- * Blue words on a soft rounded patch, never underlined (an underline means a web address).
+ * Blue words on a soft rounded patch, never underlined (an underline means a web address). In messages: "@Name", bold, no patch.
  */
 
 private val mentionRegex = Regex("(?<![A-Za-z0-9._@-])@([A-Za-z0-9][A-Za-z0-9._-]{1,18}[A-Za-z0-9])")
@@ -114,13 +114,13 @@ internal fun DrawScope.drawMentionPatches(patches: List<Rect>, color: Color) {
  * shows the person's name, as it will look once sent. The words themselves keep the username.
  */
 @Composable
-internal fun rememberMentionInk(names: Map<String, String> = emptyMap()): OutputTransformation {
+internal fun rememberMentionInk(names: Map<String, String> = emptyMap(), chat: Boolean = false): OutputTransformation {
     val blue = mentionBlue()
-    return remember(blue, names) {
+    return remember(blue, names, chat) {
         OutputTransformation {
             val all = mentionRegex.findAll(asCharSequence().toString()).toList()
             for (m in all.asReversed()) {
-                val name = names[m.groupValues[1].lowercase()]
+                val name = names[m.groupValues[1].lowercase()]?.let { if (chat && !it.startsWith("@")) "@$it" else it }
                 if (name == null) addStyle(SpanStyle(color = blue), m.range.first, m.range.last + 1)
                 else {
                     replace(m.range.first, m.range.last + 1, name)

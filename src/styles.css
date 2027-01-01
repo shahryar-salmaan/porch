@@ -481,10 +481,14 @@ a.card.person { color: inherit; }
 .username-hint.bad { color: var(--danger, #d64545); }
 
 /* ---------- toasts and confirm dialog (src/lib/feedback.jsx) ---------- */
-.toasts { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); display: flex; flex-direction: column; gap: 8px; z-index: 1000; width: min(92vw, 420px); pointer-events: none; }
-.toast { background: var(--ink); color: var(--bg); padding: 12px 16px; border-radius: 12px; box-shadow: 0 6px 24px rgba(0,0,0,.2); font-size: 15px; animation: toast-in .18s ease-out; pointer-events: auto; }
-.toast.error { background: var(--danger); color: #fff; }
-@keyframes toast-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.toasts { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 8px; z-index: 1000; width: min(92vw, 420px); pointer-events: none; }
+.toast { display: flex; align-items: center; gap: 10px; min-height: 46px; padding: 8px 18px; border-radius: 24px; background: var(--card); color: var(--ink); border: 1px solid var(--line); box-shadow: 0 6px 24px rgba(0,0,0,.22); font-size: 15px; font-weight: 500; line-height: 1.35; animation: toast-in .24s cubic-bezier(.2, 1.3, .4, 1); pointer-events: auto; cursor: pointer; }
+.toast.done, .toast.trouble { padding-inline-start: 12px; }
+.toast-sign { flex: none; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--ink); color: var(--card); }
+.toast.trouble .toast-sign { background: none; color: var(--danger); }
+@keyframes toast-in { from { opacity: 0; transform: translateY(12px) scale(.9); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .toast { animation: none; } }
+@media (max-width: 640px) { .toasts { bottom: calc(76px + env(safe-area-inset-bottom, 0px)); } }   /* above the buttons and a chat's message box */
 .modal-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: grid; place-items: center; z-index: 999; padding: 16px; }
 .modal { width: min(100%, 420px); }
 .modal p { margin: 0 0 16px; font-size: 16px; }
@@ -689,7 +693,7 @@ article.card.post, .post.card { border: 0; border-bottom: 1px solid var(--line);
 .auth h1 { font-size: 30px; }
 
 /* Toasts and dialogs */
-.toast, .modal { border-radius: 16px; box-shadow: var(--shadow); }
+.modal { border-radius: 16px; box-shadow: var(--shadow); }
 .composer textarea { resize: none; }
 .photo-btn { cursor: pointer; margin: 0; color: var(--muted); }
 .photo-btn:hover { color: var(--ink); }
@@ -1645,7 +1649,7 @@ img.emo { width: 1.25em; height: 1.25em; vertical-align: -0.28em; display: inlin
 .photo-viewer img.zoomed { cursor: grab; }
 /* links in chat bubbles use the bubble's text colour (the accent can be the bubble's own colour) */
 .bubble a { color: inherit; text-decoration: underline; font-weight: 600; }
-.bubble .mention { color: inherit; text-decoration: none; }
+.bubble .mention, .bubble a.mention:hover { padding: 0; background: none; color: inherit; font-weight: 700; text-decoration: none; }   /* "@Name", like Messenger's (the owner's wish) */
 /* a reply to a story: "Replied to your story" and a small portrait picture of it */
 .story-quote { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; margin: 2px 0 4px; }
 .msg-row.mine .story-quote { align-items: flex-end; }
@@ -1924,7 +1928,7 @@ button.story-thumb { cursor: pointer; font: inherit; font-weight: 700; font-size
 .chat-photo-tile img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .chat-photo-tile .pill { position: absolute; top: 4px; right: 4px; background: rgba(0,0,0,.55); color: #fff; }
 
-.toast-action { margin-left: 12px; border: 0; background: none; color: inherit; font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
+.toast-action { margin: 0 -8px 0 2px; padding: 8px 10px; border: 0; background: none; color: var(--accent, inherit); font: inherit; font-weight: 700; cursor: pointer; }
 
 .comment-order { display: flex; gap: 6px; margin: 4px 0 8px; }
 .comment-order button { border: 1px solid var(--line); border-radius: 999px; background: none; color: inherit; font: inherit; font-size: 13px; padding: 3px 12px; cursor: pointer; }
