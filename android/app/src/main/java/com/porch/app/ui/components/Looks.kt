@@ -230,7 +230,7 @@ fun frameModifier(item: ShopItem, size: Dp): Modifier {
 
 /** Everything in a frame repeats within this time, a whole number of times each, so there is no jump at the end. */
 private const val FRAME_MS = 28_000
-private val rounds = mapOf("spin" to 2, "back" to 3, "twinkle" to 12, "glow" to 6, "sway" to 8, "bob" to 9, "flap" to 24)
+private val rounds = mapOf("spin" to 2, "back" to 3, "twinkle" to 12, "glow" to 6, "sway" to 8, "bob" to 9, "flap" to 24, "throb" to 20, "shake" to 10)
 
 /** One layer, ready to draw on a 100 x 100 square. */
 class FrameLayer(val path: Path, val fill: Brush?, val line: Brush?, val stroke: Stroke, val alpha: Float, val moves: String?, val phase: Float, pivot: List<Float>? = null, val group: Int = 0) {
@@ -285,6 +285,8 @@ fun DrawScope.drawFrame(art: List<FrameLayer>, at: Float? = null) = scale(size.m
             "back" -> rotate(-t * 360f, Offset(50f, 50f)) { put(l.alpha) }
             "twinkle" -> scale(0.5f + 0.5f * w, l.mid) { put(l.alpha * (0.25f + 0.75f * w)) }
             "glow" -> put(l.alpha * (0.45f + 0.55f * w))
+            "throb" -> scale(throb(t), l.pin) { put(l.alpha) }
+            "shake" -> rotate(shake(t), l.pin) { put(l.alpha) }
             else -> put(l.alpha)
         }
     }
@@ -296,6 +298,14 @@ private fun star(mid: Offset, r: Float) = Path().apply {
 }
 /** How bright a flash is, [q] of its time gone: on, a quick dip, on again, then fading. The same steps as fx-flash on the website. */
 private fun flicker(q: Float) = when { q < 0.1f -> q / 0.1f; q < 0.25f -> 1 - (q - 0.1f) / 0.15f * 0.7f; q < 0.4f -> 0.3f + (q - 0.25f) / 0.15f * 0.7f; else -> 1 - (q - 0.4f) / 0.6f }
+/** Two quick beats like a heart's, then rest. The same steps as shop-throb on the website. */
+internal fun throb(t: Float): Float = steps(t, 0f to 1f, .1f to 1.16f, .22f to 1f, .32f to 1.1f, .46f to 1f, 1f to 1f)
+/** A short angry shake, then rest. The same steps as shop-shake on the website. */
+internal fun shake(t: Float): Float = steps(t, 0f to 0f, .05f to -11f, .11f to 10f, .17f to -8f, .23f to 6f, .29f to -3f, .35f to 0f, 1f to 0f)
+private fun steps(t: Float, vararg at: Pair<Float, Float>): Float {
+    val i = at.indexOfLast { it.first <= t }.coerceIn(0, at.size - 2); val (a, x) = at[i]; val (b, y) = at[i + 1]
+    return x + (y - x) * ((t - a) / (b - a)).coerceIn(0f, 1f)
+}
 /** 1 at the start, 0 halfway, 1 at the end. */
 private fun wave(t: Float) = (1 + cos(t * 2 * PI).toFloat()) / 2
 

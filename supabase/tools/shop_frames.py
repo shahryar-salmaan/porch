@@ -5,7 +5,8 @@ A frame is a list of layers on a 100 x 100 square; the picture is a circle in th
   d  an SVG path          f  fill colour, or a list for a diagonal gradient
   s  line colour(s)       w  line width        o  opacity
   c  0: line ends cut straight
-  m  how it moves: spin, back (the other way), twinkle, glow, sway (rocks around q), bob (up and down)
+  m  how it moves: spin, back (the other way), twinkle, glow, sway (rocks around q), bob (up and down),
+     throb (beats like a heart around q), shake (a short angry shake around q); older apps keep those two still
   p  0..1: where in the movement it starts         q  [x, y]: the point a swaying part hangs from or stands on
 The picture leaves 10 all around, most of it in the corners. A drawing may stick out of the square by about 6.
 Run it to print the SQL for a migration, or with --svg FOLDER to write pictures to look at.

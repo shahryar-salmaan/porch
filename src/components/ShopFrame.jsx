@@ -5,7 +5,7 @@ import { starPath, starSpots } from '../lib/looks.js';
 // (shop_items.art, update 111; what the letters mean is in supabase/tools/shop_frames.py), so a new frame needs no new
 // website or app. The Android app draws the same (Looks.kt). Things move only on bigger pictures, and not when the
 // phone or computer asks for less movement.
-const TURN = { twinkle: 2.4, glow: 4.4, sway: 3.5, bob: 3.1, flap: 1.17 };
+const TURN = { twinkle: 2.4, glow: 4.4, sway: 3.5, bob: 3.1, flap: 1.17, throb: 1.4, shake: 2.8 };
 
 export default function ShopFrame({ item, moving }) {
   const art = item.art || (item.style === 'stars'
