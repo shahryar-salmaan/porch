@@ -240,7 +240,7 @@ fun MainScreen() {
     }
     val scope = rememberCoroutineScope()
     val pager = androidx.compose.foundation.pager.rememberPagerState { tabs.size }
-    val mainTabs = remember(pager) { MainTabs(pager, scope) }
+    val mainTabs = remember(pager) { MainTabs(pager) }
     /** To one of the main tabs, closing what is open over them. */
     fun goTab(route: Any) { mainTabs.go(tabs.indexOfFirst { it.route == route }); nav.popBackStack(HomeRoute, false) }
     var update by remember { mutableStateOf<UpdateInfo?>(null) }

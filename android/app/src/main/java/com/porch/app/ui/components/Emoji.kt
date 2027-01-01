@@ -35,6 +35,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 
 /**
@@ -108,6 +113,12 @@ private fun isSlow(key: Any): Boolean {
     return slow
 }
 
+/** The black tick stays black, but on dark it gets a thin light edge, as on the website; without it nobody sees it. */
+@Composable
+private fun LightEdge(url: String, size: Dp) = listOf(-1 to 0, 1 to 0, 0 to -1, 0 to 1).forEach { (x, y) ->
+    AsyncImage(url, null, Modifier.size(size).graphicsLayer { translationX = x * 0.8.dp.toPx(); translationY = y * 0.8.dp.toPx() }, colorFilter = ColorFilter.tint(Color.White))
+}
+
 /** One emoji as a picture, [size] across. */
 @Composable
 fun Emoji(e: String, size: Dp, modifier: Modifier = Modifier) {
@@ -121,6 +132,7 @@ fun Emoji(e: String, size: Dp, modifier: Modifier = Modifier) {
         var here by remember(e) { mutableStateOf(false) }
         Box(modifier.size(size), contentAlignment = Alignment.Center) {
             if (!here && isSlow(e)) { val px = with(LocalDensity.current) { (size * 0.82f).toSp() }; PlainText(e, fontSize = px, lineHeight = px) }
+            if (e.startsWith("✔") && MaterialTheme.colorScheme.background.luminance() < 0.5f) LightEdge(EmojiImages.url(code), size)
             AsyncImage(EmojiImages.url(code), e, Modifier.size(size), onError = { failed = true }, onSuccess = { here = true })
         }
     }

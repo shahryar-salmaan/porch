@@ -50,7 +50,7 @@ class MainTabsTest {
         rule.setContent {
             val pager = rememberPagerState { 5 }
             val scope = rememberCoroutineScope()
-            tabs = androidx.compose.runtime.remember { MainTabs(pager, scope) }
+            tabs = androidx.compose.runtime.remember { MainTabs(pager) }
             MainTabsPager(tabs) { n ->
                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
                     val at = rememberScrollState()
