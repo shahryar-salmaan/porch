@@ -45,7 +45,8 @@ function answer(name, { host, one, eq, signIn, account, body }) {
   const post = (n, a, body, more = {}) => ({ id: n, body, audience: 'public', created_at: ago(n * 40), author_id: a.id, author_username: a.username, author_name: a.display_name, author_avatar: a.avatar_url,
     author_verified: a.verified, like_count: 0, comment_count: 0, repost_count: 0, ranked_at: ago(0), ...more });
   const posts = [
-    post(1, nadia, 'Rain on the roof, cha on the stove. 😁 @tanvir #cha', { image_url: photo(host, 's1'), additional_image_urls: [photo(host, 's2'), photo(host, 's3')], like_count: 48, comment_count: 2, my_reaction: 'love', liked_by_me: true, top_reactions: ['love', '🩷'] }),
+    post(1, nadia, 'Rain on the roof, cha on the stove. 😁 @tanvir #cha', { image_url: photo(host, 's1'), additional_image_urls: [photo(host, 's2'), photo(host, 's3')], like_count: 48, comment_count: 2, my_reaction: 'love', liked_by_me: true, top_reactions: ['love', '🩷'],
+      peek: { id: 2, author_id: tanvir.id, username: 'tanvir', name: 'Tanvir Ahmed', text: 'Keep a cup for me' } }),
     post(5, nadia, 'The whole lane came out', { image_url: photo(host, 's7'), video: { name: `${nadia.id}/1.mp4`, seconds: 60, w: 160, h: 120, until: ago(-100_000) } }),
     post(2, tanvir, 'Which biscuit survives the longest in hot tea?', { poll: { options: ['Toast biscuit', 'Nankhatai'], counts: [4, 1], mine: 0, total: 5, multi: false, ends_at: ago(-900) }, ask: true }),
     post(3, arif, 'আজ বিকেলে ছাদে আড্ডা 🙂‍↕️', { image_url: photo(host, 's4'), feeling: 'happy', location: 'Dhaka', again: true, quote_of: 2 }),

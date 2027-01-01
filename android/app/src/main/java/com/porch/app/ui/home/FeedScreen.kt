@@ -52,6 +52,7 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -109,6 +110,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -804,7 +806,6 @@ fun ComposeScreen(communityId: String?, onDone: () -> Unit, quoteOf: Long? = nul
     var audienceMenu by remember { mutableStateOf(false) }
     var feeling by rememberSaveable { mutableStateOf("") }
     var location by rememberSaveable { mutableStateOf("") }
-    var showFeeling by rememberSaveable { mutableStateOf(false) }
     // a poll: the post's text is the question; 2 to 6 choices (089), one pick or several
     var pollOn by rememberSaveable { mutableStateOf(false) }
     var pollOpts by rememberSaveable { mutableStateOf(listOf("", "")) }
@@ -837,6 +838,8 @@ fun ComposeScreen(communityId: String?, onDone: () -> Unit, quoteOf: Long? = nul
     val canPost = !busy && left >= 0 && (text.text.isNotBlank() || photos.isNotEmpty() || video != null || quoteOf != null) &&
         (audience != "custom" || people.isNotEmpty()) &&
         (!pollOn || pollNeeds(text.text, pollOpts) == null)
+    // a poll that isn't finished: Post can be tapped and says what is missing, instead of staying grey in silence
+    val pollWants = if (pollOn && !busy) pollNeeds(text.text, pollOpts) else null
     val fixedPublic = communityId != null || me.active.isPage || (quoteOf != null && !me.active.isPrivate)
 
     fun post() {
@@ -904,7 +907,7 @@ fun ComposeScreen(communityId: String?, onDone: () -> Unit, quoteOf: Long? = nul
                 navigationIcon = { IconButton(onClick = onDone) { Icon(PorchIcons.Close, "Close") } },
                 actions = {
                     Button(
-                        onClick = { post() }, enabled = canPost,
+                        onClick = { if (canPost) post() else pollWants?.let(AppState::toast) }, enabled = canPost || pollWants != null,
                         modifier = Modifier.padding(end = Space.sm).height(36.dp),
                         contentPadding = PaddingValues(horizontal = 18.dp),
                     ) {
@@ -916,7 +919,10 @@ fun ComposeScreen(communityId: String?, onDone: () -> Unit, quoteOf: Long? = nul
         },
     ) { pad ->
         Column(Modifier.padding(pad).consumeWindowInsets(pad).imePadding()) {
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(Space.lg)) {
+        val writeFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+        val keys = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+        Column(Modifier.weight(1f).pointerInput(Unit) { detectTapGestures { runCatching { writeFocus.requestFocus() }; keys?.show() } }   // the empty room below the words is for writing too
+            .verticalScroll(rememberScrollState()).padding(Space.lg)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Avatar(me.active.avatarUrl, me.active.displayName, 48.dp, id = me.active.id)
                 Spacer(Modifier.width(Space.md))
@@ -934,14 +940,14 @@ fun ComposeScreen(communityId: String?, onDone: () -> Unit, quoteOf: Long? = nul
                     }
                 }
             }
-            Spacer(Modifier.height(Space.md))
+            PostPieces(feeling, location, tagged, { picking = "feeling" }, { picking = "place" }, { picking = "tags" }, { feeling = "" }, { location = "" }, { tagged = emptyList() })
+            Spacer(Modifier.height(Space.sm))
             // The keyboard opens straight away, ready to write (not over the photos somebody came for).
-            val writeFocus = remember { androidx.compose.ui.focus.FocusRequester() }
             LaunchedEffect(Unit) { if (!photosFirst) runCatching { writeFocus.requestFocus() } }
             MentionTextField(
                 text, { text = it },
                 if (quoteOf != null) "Say something about this…" else if (pollOn) "Ask a question…" else "What's new? Type @ to mention someone.",
-                minLines = if (pollOn) 2 else 4, maxLines = 20, maxLength = POST_MAX + 20, plain = true,
+                minLines = 1, maxLines = 20, maxLength = POST_MAX + 20, plain = true,
                 fieldModifier = Modifier.focusRequester(writeFocus),
                 // a pasted photo, or a GIF or sticker from the keyboard, becomes the post's photo
                 onImage = { uri ->
@@ -951,23 +957,10 @@ fun ComposeScreen(communityId: String?, onDone: () -> Unit, quoteOf: Long? = nul
                     }
                 },
             )
-            com.porch.app.ui.components.GrowIn(showFeeling) {
-                ComposerExtra(PorchIcons.Smile, ToolYellow, feeling, { feeling = it.take(60) }, "Feeling… happy, excited, tired",
-                    onClear = { feeling = ""; showFeeling = false })
-            }
-            com.porch.app.ui.components.GrowIn(location.takeIf { it.isNotBlank() }) { at -> ComposerPlace(at, { picking = "place" }) { location = "" } }
             com.porch.app.ui.components.GrowIn(pollOn) {
                 Box(Modifier.padding(top = Space.sm)) {
                     PollMaker(text.text, pollOpts, { pollOpts = it }, pollDays, { pollDays = it }, pollMulti, { pollMulti = it }, onRemove = { pollOn = false })
                 }
-            }
-            if (tagged.isNotEmpty()) {
-                Text(
-                    "With " + tagged.joinToString { it.displayName },
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = Space.sm).clickable { picking = "tags" },
-                )
             }
             if (photos.isNotEmpty()) {
                 Spacer(Modifier.height(Space.sm))
@@ -991,7 +984,7 @@ fun ComposeScreen(communityId: String?, onDone: () -> Unit, quoteOf: Long? = nul
         Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = Space.sm, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             ComposerTool(PorchIcons.AddPhoto, "Add photos or a video", ToolGreen, photos.isNotEmpty() || video != null) { if (!busy) pickMedia.phone() }
             if (communityId == null && !me.active.isPage) ComposerTool(PorchIcons.AddPeople, "Tag friends", ToolBlue, tagged.isNotEmpty()) { picking = "tags" }
-            ComposerTool(PorchIcons.Smile, "Feeling", ToolYellow, showFeeling) { if (showFeeling) feeling = ""; showFeeling = !showFeeling }
+            ComposerTool(PorchIcons.Smile, "Feeling", ToolYellow, feeling.isNotBlank()) { picking = "feeling" }
             ComposerTool(PorchIcons.Place, "Location", ToolRed, location.isNotBlank()) { picking = "place" }
             if (quoteOf == null) ComposerTool(PorchIcons.Poll, "Poll", ToolBlue, pollOn) { pollOn = !pollOn }
             Spacer(Modifier.weight(1f))
@@ -1010,7 +1003,8 @@ fun ComposeScreen(communityId: String?, onDone: () -> Unit, quoteOf: Long? = nul
     }
 
     if (picking == "place") PlacePickerSheet(me.active.id, onPick = { location = it }, onDismiss = { picking = null })
-    picking?.takeIf { it != "place" }?.let { what ->
+    if (picking == "feeling") FeelingSheet(onPick = { feeling = it }, onDismiss = { picking = null })
+    picking?.takeIf { it == "tags" || it == "audience" }?.let { what ->
         FriendPickerDialog(
             title = if (what == "tags") "Tag friends" else "Who can see this?",
             chosen = if (what == "tags") tagged else people,
@@ -1024,9 +1018,9 @@ fun ComposeScreen(communityId: String?, onDone: () -> Unit, quoteOf: Long? = nul
 }
 
 private val ToolGreen = Color(0xFF34C759)
-private val ToolBlue = Color(0xFF0A84FF)
-private val ToolYellow = Color(0xFFF5A623)
-private val ToolRed = Color(0xFFFF453A)
+internal val ToolBlue = Color(0xFF0A84FF)
+internal val ToolYellow = Color(0xFFF5A623)
+internal val ToolRed = Color(0xFFFF453A)
 
 @Composable
 private fun ComposerTool(icon: ImageVector, label: String, tint: Color, active: Boolean, onClick: () -> Unit) {
@@ -1069,41 +1063,6 @@ private fun CharRing(left: Int, max: Int) {
     }
 }
 
-/** A light rounded line under the writing box for a feeling or a place, with a clear button. */
-@Composable
-private fun ComposerExtra(icon: ImageVector, tint: Color, value: String, onChange: (String) -> Unit, hint: String, onClear: () -> Unit) {
-    Row(
-        Modifier.padding(top = Space.sm).fillMaxWidth().clip(RoundedCornerShape(14.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainer).padding(start = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(icon, null, Modifier.size(20.dp), tint = tint)
-        androidx.compose.foundation.text.BasicTextField(
-            value, onChange, singleLine = true,
-            textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
-            cursorBrush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.onSurface),
-            modifier = Modifier.weight(1f).padding(horizontal = 10.dp, vertical = 14.dp),
-            decorationBox = { inner ->
-                if (value.isEmpty()) Text(hint, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge, maxLines = 1)
-                inner()
-            },
-        )
-        IconButton(onClick = onClear) { Icon(PorchIcons.Close, "Remove", Modifier.size(18.dp)) }
-    }
-}
-
-/** The place you picked: tap to pick another, or the cross to take it away. */
-@Composable
-internal fun ComposerPlace(at: String, onChange: () -> Unit, onClear: () -> Unit) = Row(
-    Modifier.padding(top = Space.sm).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceContainer)
-        .clickable(onClickLabel = "Change the location", onClick = onChange).padding(start = 12.dp),
-    verticalAlignment = Alignment.CenterVertically,
-) {
-    Icon(PorchIcons.Place, null, Modifier.size(20.dp), tint = ToolRed)
-    Text(at, Modifier.weight(1f).padding(horizontal = 10.dp, vertical = 14.dp), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-    IconButton(onClick = onClear) { Icon(PorchIcons.Close, "Remove the location", Modifier.size(18.dp)) }
-}
-
 /** Choose some of your friends (for tags or a "Specific friends" post). */
 @Composable
 fun FriendPickerDialog(title: String, chosen: List<FriendRow>, onDone: (List<FriendRow>) -> Unit) {
@@ -1118,7 +1077,7 @@ fun FriendPickerDialog(title: String, chosen: List<FriendRow>, onDone: (List<Fri
         val shown = list.orEmpty().filter { query.isBlank() || it.displayName.contains(query, true) || it.username.contains(query, true) }
         if (list == null) Loading(Modifier.fillMaxWidth().height(260.dp))
         else LazyColumn(Modifier.weight(1f, fill = false).heightIn(min = 260.dp).padding(horizontal = Space.sm)) {
-            if (shown.isEmpty()) item { com.porch.app.ui.components.SheetNote(if (list.isEmpty()) "Add friends first." else "No one found.") }
+            if (shown.isEmpty()) item { com.porch.app.ui.components.SheetNote(if (list.isEmpty()) "Add friends first." else nobodyFound(query, rows.orEmpty().filter { it.relation != "friends" })) }
             items(shown, key = { it.id }) { f ->
                 val on = f.id in picked
                 com.porch.app.ui.components.PersonRow(f.avatarUrl, f.displayName, f.username, f.verified, Modifier.semantics { selected = on },
@@ -1136,19 +1095,15 @@ fun FriendPickerDialog(title: String, chosen: List<FriendRow>, onDone: (List<Fri
 fun PostScreen(postId: Long, onBack: () -> Unit, onOpenProfile: (String) -> Unit, onOpenPost: (Long) -> Unit) =
     PostDiscussion(postId, sheet = false, onBack = onBack, onOpenProfile = onOpenProfile, onOpenPost = onOpenPost)
 
-/**
- * A post's comments in a sheet that slides up over the feed (the Comments button): the whole height,
- * comments first, and the comment box sits right above the keyboard. Dragging down or Back closes it.
- */
+/** A post's comments in a sheet over two thirds of the screen (the Comments button): the post stays in sight above, sliding up makes it cover the screen. */
 @Composable
 fun CommentsSheet(post: FeedPost, onDismiss: () -> Unit, onOpenProfile: (String) -> Unit) {
-    com.porch.app.ui.components.ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        // the room for the phone's buttons belongs to the sheet: kept inside it, the keyboard took it away and covered the box
-        contentWindowInsets = { androidx.compose.foundation.layout.WindowInsets.navigationBars },
-        dragHandle = null,
-    ) {
+    com.porch.app.ui.components.HalfSheet("Comments", onDismiss) {
+        val inUse = androidx.compose.ui.platform.LocalWindowInfo.current.isWindowFocused
+        androidx.compose.runtime.DisposableEffect(inUse) {
+            com.porch.app.ui.components.AutoPlay.above = inUse
+            onDispose { com.porch.app.ui.components.AutoPlay.above = false }
+        }
         PostDiscussion(post.id, sheet = true, known = post, onBack = onDismiss, onOpenProfile = { onDismiss(); onOpenProfile(it) })
     }
 }
@@ -1212,25 +1167,17 @@ private fun Modifier.litWhen(on: Boolean): Modifier {
     return drawBehind { drawRect(light) }
 }
 
-/** The page or the sheet around the comments. */
+/** The page around the comments; in a sheet they stand as they are. */
 @Composable
-private fun DiscussionFrame(sheet: Boolean, count: Int?, onBack: () -> Unit, content: @Composable (PaddingValues) -> Unit) {
-    if (!sheet) {
-        Scaffold(topBar = { PorchTopBar(title = { com.porch.app.ui.components.BarTitle("Post") }, navigationIcon = { BackButton(onBack) }) }, content = content)
-        return
-    }
-    Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        Box(Modifier.fillMaxWidth().padding(top = 8.dp), contentAlignment = Alignment.Center) {
-            Box(Modifier.size(width = 36.dp, height = 4.dp).clip(RoundedCornerShape(2.dp)).background(MaterialTheme.colorScheme.outlineVariant))
-        }
-        Row(Modifier.fillMaxWidth().padding(start = Space.lg, end = Space.xs), verticalAlignment = Alignment.CenterVertically) {
-            Text(if (count == null || count == 0) "Comments" else "Comments · $count", style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-            IconButton(onClick = onBack) { Icon(PorchIcons.Close, "Close comments") }
-        }
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, thickness = 0.5.dp)
-        Box(Modifier.weight(1f).navigationBarsPadding()) { content(PaddingValues(0.dp)) }
-    }
+private fun DiscussionFrame(sheet: Boolean, onBack: () -> Unit, content: @Composable (PaddingValues) -> Unit) {
+    if (sheet) content(PaddingValues(0.dp))
+    else Scaffold(topBar = { PorchTopBar(title = { com.porch.app.ui.components.BarTitle("Post") }, navigationIcon = { BackButton(onBack) }) }, content = content)
+}
+
+/** Pull down to load again, on the page only: a sheet is closed that way, and its comments are new each time it opens. */
+@Composable
+private fun PullOnPage(sheet: Boolean, refreshing: Boolean, onRefresh: () -> Unit, modifier: Modifier, content: @Composable () -> Unit) {
+    if (sheet) Box(modifier) { content() } else PullToRefreshBox(refreshing, onRefresh, modifier) { content() }
 }
 
 @Composable
@@ -1415,7 +1362,7 @@ private fun PostDiscussion(postId: Long, sheet: Boolean, onBack: () -> Unit, onO
         save(c)
     }
 
-    DiscussionFrame(sheet, comments?.let { it.size + mine.size } ?: post?.commentCount?.toInt(), onBack) { pad ->
+    DiscussionFrame(sheet, onBack) { pad ->
         Column(Modifier.padding(pad).consumeWindowInsets(pad).fillMaxSize().imePadding()) {
             when {
                 error != null && post == null -> ErrorState(error!!) { scope.launch { load() } }
@@ -1424,8 +1371,9 @@ private fun PostDiscussion(postId: Long, sheet: Boolean, onBack: () -> Unit, onO
                 else -> {
                     LaunchedEffect(Unit) { if (wantFocus) runCatching { focus.requestFocus() } }
                     // Pull down to load the post, its comments and reactions again.
-                    PullToRefreshBox(
-                        isRefreshing = refreshing,
+                    PullOnPage(
+                        sheet,
+                        refreshing = refreshing,
                         onRefresh = { scope.launch { refreshing = true; load(); refreshing = false } },
                         modifier = Modifier.weight(1f),
                     ) {
@@ -1442,7 +1390,7 @@ private fun PostDiscussion(postId: Long, sheet: Boolean, onBack: () -> Unit, onO
                             CommentOrderPick(commentOrder) { commentOrder = it }
                         }
                         if (comments == null && error != null) item { ErrorState(error!!) { scope.launch { load() } } }
-                        else if (comments == null && mine.isEmpty() && post!!.commentCount > 0) item { com.porch.app.ui.components.PostSkeleton() }
+                        else if (comments == null && mine.isEmpty() && post!!.commentCount > 0) item { com.porch.app.ui.components.CommentSkeletons() }
                         else if (comments.isNullOrEmpty() && mine.isEmpty()) item {
                             EmptyState(PorchIcons.Message, "No comments yet", "Start the conversation.")
                         }

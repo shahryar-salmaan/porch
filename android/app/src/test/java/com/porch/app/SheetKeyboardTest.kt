@@ -6,7 +6,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
 import androidx.core.graphics.Insets
 import androidx.core.view.WindowInsetsCompat
 import com.porch.app.ui.components.sheetHeight
@@ -81,23 +84,50 @@ class SheetKeyboardTest {
         assertTrue("went past its place: $seen", seen.min() >= seen.last() - 1f)
     }
 
-    /** While the keyboard comes and goes the title stands still, in every single picture (1 Jan 2027: it jumped under the clock and back). */
-    @Test fun nothingJumps() {
+    private fun opened(onDismiss: () -> Unit = {}) {
         fakeApp(); Fake.signIn()
-        rule.setContent { PorchTheme(theme = "dark") { Box(Modifier.fillMaxSize()) { CommentsSheet(Fake.posts[1], {}, {}) } } }
-        rule.waitForIdle(); phone(48, 0)
+        rule.setContent { PorchTheme(theme = "dark") { Box(Modifier.fillMaxSize()) { CommentsSheet(Fake.posts[1], onDismiss, {}) } } }
+        rule.waitForIdle(); phone(48, 0);
+    }
+
+    /** With the keyboard the sheet goes up by exactly as much, in the very same picture, and stops under the clock; for Material it never changes (1 Jan 2027: it jumped under the clock and back). */
+    @Test fun nothingJumps() {
+        opened()
         val title = title().box().top
-        // a sheet that changes its height is put in its new place a few pictures later on real phones: that was the jump
-        fun sheet() = rule.onNode(androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.PaneTitle)).fetchSemanticsNode().let { it.size.height to it.positionInRoot.y }
-        val stands = sheet()
+        fun sheet() = rule.onNode(androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.PaneTitle)).fetchSemanticsNode().let { it.size.height to it.positionInWindow.y }
+        val stands = sheet(); val free = (windows().last().height * com.porch.app.ui.components.FREE_ABOVE).toInt()
         rule.mainClock.autoAdvance = false
-        val seen = ArrayList<Float>()
         for (keyboard in listOf(40, 200, 420, 610, 690, 700, 700, 700, 500, 200, 0, 0)) {
             phone(48, keyboard)
-            repeat(4) { rule.mainClock.advanceTimeByFrame(); seen += title().box().top }
+            val up = minOf(maxOf(0, keyboard - 48), free - clock)
+            repeat(4) { rule.mainClock.advanceTimeByFrame(); val now = title().box().top; assertTrue("at $keyboard the title is at $now, not ${title - up}", kotlin.math.abs(now - (title - up)) < 2f) }
             assertTrue("the sheet changed from $stands to ${sheet()} at $keyboard", sheet() == stands)
         }
-        assertTrue("the title moved from $title: $seen", seen.all { it == title })
+    }
+
+    /** Two thirds at first, with the box in sight; sliding up covers the screen, a little and it falls back, pulling down closes it. */
+    @Test fun likeInstagram() {
+        var closed = 0; opened { closed++ }
+        val tall = windows().last().height; val title = title().box().top
+        assertTrue("it starts at $title of $tall", title > tall * 0.33f && title < tall * 0.42f)
+        assertTrue("the box isn't in sight", rule.onNodeWithText("Add a comment…").box().bottom <= tall - 48)
+        fun slide(by: Float, slowly: Boolean = false) { title().performTouchInput { swipe(center, center.copy(y = center.y + by), if (slowly) 1500 else 200) }; rule.waitForIdle() }
+        slide(-tall * 0.1f, slowly = true); assertTrue("it should fall back: ${title().box().top}", title().box().top == title)
+        slide(-tall * 0.2f); val full = title().box().top
+        assertTrue("it should cover the screen: $full", full >= clock && full < tall * 0.15f); assertTrue(closed == 0)
+        assertTrue(rule.onNodeWithText("Add a comment…").box().bottom <= tall - 48)
+        slide(tall * 0.5f); assertTrue("pulling down didn't close it", closed == 1)
+    }
+
+    @Test fun besideItCloses() {
+        var closed = 0; opened { closed++ }
+        rule.onNode(androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.PaneTitle)).performTouchInput { click(androidx.compose.ui.geometry.Offset(width / 2f, height * 0.1f)) }
+        rule.waitForIdle(); assertTrue(closed == 1)
+    }
+
+    @Test fun whereItRests() {
+        val at = { free: Float, speed: Float -> com.porch.app.ui.components.restsAt(free, 300f, speed) }
+        org.junit.Assert.assertEquals(listOf(0f, 300f, 0f, 300f), listOf(at(100f, 0f), at(250f, 0f), at(290f, -900f), at(20f, 900f)))
     }
 
     /** A card with many choices shows its last one too, not only what fits in half the screen. */
