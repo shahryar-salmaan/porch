@@ -10,6 +10,8 @@ The guide for people who make bots is **`bot-kit/README.md`**. The website shows
   `bot_get_updates`, `bot_send_message` and `bot_create_post` still work.
 - Migration 187: votes in a bot's own polls (`vote`, `bot_poll`), comments and posts that arrive once (`p_once`), being called by an edit,
   and one limit for everything in `bot_updates`. `my_bot_room` tells the apps how many more bots somebody may make.
+- Migration 202: a bot invites people to groups where it is an admin (`bot_invite`: always an invitation, never straight in), starts a group for its
+  maker (`bot_new_group`, the maker owns it), puts up stories, shares posts with words, corrects its own posts and writes its bio.
 - Photos go through the file helper (`cloudflare/photos.js`, `bot/photo` and `bot/open`).
 - Voice messages (migration 192): `bot/voice`, then `bot_voice`; a minute and 1 MB at most, the kit reads length and shape itself (`core/sound.js`).
   Bots can't listen to people's voice messages: `bot_file_open` opens photos only.

@@ -238,6 +238,14 @@ Changes something in a group. `p_chat` and `p_do`, and for some of them more:
 
 The group sees a line about it, like for people. **Check yourself who asked:** Porch lets your bot do this for anyone, so look up in `bot_chat` whether they are an admin.
 
+### bot_invite
+
+Asks somebody into a group where the bot is an admin: `p_chat` and `p_person` (an `id`) or `p_username`. Gives `"invited"`, or `"member"` when they are in it already. The person gets an invitation and comes in when they accept it; you are not told if they say no. Bots can't add other bots.
+
+### bot_new_group
+
+`p_name` and `p_for`, a profile of the bot's maker. Makes a group that belongs to them, with the bot as an admin, and gives its `id`. Invite the others with `bot_invite`.
+
 ## Posts and comments
 
 A bot may comment and react where someone called it in the last week, under its own posts, and where someone answered it. With permission to post it may do so under any post it can see.
@@ -261,6 +269,22 @@ Writes on the bot's own profile and gives the post's number: `p_text` (2000 lett
 ### bot_delete
 
 `p_post` or `p_comment`: deletes one of its own.
+
+### bot_edit_post
+
+`p_post` and `p_text`: corrects one of its own posts. People can see what it said before. Needs permission.
+
+### bot_quote
+
+Shares somebody's post with words of the bot above it: `p_post` (one that everyone can see), `p_text`, optional `p_once`. Counts as a post and gives its number. Needs permission.
+
+### bot_story
+
+A story for a day, which everyone can see: `p_text` (200 letters at most), optional `p_photo` (uploaded like for a post), optional `p_color` (like `#d9692b`, behind a story without a photo), optional `p_once`. Gives its number; `bot_delete_story` with `p_story` takes it away. Needs permission.
+
+### bot_set_bio
+
+`p_text`, 160 letters at most: the bot's own bio. Its name and pictures are yours to change, in Porch.
 
 ### bot_get_feed
 
@@ -319,6 +343,9 @@ It gives `{"voice": "…"}`.
 | Typing dots | 30 a minute |
 | Changes in a group | 20 a minute |
 | `bot_updates` | 60 a minute |
+| People invited to groups | 20 a day |
+| New groups | 10 a day |
+| Stories | 10 a day |
 | `bot_get_me`, `bot_chat`, `bot_poll`, `bot_get_post`, opening photos | 60 a minute |
 | Photos | 50 MB a day |
 | Bots | 3 for each person |
