@@ -1776,7 +1776,8 @@ private fun OneChat(
                                     val first = timeLine || m.id == newFirst || !sameGroup(prev, m)
                                     val lastInGroup = (!sameGroup(m, next) && !(idx == 0 && dotsFollow)) || (next != null && (next.id == newFirst || needsTimeLine(m, next)))
                                     val sender = byId[m.senderId]?.profile
-                                    CompositionLocalProvider(LocalChatTheme provides ChatStyle.of(info?.theme, shopThemes), LocalListGrowth provides growth, com.porch.app.calls.LocalCaller provides caller) {
+                                    CompositionLocalProvider(LocalChatTheme provides ChatStyle.of(info?.theme, shopThemes), LocalListGrowth provides growth, com.porch.app.calls.LocalCaller provides caller,
+                                        com.porch.app.ui.components.LocalDotsBelow provides (idx == 0 && dotsFollow)) {
                                     MessageBubble(
                                         m, mine, first = first, last = lastInGroup,
                                         senderName = if (info?.kind == "group" && prev?.senderId != m.senderId) nameOf(m.senderId) ?: "Someone" else null,

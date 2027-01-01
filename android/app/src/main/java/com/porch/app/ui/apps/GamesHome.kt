@@ -32,9 +32,9 @@ import com.porch.app.ui.theme.Space
 internal fun GameTiles(onPick: (String) -> Unit) = Column(Modifier.padding(horizontal = Space.lg).padding(top = Space.md), verticalArrangement = Arrangement.spacedBy(Space.md)) {
     listOf("ludo" to "chess", "snakes" to "cards", "tictactoe" to "four").forEach { (a, b) ->
         Row(horizontalArrangement = Arrangement.spacedBy(Space.md)) {
-            for (kind in listOf(a, b)) Box(Modifier.weight(1f).height(168.dp).clip(RoundedCornerShape(28.dp)).clickable { onPick(kind) }) {
+            for (kind in listOf(a, b)) Box(Modifier.weight(1f).height(124.dp).clip(RoundedCornerShape(26.dp)).clickable { onPick(kind) }) {
                 GameArt(kind, Modifier.fillMaxSize())
-                Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, gameColors(kind)[1]))).padding(start = Space.lg, end = Space.md, top = Space.xl, bottom = 14.dp)) {
+                Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, gameColors(kind)[1]))).padding(start = Space.lg, end = Space.md, top = Space.lg, bottom = 10.dp)) {
                     Text(gameName(kind), fontWeight = FontWeight.Bold, maxLines = 1, autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = 12.sp, maxFontSize = 17.sp), style = MaterialTheme.typography.titleMedium, color = Color.White)
                     Text(if (kind == "ludo" || isTable(kind)) "2 to 4 players" else "2 players", style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.86f))
                 }

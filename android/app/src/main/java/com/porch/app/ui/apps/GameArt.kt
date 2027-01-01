@@ -33,7 +33,7 @@ internal fun GameArt(kind: String, modifier: Modifier = Modifier) {
     val pawn = if (kind == "chess") rememberVectorPainter(ChessPieces.picture('p')) else null
     Box(modifier.clipToBounds().background(Brush.linearGradient(gameColors(kind)))) {
         Canvas(Modifier.fillMaxSize()) {
-            val h = size.height * 0.84f; val o = Offset(center.x, h * 0.5f)
+            val h = size.height * 0.74f; val o = Offset(center.x, h * 0.5f)
             // a soft light behind the pieces
             drawCircle(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.24f), Color.Transparent), o - Offset(0f, h * 0.05f), h * 0.62f), h * 0.62f, o - Offset(0f, h * 0.05f))
             when (kind) {
