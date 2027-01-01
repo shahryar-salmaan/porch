@@ -1,6 +1,8 @@
 // The verified badges with a sign of their own (update 129): the usual seal with the sign cut out of it.
 // The app has the same drawings (VerifiedIcons.kt). Colours are in styles.css (.tick.<kind>).
 export const SEAL = 'M23 12l-2.44-2.79 .34-3.69-3.61-.82L15.4 1.5 12 2.96 8.6 1.5 6.71 4.69 3.1 5.5l.34 3.7L1 12l2.44 2.79-.34 3.7 3.61.82L8.6 22.5l3.4-1.47 3.4 1.46 1.89-3.19 3.61-.82-.34-3.69z';
+// The gold badge: a soft seal that goes from light to deep gold, with a dark tick.
+export const GOLD = { seal: 'M9.48 2.58C10.22 0.39 13.78 0.39 14.52 2.58C16.27 1.05 19.35 2.83 18.89 5.11C21.17 4.65 22.95 7.73 21.42 9.48C23.61 10.22 23.61 13.78 21.42 14.52C22.95 16.27 21.17 19.35 18.89 18.89C19.35 21.17 16.27 22.95 14.52 21.42C13.78 23.61 10.22 23.61 9.48 21.42C7.73 22.95 4.65 21.17 5.11 18.89C2.83 19.35 1.05 16.27 2.58 14.52C0.39 13.78 0.39 10.22 2.58 9.48C1.05 7.73 2.83 4.65 5.11 5.11C4.65 2.83 7.73 1.05 9.48 2.58z', tick: 'M7.7 12.3l2.9 2.9 5.8-6.1' };
 // The Porch Staff badge (update 136) is Porch's logo: a white house with three dots on an orange seal.
 export const STAFF = {
   house: 'M12 6.7L17.33 10.88V15.34Q17.33 16.71 15.96 16.71H10.78L8.26 18.36L8.04 16.71Q6.67 16.71 6.67 15.34V10.88z',

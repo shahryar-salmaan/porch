@@ -94,11 +94,11 @@ internal enum class Tool(val label: String, val icon: ImageVector, val group: To
 
     companion object {
         /** What stands in the panel before "More", until someone chooses otherwise. */
-        val USUAL = listOf(Read, Listen, Find, Translate, Share, Note, Save, Text, Computer, Full, Pictures).map { it.name }
+        val USUAL = listOf(Read, Listen, Find, Translate, Share, Save, Text).map { it.name }
         const val MOST = 11
-        /** The five of the old three-dots menu, saved by older versions: nobody chose those, so the new usual ones come. */
-        private val OLD = listOf(Share, Note, Read, Find, Computer).map { it.name }
-        fun chosen(names: List<String>) = of(if (names == OLD) USUAL else names)
+        /** The usual ones of older versions, as they saved them: nobody chose those, so the new usual ones come. */
+        private val OLD = listOf(listOf(Share, Note, Read, Find, Computer), listOf(Read, Listen, Find, Translate, Share, Note, Save, Text, Computer, Full, Pictures)).map { l -> l.map { it.name } }
+        fun chosen(names: List<String>) = of(if (names in OLD) USUAL else names)
         fun of(names: List<String>) = names.mapNotNull { n -> entries.firstOrNull { it.name == n } }
     }
 }

@@ -18,7 +18,8 @@ internal enum class SearchEngine(val label: String, private val before: String) 
     DuckDuckGo("DuckDuckGo", "https://duckduckgo.com/?q="),
     Bing("Bing", "https://www.bing.com/search?q="),
     Startpage("Startpage", "https://www.startpage.com/sp/search?query=");
-    fun address(words: String) = before + URLEncoder.encode(words.trim(), "UTF-8")
+    /** [tongue]: the phone's language. Google otherwise picks one by the country, and answered in Bangla on an English phone. */
+    fun address(words: String, tongue: String? = null) = before + URLEncoder.encode(words.trim(), "UTF-8") + if (this == Google && tongue != null) "&hl=$tongue" else ""
     companion object { fun of(name: String) = entries.firstOrNull { it.name == name } ?: Google }
 }
 
@@ -26,11 +27,18 @@ private val HOST = Regex("(?=.{1,253}$)([a-z0-9]([a-z0-9_-]{0,61}[a-z0-9])?\\.)+
 private val NUMBERS = Regex("(\\d{1,3})(\\.\\d{1,3}){3}")
 
 /** What was typed, as an address to open: an address if it looks like one, a search if not. Null when there is nothing. */
-internal fun toAddress(typed: String, engine: SearchEngine): String? {
+internal fun toAddress(typed: String, engine: SearchEngine, tongue: String? = null): String? {
     val words = typed.trim()
     if (words.isEmpty()) return null
-    webAddress(words)?.let { return it }
-    return engine.address(words)
+    webAddress(words)?.let { return if (tongue != null && isGoogle(it)) "https://www.google.com/?hl=$tongue" else it }
+    return engine.address(words, tongue)
+}
+/** Google's own first page, and nothing behind it. */
+internal fun isGoogle(url: String) = url.trimEnd('/').let { it == "https://google.com" || it == "https://www.google.com" }
+
+/** A language the way Google names it: "en", "bn", and for Chinese which letters. */
+internal fun tongueOf(l: java.util.Locale): String? = l.toLanguageTag().split('-').let { tag ->
+    if (tag[0] == "zh") (if ("TW" in tag || "HK" in tag || "Hant" in tag) "zh-TW" else "zh-CN") else tag[0].takeIf { it.length in 2..3 && it != "und" }
 }
 
 /** "prothomalo.com/sports" or a full address, always as https. Null when it isn't one. */

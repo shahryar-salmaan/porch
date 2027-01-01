@@ -110,7 +110,7 @@ internal fun PostTalk(post: FeedPost, feed: Boolean, onComments: () -> Unit) {
 
 @Composable
 private fun TalkLine(picture: String?, name: String, id: String?, who: String?, words: String, does: String, onClick: () -> Unit) =
-    Row(Modifier.fillMaxWidth().clickable(onClickLabel = does, onClick = onClick).padding(start = Space.lg, end = Space.lg, top = 2.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().clickable(onClickLabel = does, onClick = onClick).padding(start = Space.lg + 42.dp + Space.md, end = Space.lg, top = 2.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
         Avatar(picture, name, 22.dp, id = id)
         Text(androidx.compose.ui.text.buildAnnotatedString {
             if (who != null) { pushStyle(androidx.compose.ui.text.SpanStyle(color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold)); append(who); pop(); append("  ") }

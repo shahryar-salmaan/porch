@@ -480,7 +480,6 @@ fun PostCard(
     var gifts by remember(post.id, post.giftCoins) { mutableStateOf(post.giftCoins) }
     var gifting by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
-    var following by remember { mutableStateOf(false) }
     var bookmarking by remember(post.id) { mutableStateOf(false) }
     var bookmarkId by remember(post.id, post.bookmarkId) { mutableStateOf(post.bookmarkId) }
     var collectionOpen by remember(post.id) { mutableStateOf(false) }
@@ -561,89 +560,12 @@ fun PostCard(
         Column(Modifier.padding(start = Space.lg, end = Space.lg, top = Space.md, bottom = Space.xs)) {
             if (pinned) WhyHere(PorchIcons.Pin, "Pinned post")
             post.repostedBy?.let { who -> WhyHere(PorchIcons.Repost, if (who.id == me.id) "You reposted" else "${who.displayName} reposted") }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Avatar(post.authorAvatar, post.authorName, 42.dp, Modifier.pictureTap(42.dp) { onOpenProfile(post.authorUsername) }, id = post.authorId)
-                Spacer(Modifier.width(Space.md))
-                Column(Modifier.weight(1f)) {
-                    // Name, then "› Group" for group posts, then a blue "· Follow" on For You.
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.weight(1f, fill = false).clickable { onOpenProfile(post.authorUsername) }) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                NameLine(post.authorName, post.authorVerified, post.authorIsBot)
-                            }
-                        }
-                        if (group != null) {
-                            Icon(
-                                PorchIcons.Right, contentDescription = "posted in",
-                                modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            Text(
-                                group.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f, fill = false)
-                                    .clickable { com.porch.app.ui.PendingLink.uri.value = android.net.Uri.parse("porch://g/${group.slug}") },
-                            )
-                        }
-                        val couldFollow = remember(post.id) { booleanArrayOf(false) }
-                        if (canFollow && !mine) couldFollow[0] = true
-                        if (couldFollow[0]) AnimatedVisibility(visible = canFollow && !mine, enter = fadeIn(), exit = fadeOut() + shrinkHorizontally()) {
-                            Text(
-                                if (followsMe) " · Follow back" else " · Follow", style = MaterialTheme.typography.titleSmall, color = FollowBlue, maxLines = 1,
-                                modifier = Modifier.clickable(enabled = !following) {
-                                    following = true
-                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    scope.launch {
-                                        attempt { Repo.setFollowing(me.id, post.authorId, true) }
-                                            .onSuccess { onFollowed(); AppState.toast("You follow ${post.authorName} now") }
-                                            .onFailure { AppState.toast(Errors.message(it)) }
-                                        following = false
-                                    }
-                                },
-                            )
-                        }
-                    }
-                    // one line: a long username is cut with "…" instead of pushing things down
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            "@${post.authorUsername}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false),
-                        )
-                        Text(
-                            " · ${timeAgo(post.createdAt)} · ",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                        )
-                        if (post.editedAt != null || editedBody != null) {
-                            // tap "Edited" to see what the post said before
-                            Text(
-                                "Edited",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline,
-                                maxLines = 1,
-                                modifier = Modifier.clickable(onClickLabel = "See edit history") { showHistory = true },
-                            )
-                            Text(" · ", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        Icon(
-                            audienceIcon(post.audience), contentDescription = audienceLabel(post.audience),
-                            modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        if (mine && post.hiddenFromProfile) {
-                            Spacer(Modifier.width(4.dp))
-                            Icon(PorchIcons.Hide, "Hidden from your profile", Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
-                }
-                // The menu sits in the same Box as the button, so it opens right under the dots.
-                // (moved out by the button's own empty edge, so the dots line up with the photo's right side)
-                Box(Modifier.offset(x = 12.dp)) {
-                    IconButton(onClick = { menu = true }) {
-                        Icon(PorchIcons.MoreRow, contentDescription = "More options", tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
+            if (group != null) InGroup(group)
+            Row {
+            PostPicture(post, me.id, canFollow && !mine, followsMe, onFollowed, onOpenProfile)
+            Spacer(Modifier.width(Space.md))
+            Column(Modifier.weight(1f)) {
+                PostTop(post, mine, post.editedAt != null || editedBody != null, onOpenProfile, onHistory = { showHistory = true }, onMenu = { menu = true }) {
                     if (menu) PostMenuSheet(post, pinned = pinned, onDismiss = { menu = false }, actions = PostMenuActions(
                         onCoins = { gifting = true }.takeIf { if (mine) gifts > 0 else !post.authorIsBot },
                         onCollection = { collectionOpen = true }.takeIf { bookmarkId != null },
@@ -671,15 +593,12 @@ fun PostCard(
                         onStaffRemove = { staffRemove = true }.takeIf { com.porch.app.data.ViewAs.on || (!mine && !canModerate && me.can("content.remove")) },
                     ))
                 }
-            }
             val body = editedBody ?: post.body
             if (body.isNotBlank()) {
-                Spacer(Modifier.height(Space.sm))
+                Spacer(Modifier.height(1.dp))
                 val long = body.length > SHORT + 40
-                val shortText = post.imageUrl == null && post.quoteOf == null && post.poll == null && body.length <= 140
                 RichText(if (long && !more) body.take(SHORT).trimEnd() + "…" else body, onMention = onOpenProfile,
-                    modifier = Modifier.fillMaxWidth().padding(vertical = if (shortText) 4.dp else 0.dp),
-                    style = if (shortText) MaterialTheme.typography.titleLarge.copy(lineHeight = 30.sp) else MaterialTheme.typography.bodyLarge)
+                    modifier = Modifier.fillMaxWidth(), style = MaterialTheme.typography.bodyLarge)
                 if (long) {
                     Text(
                         if (more) "Show less" else "Show more",
@@ -827,6 +746,8 @@ fun PostCard(
                         horizontalArrangement = Arrangement.spacedBy((-4).dp),
                     ) { tops.take(3).forEach { Text(reactionEmoji(it), fontSize = 14.sp) } }
                 }
+            }
+            }
             }
         }
         if (!expanded) com.porch.app.ui.home.PostTalk(post, feed = onHide != null) { commentsOpen = true }

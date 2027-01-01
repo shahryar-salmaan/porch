@@ -3,9 +3,13 @@ package com.porch.app.ui.components
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material.icons.filled.VerifiedUser
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.unit.dp
@@ -28,11 +32,22 @@ private val staffBadge by lazy {
     fun ImageVector.Builder.shape(path: String, color: Color) = addPath(PathParser().parsePathString(path).toNodes(), fill = SolidColor(color))
     ImageVector.Builder("Porch-staff", 24.dp, 24.dp, 24f, 24f).shape(SEAL, PorchOrange).shape(HOUSE, Color.White).shape(DOTS, PorchOrange).build()
 }
+// The gold badge (1 Jan 2027, the owner's wish: it should shine): a soft seal that goes from light to deep gold, with a dark tick.
+private const val GOLD_SEAL = "M9.48 2.58C10.22 0.39 13.78 0.39 14.52 2.58C16.27 1.05 19.35 2.83 18.89 5.11C21.17 4.65 22.95 7.73 21.42 9.48C23.61 10.22 23.61 13.78 21.42 14.52C22.95 16.27 21.17 19.35 18.89 18.89C19.35 21.17 16.27 22.95 14.52 21.42C13.78 23.61 10.22 23.61 9.48 21.42C7.73 22.95 4.65 21.17 5.11 18.89C2.83 19.35 1.05 16.27 2.58 14.52C0.39 13.78 0.39 10.22 2.58 9.48C1.05 7.73 2.83 4.65 5.11 5.11C4.65 2.83 7.73 1.05 9.48 2.58z"
+private const val GOLD_TICK = "M7.7 12.3l2.9 2.9 5.8-6.1"
+private val goldBadge by lazy {
+    val seal = PathParser().parsePathString(GOLD_SEAL).toNodes()
+    fun shine(vararg c: Pair<Float, Color>) = Brush.linearGradient(*c, start = Offset(5f, 2f), end = Offset(19f, 22f))
+    ImageVector.Builder("Porch-gold", 24.dp, 24.dp, 24f, 24f)
+        .addPath(seal, fill = shine(0f to Color(0xFFFFE58A), 0.45f to Color(0xFFF2BE2E), 1f to Color(0xFFC98A0C)), stroke = shine(0f to Color(0xFFF6CF55), 1f to Color(0xFFA86F06)), strokeLineWidth = 0.7f)
+        .addPath(PathParser().parsePathString(GOLD_TICK).toNodes(), stroke = SolidColor(Color(0xFF3B2500)), strokeLineWidth = 2.5f, strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round).build()
+}
 private val drawn = HashMap<String, ImageVector>()
 
 internal fun verifiedIcon(kind: String): ImageVector = when (kind) {
     "identity" -> Icons.Filled.VerifiedUser
     "staff" -> staffBadge
+    "official" -> goldBadge
     in SIGNS -> drawn.getOrPut(kind) {
         ImageVector.Builder("Verified-$kind", 24.dp, 24.dp, 24f, 24f)
             .addPath(PathParser().parsePathString("$SEAL ${SIGNS[kind]}").toNodes(), PathFillType.EvenOdd, fill = SolidColor(Color.Black)).build()
@@ -41,8 +56,7 @@ internal fun verifiedIcon(kind: String): ImageVector = when (kind) {
 }
 
 internal fun verifiedColor(kind: String) = when (kind) {
-    "staff" -> Color.Unspecified   // its own colours
-    "official" -> Color(0xFFD4AF37)
+    "staff", "official" -> Color.Unspecified   // their own colours
     "identity" -> Color(0xFF12A06A)
     "media" -> Color(0xFFE5484D)
     "organization" -> Color(0xFF8B5CF6)

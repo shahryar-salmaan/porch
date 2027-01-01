@@ -1,7 +1,7 @@
 import { coverPlace, placeStyle, plainCover } from '../lib/coverPlace.js';
-import { SEAL, SIGNS, STAFF } from '../lib/verifiedSigns.js';
+import { GOLD, SEAL, SIGNS, STAFF } from '../lib/verifiedSigns.js';
 import { fastPhoto } from '../lib/photoHost.js';
-import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { initialsOf } from '../lib/initials.js';
 import { BADGES, STATUS_COLOR } from '../config.js';
 import { BADGE_ART } from '../lib/badgeArt.js';
@@ -176,6 +176,18 @@ export function ProfileLink({ profile, children }) {
 // Blue (creators, public figures, businesses); news, organizations and government have their own; gold tick (official);
 // green shield (proved who they are with an ID),
 // and a BOT label for bots.
+function GoldSeal({ label }) {
+  const id = useId();
+  return (
+    <svg className="sign gold" width={17} height={17} viewBox="0 0 24 24" role="img" aria-label={label}>
+      <defs>
+        <linearGradient id={id} x1="5" y1="2" x2="19" y2="22" gradientUnits="userSpaceOnUse"><stop offset="0" stopColor="#FFE58A" /><stop offset=".45" stopColor="#F2BE2E" /><stop offset="1" stopColor="#C98A0C" /></linearGradient>
+      </defs>
+      <path d={GOLD.seal} style={{ fill: `url(#${id})`, stroke: '#CE9A28', strokeWidth: 0.7 }} />
+      <path d={GOLD.tick} style={{ fill: 'none', stroke: '#3B2500', strokeWidth: 2.5, strokeLinecap: 'round', strokeLinejoin: 'round' }} />
+    </svg>
+  );
+}
 export function NameBadges({ profile }) {
   const t = useT();
   if (!profile) return null;
@@ -185,6 +197,7 @@ export function NameBadges({ profile }) {
         <span className={`tick ${profile.verified}`} title={t(`verified_${profile.verified}`)}>
           {profile.verified === 'staff'
             ? <svg className="sign" width={16} height={16} viewBox="0 0 24 24" role="img" aria-label={t('verified_staff')}><path d={SEAL} /><path className="house" d={STAFF.house} /><path d={STAFF.dots} /></svg>
+            : profile.verified === 'official' ? <GoldSeal label={t('verified_official')} />
             : SIGNS[profile.verified]
             ? <svg className="sign" width={16} height={16} viewBox="0 0 24 24" role="img" aria-label={t(`verified_${profile.verified}`)}><path fillRule="evenodd" d={`${SEAL} ${SIGNS[profile.verified]}`} /></svg>
             : <Icon name={profile.verified === 'identity' ? 'idCheck' : 'verified'} size={16} strokeWidth={2.2} label={t(`verified_${profile.verified}`)} />}

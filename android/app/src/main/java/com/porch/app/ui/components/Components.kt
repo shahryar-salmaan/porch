@@ -165,7 +165,7 @@ fun Avatar(url: String?, name: String, size: Dp = 44.dp, modifier: Modifier = Mo
 
 /** The verified badge (blue: creators, public figures, businesses; news, organizations and government have their own; gold: official; green shield: proved it with an ID), or a small robot for bots. */
 @Composable
-fun NameBadges(verified: String?, isBot: Boolean = false, size: Dp = 16.dp) {
+fun NameBadges(verified: String?, isBot: Boolean = false, size: Dp = 17.dp) {
     if (verified != null) {
         Spacer(Modifier.width(4.dp))
         Icon(

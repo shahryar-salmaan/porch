@@ -12,6 +12,10 @@ class BrowserLogicTest {
         assertEquals("https://prothomalo.com/sports", toAddress(" prothomalo.com/sports ", g))
         assertEquals("https://x.com/", toAddress("http://X.com:80", g))
         assertEquals("https://www.google.com/search?q=weather+in+dhaka", toAddress("weather in dhaka", g))
+        assertEquals("https://www.google.com/search?q=rpg&hl=en", toAddress("rpg", g, "en")); assertEquals("https://www.google.com/?hl=en", toAddress("google.com", g, "en"))
+        assertEquals("https://duckduckgo.com/?q=rpg", toAddress("rpg", SearchEngine.DuckDuckGo, "en")); assertEquals("https://a.com/", toAddress("a.com", g, "en"))
+        assertEquals("rpg", searchWords("https://www.google.com/search?q=rpg&hl=en"))
+        assertEquals("en", tongueOf(java.util.Locale.forLanguageTag("en-BD"))); assertEquals("bn", tongueOf(java.util.Locale.forLanguageTag("bn-BD"))); assertEquals("zh-TW", tongueOf(java.util.Locale.forLanguageTag("zh-Hant-HK"))); assertNull(tongueOf(java.util.Locale.ROOT))
         assertTrue(toAddress("javascript:alert(1)", g)!!.startsWith("https://www.google.com/"))
         assertNull(toAddress("  ", g))
         listOf("file:///etc/hosts", "https://google.com@evil.com", "content://x.y/z", "https://x.com:99999/", "a b.com").forEach { assertNull(it, webAddress(it)) }

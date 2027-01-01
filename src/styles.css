@@ -1065,10 +1065,6 @@ select.audience { appearance: none; -webkit-appearance: none; font: inherit; fon
 .name-line .in-group-arrow { color: var(--muted); flex: none; margin: 0 1px; }
 .name-line .in-group { font-weight: 600; color: var(--ink); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .name-line .in-group:hover { text-decoration: underline; }
-.name-line .follow-dot { color: var(--muted); margin: 0 3px; }
-.follow-link { background: none; border: 0; padding: 0; font: inherit; font-weight: 600; color: #0095f6; cursor: pointer; flex: none; }
-.follow-link:hover { text-decoration: underline; }
-.follow-link:disabled { opacity: .5; cursor: default; }
 
 /* Reactions like the app: count beside the heart, other emojis at the far right */
 .post-actions { align-items: center; }
@@ -2977,3 +2973,16 @@ h3 + .quest-row, .row + .quest-row { border-top: 0; }
 .cn form.card > .btn { justify-content: center; }
 .cn form.card { display: grid; gap: 12px; }
 .cn label > select.input, .cn label > input.input { display: block; width: 100%; margin-top: 6px; }
+
+/* The top of a post (1 Jan 2027): name, username and time in one line; a + on the picture follows. The same in the Android app (PostTop.kt). */
+.post-face { position: relative; flex: none; align-self: flex-start; }
+.follow-plus { position: absolute; left: 50%; bottom: -15px; transform: translateX(-50%); width: 38px; height: 32px; padding: 0; border: 0; background: none; display: grid; place-items: center; cursor: pointer; }
+.follow-plus span { width: 18px; height: 18px; border-radius: 50%; background: #0095f6; color: #fff; display: grid; place-items: center; box-shadow: 0 0 0 2px var(--card); }
+.follow-plus:hover span { background: #0081d6; }
+.follow-plus:disabled { opacity: .5; cursor: default; }
+.name-line > a { flex: 0 1 auto; }
+.meta-in { display: flex; flex: 0 1000 auto; min-width: 3.4em; gap: 4px; margin-left: 4px; white-space: nowrap; font-size: .93em; }
+.meta-in .handle { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.meta-in .when { flex: none; }
+.name-line .edited-btn, .name-line .aud { flex: none; margin-left: 5px; }
+.tick svg.sign.gold { display: block; }

@@ -321,23 +321,23 @@ internal fun BrowserSettingsBody(k: BrowserKept, apart: Boolean, onBack: () -> U
     var sites by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).navigationBarsPadding()) {
         TopAppBar(navigationIcon = { IconButton(onClick = onBack) { Icon(PorchIcons.Back, "Back") } }, title = { Text("Browser settings", fontWeight = FontWeight.Bold) })
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = Space.lg).padding(bottom = 40.dp), verticalArrangement = Arrangement.spacedBy(Space.lg)) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 40.dp)) {   // a SettingsCard brings its own room
             SettingsCard("You") {
-                if (sync != SyncStage.Closed) ItemRow("The same on all your phones", when (sync) { SyncStage.On -> "On: sign-ins, passwords, bookmarks, history and tabs"; SyncStage.Elsewhere -> "On another phone. Bring it here"; else -> "Sign in once, be signed in everywhere" }, PorchIcons.Computer, onClick = onPhones)
-                ItemRow("Saved passwords", icon = PorchIcons.Lock, value = if (passwords == 0) null else "$passwords", onClick = onPasswords)
+                if (sync != SyncStage.Closed) ItemRow("The same on all your phones", when (sync) { SyncStage.On -> "On: sign-ins, passwords, bookmarks, history and tabs"; SyncStage.Elsewhere -> "On another phone. Bring it here"; else -> "Sign in once, be signed in everywhere" }, PorchIcons.Phone, onClick = onPhones)
+                ItemRow("Saved passwords", icon = PorchIcons.Key, value = if (passwords == 0) null else "$passwords", onClick = onPasswords)
             }
-            SettingsCard("Ads and data", "The list of ad sites is on your phone. Ads that a site serves itself, like the ones in YouTube videos, can't be stopped this way.") {
-                ToggleRow("Stop ads and trackers", k.block, "Pages load faster and use less data", PorchIcons.ShieldCheck) { on -> change { it.copy(block = on) } }
-                ToggleRow("Stop pop-ups", k.popups, "Pages can't open other ones by themselves", PorchIcons.Layers) { on -> change { it.copy(popups = on) } }
+            SettingsCard("Ads and data", "YouTube's own ads can't be stopped: they come as part of the video.") {
+                ToggleRow("Stop ads and trackers", k.block, "Faster pages, less data", PorchIcons.ShieldCheck) { on -> change { it.copy(block = on) } }
+                ToggleRow("Stop pop-ups", k.popups, "Pages can't open others unasked", PorchIcons.Layers) { on -> change { it.copy(popups = on) } }
                 if (k.allowed.isNotEmpty()) ItemRow("Sites where ads are let through", icon = PorchIcons.Globe, value = "${k.allowed.size}") { sites = true }
-                ToggleRow("Save data", k.saveData, "Pictures come only when you ask", PorchIcons.Photo) { on -> change { it.copy(saveData = on) } }
+                ToggleRow("Save data", k.saveData, "Pictures only when you ask", PorchIcons.Photo) { on -> change { it.copy(saveData = on) } }
             }
             SettingsCard("Pages") {
                 PickRow("Search with", PorchIcons.Search, SearchEngine.entries.map { Pick(it.name, it.label) }, SearchEngine.of(k.engine).name) { e -> change { it.copy(engine = e) } }
-                PickRow("Size of the words", PorchIcons.Text, TEXT_SIZES.map { Pick("$it", if (it == 100) "100% (usual)" else "$it%") }, "${k.textSize}") { s -> change { it.copy(textSize = s.toInt()) } }
-                ToggleRow("Dark pages", k.dark, "When Porch is dark, pages are too", PorchIcons.Moon) { on -> change { it.copy(dark = on) } }
+                PickRow("Text size", PorchIcons.Text, TEXT_SIZES.map { Pick("$it", if (it == 100) "Usual" else "$it%") }, "${k.textSize}") { s -> change { it.copy(textSize = s.toInt()) } }
+                ToggleRow("Dark pages", k.dark, "When Porch is dark too", PorchIcons.Moon) { on -> change { it.copy(dark = on) } }
                 outsideRow()
-                ToggleRow("Open links from Porch here", k.porchLinks, "Links in posts and chats open in this Browser", PorchIcons.Link) { on -> change { it.copy(porchLinks = on) } }
+                ToggleRow("Open links from Porch here", k.porchLinks, "Links in posts and chats", PorchIcons.Link) { on -> change { it.copy(porchLinks = on) } }
             }
             SettingsCard("Privacy", (if (sync == SyncStage.On) "What goes to your other phones is locked on this one first." else "History, bookmarks and settings stay on this phone.") + if (apart) "" else " On this phone all your Porch profiles share the same sign-ins on sites, until Android System WebView is updated.") {
                 ToggleRow("Keep history", k.keepHistory, icon = PorchIcons.History) { on -> change { it.copy(keepHistory = on) } }
@@ -358,4 +358,4 @@ private fun OutsideRow() {
     OutsideSwitch(on) { yes -> BrowserOutside.want(context, yes); on = BrowserOutside.works(context) }
 }
 @Composable
-private fun OutsideSwitch(on: Boolean, onChange: (Boolean) -> Unit) = ToggleRow("Keep the bubble outside Porch", on, "Minimize a page and use it over other apps", PorchIcons.Shrink, onChange = onChange)
+private fun OutsideSwitch(on: Boolean, onChange: (Boolean) -> Unit) = ToggleRow("Keep the bubble outside Porch", on, "A small page stays over other apps", PorchIcons.Shrink, onChange = onChange)
