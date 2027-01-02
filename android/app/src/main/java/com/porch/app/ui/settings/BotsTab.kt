@@ -35,6 +35,7 @@ import com.porch.app.ui.components.BusyButton
 import com.porch.app.ui.components.ConfirmDialog
 import com.porch.app.ui.components.PillTabs
 import com.porch.app.ui.components.PorchSheet
+import com.porch.app.ui.components.SearchField
 import com.porch.app.ui.components.Text
 import com.porch.app.ui.components.dateText
 import com.porch.app.ui.components.timeAgo
@@ -64,11 +65,15 @@ internal fun BotsTab(onOpenProfile: (String) -> Unit, onRules: (() -> Unit)?) {
     if (n == null) { if (error == null) ListLoading() else RetryNote(error!!) { error = null; reload++ }; return }
     BotsNumbers(n, onRules)
     if (n.bots.isEmpty()) Note("Nobody has made a bot yet.")
-    n.bots.forEach { b ->
+    var words by remember { mutableStateOf("") }
+    if (n.bots.size > 3) SearchField(words, { words = it }, "Search by bot or maker")
+    val shown = findBots(n.bots, words)
+    if (n.bots.isNotEmpty() && shown.isEmpty()) Note("No bot found.")
+    shown.forEach { b -> androidx.compose.runtime.key(b.id) {
         BotCard(b, busy == b.id, onOpenProfile, onPause = { pausing = b }, onResume = { act(b, "It can go on") { StaffBots.resume(b.id) } },
             onAllow = { what, yes -> if (yes || b.asks(what)) act(b, if (yes) "Allowed" else "Declined") { StaffBots.allow(b.id, what, yes) } else taking = b to what },
             onStaff = { on -> if (on) hiring = b else act(b, "It no longer helps the staff") { StaffBots.staff(b.id, false) } })
-    }
+    } }
     pausing?.let { b -> PauseSheet(b, onDismiss = { pausing = null }) { hours, reason -> act(b, "Paused") { StaffBots.pause(b.id, hours, reason) } } }
     hiring?.let { b ->
         ConfirmDialog("Let ${b.name} help the staff?", HELPS, "Let it help", onConfirm = { hiring = null; act(b, "It helps the staff now") { StaffBots.staff(b.id, true) } }, onDismiss = { hiring = null })
@@ -77,6 +82,12 @@ internal fun BotsTab(onOpenProfile: (String) -> Unit, onRules: (() -> Unit)?) {
         ConfirmDialog(if (what == "post") "Stop ${b.name} from posting?" else "Stop ${b.name} from reading the feed?", "Its maker can ask again.", "Stop", danger = true,
             onConfirm = { taking = null; act(b, "Done") { StaffBots.allow(b.id, what, false) } }, onDismiss = { taking = null })
     }
+}
+
+/** Those whose name, username or maker holds every word looked for. findBots.js does the same. */
+internal fun findBots(bots: List<StaffBot>, words: String): List<StaffBot> {
+    val parts = words.lowercase().split(Regex("\\s+")).map { it.removePrefix("@") }.filter { it.isNotEmpty() }
+    return bots.filter { b -> "${b.name} ${b.username} ${b.maker.orEmpty()}".lowercase().let { all -> parts.all { p -> p in all } } }
 }
 
 private const val HELPS = "It sees reported posts and comments that everyone can see, and can leave them, remove them, or stop that person from posting and commenting for a day. Never private messages, never bans. Everything is in the audit log, where you can undo it."

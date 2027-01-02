@@ -77,8 +77,10 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
 
 fun gameName(kind: String) = when (kind) { "tictactoe" -> "Tic-tac-toe"; "chess" -> "Chess"; "ludo" -> "Ludo"; "snakes" -> "Snakes and ladders"; "cards" -> "Last card"; else -> "Four in a row" }
-/** The games that live in update 200: with friends or the phone, no quick match or coins yet. */
+/** The games that live in table_games (update 200). */
 internal fun isTable(kind: String) = kind == "snakes" || kind == "cards"
+/** Where the screen of a game is found. */
+internal fun gameAddress(kind: String, id: String) = when { kind == "ludo" -> "ludo:$id"; isTable(kind) -> "table:$id"; else -> id }
 /** Starts a game with friends and says where to open it. */
 internal suspend fun startWith(kind: String, friends: List<String>): String = when { isTable(kind) -> "table:" + Repo.tableStart(kind, friends); kind == "ludo" -> "ludo:" + Repo.ludoStart(friends); else -> Repo.startGame(friends.first(), kind) }
 
@@ -243,7 +245,7 @@ internal fun PickFriend(kind: String, only: Set<String>? = null, coins: Boolean 
                     busy = true
                     scope.launch {
                         runCatching {
-                            startWith(kind, listOf(f.id)).also { if (coins) AskCoins.game = it.removePrefix("ludo:") }
+                            startWith(kind, listOf(f.id)).also { if (coins) AskCoins.game = it.substringAfter(':') }
                         }.onSuccess(onStarted).onFailure { AppState.toast(Errors.message(it)) }
                         busy = false
                     }

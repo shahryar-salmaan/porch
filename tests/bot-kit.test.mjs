@@ -69,11 +69,11 @@ test('a question waits for that person, and a mistake stays on the screen', asyn
 
 test('the examples in the guide load', async () => {
   const guide = fs.readFileSync(new URL('../bot-kit/README.md', import.meta.url), 'utf8');
-  const all = [...guide.matchAll(/```js\n([\s\S]*?)```/g)].map((m) => m[1]);
+  const all = [...(guide + fs.readFileSync(new URL('../bot-kit/AI.md', import.meta.url), 'utf8')).matchAll(/```js\n([\s\S]*?)```/g)].map((m) => m[1]);
   assert.ok(all.length >= 9);
   for (const code of all) {
     const { default: it } = await import(`data:text/javascript,${encodeURIComponent(code)}`);
-    assert.ok(typeof it.run === 'function' && (it.name || it.on), code.slice(0, 80));
+    assert.ok(typeof it.run === 'function' && (it.name || it.on) && (!it.takes || it.about), code.slice(0, 80));
   }
 });
 

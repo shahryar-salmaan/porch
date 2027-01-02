@@ -91,7 +91,7 @@ object GameSearch {
     // (tests put their own in)
     internal var find: suspend (String, Boolean, Int) -> String? = { k, new, c -> if (c > 0) Repo.findCoinMatch(k, c, new) else Repo.findGame(k, new) }
     internal var stopFinding: suspend () -> String? = { Repo.stopFinding() }
-    internal var leave: suspend (String, String) -> Unit = { k, id -> if (k == "ludo") Repo.ludoLeave(id) else Repo.resignGame(id) }
+    internal var leave: suspend (String, String) -> Unit = { k, id -> when { k == "ludo" -> Repo.ludoLeave(id); isTable(k) -> Repo.tableLeave(id); else -> Repo.resignGame(id) } }
     internal var clock: () -> Long = SystemClock::elapsedRealtime
 
     /** Starts looking, or goes on when this game is looked for already. */

@@ -4,12 +4,14 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -17,7 +19,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -31,11 +35,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.porch.app.data.AppState
 import com.porch.app.data.CoinMatchInfo
 import com.porch.app.data.Errors
@@ -43,6 +50,7 @@ import com.porch.app.data.GameMatch
 import com.porch.app.data.LudoGame
 import com.porch.app.data.Profile
 import com.porch.app.data.Repo
+import com.porch.app.data.TableGame
 import com.porch.app.data.attempt
 import com.porch.app.ui.components.Avatar
 import com.porch.app.ui.components.BackButton
@@ -76,7 +84,7 @@ internal fun CoinMatchDoor(onOpen: () -> Unit) {
 internal class CoinGame(val id: String, val kind: String, val name: String, val picture: String?, val line: String, val change: Long?, val mine: Boolean, val at: String?)
 
 /** The games with coins in them, those still going on first. */
-internal fun coinGames(me: String, games: List<GameMatch>, ludo: List<LudoGame>, people: Map<String, Profile>): List<CoinGame> {
+internal fun coinGames(me: String, games: List<GameMatch>, ludo: List<LudoGame>, people: Map<String, Profile>, tables: List<TableGame> = emptyList()): List<CoinGame> {
     fun one(id: String, kind: String, coins: Int, state: String?, by: String?, playing: Boolean, winner: String?, myTurn: Boolean, other: Profile?, at: String?): CoinGame? {
         if (coins <= 0) return null
         val each = coins(coins.toLong())
@@ -91,8 +99,29 @@ internal fun coinGames(me: String, games: List<GameMatch>, ludo: List<LudoGame>,
     }
     val all = games.filter { me !in it.hiddenBy }.mapNotNull { g -> one(g.id, g.kind, g.coins, g.coinsState, g.coinsBy, g.status == "playing", g.winner, g.turnId() == me, g.other(me), g.updatedAt) } +
         ludo.filter { me !in it.hiddenBy && it.players.size == 2 }.mapNotNull { l ->
-            one("ludo:${l.id}", "ludo", l.coins, l.coinsState, l.coinsBy, l.status == "playing", l.winner, l.players.getOrNull(l.turn) == me, people[l.players.first { it != me }], l.updatedAt) }
+            one("ludo:${l.id}", "ludo", l.coins, l.coinsState, l.coinsBy, l.status == "playing", l.winner, l.players.getOrNull(l.turn) == me, people[l.players.first { it != me }], l.updatedAt) } +
+        tables.filter { me !in it.hiddenBy && it.players.size == 2 }.mapNotNull { l ->
+            one("table:${l.id}", l.kind, l.coins, l.coinsState, l.coinsBy, l.status == "playing", l.winner, l.players.getOrNull(l.turn) == me, people[l.players.first { it != me }], l.updatedAt) }
     return all.sortedByDescending { it.at }.sortedBy { if (it.mine) 0 else if (it.change == null) 1 else 2 }.take(30)
+}
+
+/** The six games, as on the Games screen but smaller; the one you play for has a gold edge and a tick. */
+@Composable
+private fun CoinGamePicker(kind: String, onKind: (String) -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    listOf(listOf("ludo", "chess", "snakes"), listOf("cards", "tictactoe", "four")).forEach { row ->
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) { row.forEach { k -> CoinGameCard(k, k == kind, Modifier.weight(1f)) { onKind(k) } } }
+    }
+}
+
+@Composable
+private fun CoinGameCard(kind: String, on: Boolean, modifier: Modifier, onPick: () -> Unit) {
+    val shape = RoundedCornerShape(22.dp)
+    Box(modifier.height(104.dp).clip(shape).border(3.dp, if (on) CoinGold else Color.Transparent, shape).selectable(on, role = Role.RadioButton, onClick = onPick)) {
+        GameArt(kind, Modifier.fillMaxSize().padding(if (on) 6.dp else 0.dp).clip(RoundedCornerShape(if (on) 16.dp else 22.dp)))
+        Text(if (kind == "snakes") "Snakes" else gameName(kind), Modifier.align(Alignment.BottomCenter).padding(if (on) 6.dp else 0.dp).clip(RoundedCornerShape(bottomStart = 16.dp, bottomEnd = 16.dp)).fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, gameColors(kind)[1]))).padding(start = 6.dp, end = 6.dp, top = 14.dp, bottom = 9.dp),
+            textAlign = TextAlign.Center, maxLines = 1, fontWeight = FontWeight.Bold, color = Color.White, autoSize = TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = 14.sp))
+        if (on) Box(Modifier.align(Alignment.TopEnd).padding(11.dp).size(22.dp).clip(CircleShape).background(Color.White), contentAlignment = Alignment.Center) { Icon(PorchIcons.Check, null, Modifier.size(14.dp), tint = Color(0xFF1B1B1B)) }
+    }
 }
 
 /**
@@ -111,8 +140,10 @@ internal fun CoinMatchScreen(first: String, onBack: () -> Unit, onOpen: (String)
     LaunchedEffect(me.id) {
         attempt { Repo.coinMatchInfo() }.onSuccess { info = it; error = null }.onFailure { error = Errors.message(it) }
         attempt {
-            val games = Repo.myGames(); val ludo = Repo.myLudo().filter { it.coins > 0 && it.players.size == 2 }
-            coinGames(me.id, games, ludo, Repo.profilesById(ludo.flatMap { it.players }.toSet() - me.id))
+            val (own, tables) = com.porch.app.data.together({ com.porch.app.data.together({ Repo.myGames() }, { Repo.myLudo().filter { it.coins > 0 && it.players.size == 2 } }) },
+                { Repo.myTables().filter { it.coins > 0 && it.players.size == 2 } })
+            val (games, ludo) = own
+            coinGames(me.id, games, ludo, Repo.profilesById((ludo.flatMap { it.players } + tables.flatMap { it.players }).toSet() - me.id), tables)
         }.onSuccess { list = it }
     }
     Scaffold(topBar = { PorchTopBar(title = { BarTitle("Coin match") }, navigationIcon = { BackButton(onBack) }) }) { pad ->
@@ -134,17 +165,7 @@ internal fun CoinMatchBody(info: CoinMatchInfo?, error: String?, kind: String, o
                     color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = Space.md))
                 val no = coinsNo(info, error)
                 if (no != null || info == null) { Text(no.orEmpty(), Modifier.padding(vertical = Space.md)); return@Column }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("ludo", "chess", "tictactoe", "four").forEach { k ->
-                        val on = k == kind
-                        Column(Modifier.weight(1f).clip(RoundedCornerShape(18.dp)).background(if (on) CoinGold.copy(alpha = 0.18f) else MaterialTheme.colorScheme.surfaceContainerLow)
-                            .border(2.dp, if (on) CoinGold else Color.Transparent, RoundedCornerShape(18.dp)).selectable(on, role = Role.RadioButton) { onKind(k) }.padding(vertical = 12.dp, horizontal = 4.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally) {
-                            MiniBoard(k)
-                            Text(if (k == "four") "Four" else gameName(k), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.padding(top = 6.dp))
-                        }
-                    }
-                }
+                CoinGamePicker(kind, onKind)
             }
         }
         if (coinsNo(info, error) == null && info != null) item {
@@ -157,13 +178,16 @@ internal fun CoinMatchBody(info: CoinMatchInfo?, error: String?, kind: String, o
         if (list.isNotEmpty()) item { Section("Your Coin matches") }
         items(list, key = { it.id }) { g ->
             Row(Modifier.fillMaxWidth().clickable { onOpen(g.id) }.padding(horizontal = Space.lg, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Avatar(g.picture, g.name, 44.dp)
+                Box(Modifier.size(50.dp)) {
+                    Avatar(g.picture, g.name, 44.dp)
+                    GameArt(g.kind, Modifier.align(Alignment.BottomEnd).size(22.dp).border(2.dp, MaterialTheme.colorScheme.background, RoundedCornerShape(7.dp)).padding(2.dp).clip(RoundedCornerShape(5.dp)))
+                }
                 Spacer(Modifier.width(Space.md))
                 Column(Modifier.weight(1f)) {
                     Text("${gameName(g.kind)} with ${g.name}", fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(g.line, style = MaterialTheme.typography.bodySmall, color = if (g.mine) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                if (g.change != null && g.change != 0L) Text((if (g.change > 0) "+" else "−") + coins(kotlin.math.abs(g.change)), fontWeight = FontWeight.Bold,
+                if (g.change != null && g.change != 0L) Text((if (g.change > 0) "+" else "−") + coins(kotlin.math.abs(g.change)), Modifier.padding(start = Space.sm), fontWeight = FontWeight.Bold,
                     color = if (g.change > 0) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }

@@ -1148,6 +1148,9 @@ data class TableGame(
     @SerialName("out_players") val outPlayers: List<String> = emptyList(), val status: String = "playing", val winner: String? = null, val moves: Int = 0,
     @SerialName("hidden_by") val hiddenBy: List<String> = emptyList(), @SerialName("updated_at") val updatedAt: String? = null,
     val hand: List<String> = emptyList(), val drawn: String? = null, val left: Int = 0,
+    /** Quick match and Coin match (update 204), like in the other games. */
+    val quick: Boolean = false, val said: GameSaid? = null, val coins: Int = 0, @SerialName("coins_state") val coinsState: String? = null,
+    @SerialName("coins_by") val coinsBy: String? = null, val seen: Boolean = false,
 )
 
 /** A friendship streak in a one-to-one chat: days in a row you both wrote (update 064). */

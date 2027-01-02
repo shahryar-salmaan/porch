@@ -111,7 +111,7 @@ internal fun QuickMatch(kind: String, coins: Int = 0, onBack: () -> Unit, play: 
     val mine = search?.takeIf { it.kind == kind && it.coins == coins }
     val id = mine?.found
     LaunchedEffect(id, solo) { if (id != null && !solo && playing == null) playing = GameSearch.take() }
-    playing?.let { play(if (kind == "ludo") "ludo:$it" else it, onBack); return }
+    playing?.let { play(gameAddress(kind, it), onBack); return }
     val problem = if (mine == null) "Stopped looking" else mine.problem
     if (solo) {
         Box(Modifier.fillMaxSize()) {

@@ -1,7 +1,8 @@
 // Puts what people need for making bots on the website (called by vite.config.js after each build):
 //   /bot.json           where the server is; the bot kit asks this when it starts, so bots go on working after a move
 //   /bots/index.html    the guide (bot-kit/README.md) as a page, /bots/api.html the Porch Bot API (bot-kit/API.md)
-//   /bots/guide.md, /bots/api.md   the same as files, /bots/porch-bot.zip the kit itself
+//   /bots/ai.html       making a bot with AI, without coding (bot-kit/AI.md); /bots/for-ai.txt everything in one file for an AI
+//   /bots/guide.md, /bots/ai.md, /bots/api.md   the same as files, /bots/porch-bot.zip the kit itself
 // Never link the code repository here: the guide is for people who only use Porch.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -77,7 +78,7 @@ const whole = (title, name, body, file) => {
   // what a chat shows when somebody sends the link: a cover (tools/bot-covers), the name and one line
   const line = about.replace(/<[^>]+>/g, '').replace(/"/g, '&quot;').split(/\. (?=[A-Z])/)[0].replace(/\.?$/, '.');
   const card = [['og:type', 'website'], ['og:site_name', 'Porch'], ['og:title', title], ['og:description', line], ['og:url', `${SITE}/bots/${file}.html`],
-    ['og:image', `${SITE}/bots/${file}-cover.png`], ['og:image:width', 1200], ['og:image:height', 630]]
+    ['og:image', `${SITE}/bots/${file === 'ai' ? 'index' : file}-cover.png`], ['og:image:width', 1200], ['og:image:height', 630]]
     .map(([k, v]) => `<meta property="${k}" content="${v}">`).join('');
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${title}</title><link rel="icon" href="/icon.svg">
@@ -90,7 +91,7 @@ const whole = (title, name, body, file) => {
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,sans-serif}
 .top{position:sticky;top:0;z-index:2;background:var(--bg);border-bottom:1px solid var(--line)}
 .top div{max-width:760px;margin:0 auto;padding:0 16px;display:flex;align-items:center;gap:6px;height:56px}
-.top img{width:28px;height:28px;margin-right:auto}
+.top img{width:28px;height:28px;margin-right:auto}@media (max-width:420px){.top a{padding:6px 9px;font-size:15px}}
 .top a{color:var(--grey);text-decoration:none;font-weight:600;padding:6px 12px;border-radius:99px}.top a[aria-current]{background:var(--soft);color:var(--ink)}
 main{max-width:760px;margin:0 auto;padding:28px 16px 72px}
 h1{font-size:30px;line-height:1.2;margin:0 0 8px}.about{margin:0 0 20px;color:var(--grey);font-size:17px}
@@ -109,7 +110,7 @@ pre{margin:0;padding:14px;font-size:14px;line-height:1.55;white-space:pre-wrap;o
 .table{overflow-x:auto}table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid var(--line);padding:10px 12px 10px 0;text-align:left;vertical-align:top}td:first-child{min-width:120px}
 blockquote{margin:16px 0;padding:12px 16px;background:var(--soft);border-radius:14px}
 </style></head><body>
-<nav class="top"><div><img src="/icon.svg" alt="Porch">${tab('/bots/index.html', 'Guide')}${tab('/bots/api.html', 'Bot API')}</div></nav>
+<nav class="top"><div><img src="/icon.svg" alt="Porch">${tab('/bots/index.html', 'Guide')}${tab('/bots/ai.html', 'With AI')}${tab('/bots/api.html', 'Bot API')}</div></nav>
 <main><h1>${title}</h1>
 <p class="about">${about}</p>
 <a class="get" href="/bots/porch-bot.zip" download>Download the kit</a>
@@ -119,14 +120,20 @@ ${words}
 `;
 };
 
+/** The rules for an AI, both guides and the API as one text, each part under a line of its own. */
+export const forAi = (kit) => ['FOR_AI', 'README', 'AI', 'API'].map((f) => fs.readFileSync(path.join(kit, `${f}.md`), 'utf8').trim()).join(`\n\n${'='.repeat(60)}\n\n`) + '\n';
+
 export function botPages(out, { api, publicKey, files }) {
   const kit = path.resolve('bot-kit'); const put = (name, what) => fs.writeFileSync(path.join(out, name), what);
   fs.mkdirSync(path.join(out, 'bots'), { recursive: true });
   if (api && publicKey) put('bot.json', JSON.stringify({ api, publicKey, files }));
-  for (const [from, name, md, title, tab] of [['README.md', 'index.html', 'guide.md', 'Make a bot for Porch', 'Guide'], ['API.md', 'api.html', 'api.md', 'Porch Bot API', 'Bot API']]) {
+  for (const [from, name, md, title, tab] of [['README.md', 'index.html', 'guide.md', 'Make a bot for Porch', 'Guide'], ['AI.md', 'ai.html', 'ai.md', 'Make a bot with AI', 'With AI'], ['API.md', 'api.html', 'api.md', 'Porch Bot API', 'Bot API']]) {
     const words = fs.readFileSync(path.join(kit, from), 'utf8');
     put(`bots/${name}`, whole(title, tab, page(words), name.replace('.html', ''))); put(`bots/${md}`, words);
   }
+  // everything in one plain file, for people who let an AI write their bot; /llms.txt is where AIs look first
+  put('bots/for-ai.txt', forAi(kit));
+  put('llms.txt', `# Porch\n\n> A social app. People can make bots for it.\n\n- [Everything about making a bot, in one file](${SITE}/bots/for-ai.txt)\n- [Guide](${SITE}/bots/guide.md)\n- [Bots with AI](${SITE}/bots/ai.md)\n- [Porch Bot API](${SITE}/bots/api.md)\n`);
   for (const [from, to] of [['guide', 'index'], ['api', 'api']]) put(`bots/${to}-cover.png`, fs.readFileSync(path.resolve('tools/bot-covers', `${from}.png`)));
   put('bots/porch-bot.zip', zip(filesIn(kit).map((f) => ({ name: `porch-bot/${f}`, bytes: fs.readFileSync(path.join(kit, f)) }))));
 }

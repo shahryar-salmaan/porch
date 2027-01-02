@@ -1,6 +1,6 @@
 # Porch Bot API
 
-With the Porch Bot API you can make a bot in any language: Python, JavaScript, PHP, Go or anything that can call a web address. If you only want to add commands, [the kit](https://porch.bd/bots/index.html) is easier. That page also shows how to make the bot's account and get its secret key.
+With the Porch Bot API you can make a bot in any language: Python, JavaScript, PHP, Go or anything that can call a web address. If you only want to add commands, [the kit](https://porch.bd/bots/index.html) is easier. If an AI writes your bot, give it [this one file](https://porch.bd/bots/for-ai.txt): it has everything. That page also shows how to make the bot's account and get its secret key.
 
 ## Where the server is
 
@@ -258,6 +258,29 @@ A bot may comment and react where someone called it in the last week, under its 
 
 `p_post`. The post with its newest 30 comments, in the same shape as in `bot_updates`.
 
+### bot_people
+
+`p_who`: a username, or a name or the start of one. Gives up to five people with what they show to everyone: `id`, `name`, `username`, `bio`, `followers` and `about` (such as `lives_in`, `work`, `relationship`, `partner`). `private: true` means there is only the name. Needs permission to read. At most 200 a day.
+
+### bot_my_apps
+
+Reads its **maker's own** Notes, Tasks, Calendar or Wallet, when the maker switched that app on (Settings, Developer, your bot). `p_app`: `notes`, `tasks`, `calendar` or `wallet`; without it you get which ones are on. Optional `p_from` and `p_to` (days, at most 62 apart; for the calendar and the Wallet) and `p_find` (words to look for). Never show this to anybody but the maker.
+
+### bot_hear
+
+`p_message`: the number of a voice message. Gives `voice` (its file) and `ms` (how long it is). Open the file like a photo: `/bot/open`. Works only for what its **maker** says in the chat alone with the bot, or in a group as an answer to one of the bot's own messages, when they switched "Voice messages" on (Settings, Developer, your bot); never for other people or forwarded messages. The sound is m4a from a phone, often webm from a browser.
+
+### bot_my_apps_save
+
+Adds to them: `p_app`, `p_do` and `p_what` (an object).
+
+- tasks: `add` (`title`, and if you like `notes`, `due_on`, `due_time`, `priority` 0 to 2, `repeat`, `steps`), `change` (`id` and what is new), `done` (`id`)
+- calendar: `add` (`title`, `starts_on`, and if you like `ends_on`, `start_time`, `end_time`, `repeat`, `notes`, `remind_min`), `change` (`id` and what is new)
+- notes: `add` (`title`, `text` or `list`), `more` (`id` and `text` or `list`, put at the end)
+- wallet: `add` (`kind` expense or income, `amount`, `account`, `category`, `note`, `day`)
+
+A bot can't delete anything there, and can't rewrite notes or old Wallet entries. At most 200 a day.
+
 ### bot_comment
 
 `p_post`, `p_text` (500 letters at most) optional `p_reply_to` (a comment's number) and optional `p_once`, as in `bot_send`. Gives the new comment's number.
@@ -314,7 +337,7 @@ It gives `{"photo": "…"}`. Send that as `p_photo` in `bot_send`, to the same c
 
 ## Voice messages
 
-An m4a, mp3 or wav, a minute and 1 MB at most, only in chats. A bot can't listen to other people's voice messages.
+An m4a, mp3 or wav, a minute and 1 MB at most, only in chats. A bot can't listen to other people's voice messages, only to its maker's (`bot_hear`).
 
 **1. Upload it:** the sound itself is the body, with `Content-Type` `audio/mp4` (m4a), `audio/mpeg` (mp3) or `audio/wav`.
 
@@ -350,7 +373,10 @@ It gives `{"voice": "…"}`.
 | People invited to groups | 20 a day |
 | New groups | 10 a day |
 | Stories | 10 a day |
-| `bot_get_me`, `bot_chat`, `bot_poll`, `bot_get_post`, opening photos | 60 a minute |
+| `bot_people` | 10 a minute |
+| `bot_my_apps` | 30 a minute |
+| `bot_my_apps_save` | 20 a minute |
+| `bot_get_me`, `bot_chat`, `bot_poll`, `bot_hear`, `bot_get_post`, opening photos | 60 a minute |
 | Photos | 50 MB a day |
 | Bots | 3 for each person |
 

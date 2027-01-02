@@ -85,10 +85,19 @@ select public.owner_undo(id) from public.audit_log where actor_profile = :'bot' 
 reset role;
 select test.ok(exists (select 1 from public.posts where id = :spam) and not exists (select 1 from public.restrictions where profile_id = :'pa'), 'as it was');
 set local role authenticated;
+-- 207: the team, in numbers
+reset role;
+insert into public.audit_log (actor_id, actor_profile, action, target_profile, details) values (:'o', :'po', 'report.dismiss', :'pa', '{"note":"secret words"}');
+select pg_temp.room(); select public.bot_staff_team(:'k') as team \gset
+select test.ok((select (x ->> 'did')::int >= 1 and (x #>> '{actions,report.dismiss}')::int >= 1 and x ->> 'id' = :'po' from jsonb_array_elements(:'team'::jsonb -> 'team') x where x ->> 'role' = 'owner'), 'how much each one did');
+select test.ok(:'team' not like '%secret words%' and jsonb_array_length(:'team'::jsonb -> 'team') = (select count(*) from public.staff_roles) and (:'team'::jsonb #>> '{waiting,reports}')::int >= 1, 'everyone once, nothing about whom or why, and what waits');
+select test.expect_error(format('select public.bot_staff_team(%L)', :'k2'), 'not staff');
+set local role authenticated;
 select public.set_bot_staff(:'bot', false);
 select test.expect_error(format('select public.bot_staff_reports(%L)', :'k'), 'not staff');
 select public.set_bot_staff(:'bot', true);
 reset role;
 update public.staff_roles set role = 'admin' where owner_id = :'o';
 select test.expect_error(format('select public.bot_staff_reports(%L)', :'k'), 'not staff');
+select test.expect_error(format('select public.bot_staff_team(%L)', :'k'), 'not staff');
 rollback;

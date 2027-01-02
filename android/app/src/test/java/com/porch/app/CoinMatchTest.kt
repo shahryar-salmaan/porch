@@ -46,6 +46,16 @@ class CoinMatchTest {
         }
     }
 
+    @Test fun leavingTables() {
+        fun g(moves: Int, coins: String?, seen: Boolean = false, n: Int = 2) = com.porch.app.data.TableGame("g", "cards", List(n) { "p$it" }, moves = moves, coinsState = coins, seen = seen)
+        fun is_(want: com.porch.app.ui.apps.LudoOut, g: com.porch.app.data.TableGame, me: Int = 0) = assertEquals(want, com.porch.app.ui.apps.tableOut(g, me))
+        is_(com.porch.app.ui.apps.LudoOut.Cancel, g(0, "on")); is_(com.porch.app.ui.apps.LudoOut.GiveUp, g(0, "on", seen = true)); is_(com.porch.app.ui.apps.LudoOut.Cancel, g(0, "on", seen = true), 1)
+        is_(com.porch.app.ui.apps.LudoOut.GiveUp, g(1, "on"), 1); is_(com.porch.app.ui.apps.LudoOut.Cancel, g(0, null)); is_(com.porch.app.ui.apps.LudoOut.Lose, g(1, null)); is_(com.porch.app.ui.apps.LudoOut.Leave, g(1, null, n = 3))
+        assertEquals("table:a", com.porch.app.ui.apps.gameAddress("cards", "a")); assertEquals("ludo:a", com.porch.app.ui.apps.gameAddress("ludo", "a")); assertEquals("a", com.porch.app.ui.apps.gameAddress("chess", "a"))
+        val first = g(0, "on").copy(turn = 1, counts = listOf(7, 7)); assertEquals("Nadia begins, then you get your cards", com.porch.app.ui.apps.tableLine(first, 0, { "Nadia" }, false))
+        assertEquals("First agree on the coins", com.porch.app.ui.apps.tableLine(g(0, "asked").copy(coins = 5), 0, { "Nadia" }, false))
+    }
+
     @Test fun leavingLudo() {
         fun g(moves: Int, roll: Int?, coins: String?, n: Int = 2) = com.porch.app.data.LudoGame("g", List(n) { "p$it" }, List(n) { it }, emptyList(), moves = moves, lastRoll = roll, coinsState = coins)
         fun is_(want: com.porch.app.ui.apps.LudoOut, g: com.porch.app.data.LudoGame) = org.junit.Assert.assertEquals(want, com.porch.app.ui.apps.ludoOut(g))
@@ -80,9 +90,12 @@ class CoinMatchTest {
     @Test fun page() {
         val nadia = com.porch.app.data.Profile("n", "nadia", "Nadia Rahman"); val me = com.porch.app.data.Profile("me", "me", "Me")
         fun g(id: String, status: String, state: String, turn: String = "x", winner: String? = null) = com.porch.app.data.GameMatch(id, "four", "me", "n", "", turn, status, winner, coins = 10_000, coinsState = state, x = me, o = nadia)
+        fun t(id: String, kind: String, status: String, state: String, winner: String? = null, n: Int = 2) = com.porch.app.data.TableGame(id, kind, listOf("me", "n", "x").take(n), status = status, winner = winner, coins = 500, coinsState = state, coinsBy = "n")
+        val list = coinGames("me", emptyList(), emptyList(), mapOf("n" to nadia), listOf(t("5", "cards", "playing", "asked"), t("6", "snakes", "won", "won", "me"), t("7", "snakes", "playing", "on", n = 3)))
+        assertEquals("only between two, the one that waits for you first", listOf("table:5", "table:6"), list.map { it.id }); assertEquals(true, list[0].mine); assertEquals(500L, list[1].change)
         for (dark in listOf(false, true)) shot("coin-page", dark) {
-            CoinMatchBody(CoinMatchInfo(1_000_000_000, 4, 124_500), null, "ludo", {},
-                coinGames("me", listOf(g("1", "playing", "on"), g("2", "won", "won", winner = "me"), g("3", "won", "won", winner = "n"), g("4", "draw", "back")), emptyList(), emptyMap()), {}, {}, {})
+            CoinMatchBody(CoinMatchInfo(1_000_000_000, 1_000_000, 124_500), null, "snakes", {},
+                coinGames("me", listOf(g("1", "playing", "on"), g("2", "won", "won", winner = "me"), g("3", "won", "won", winner = "n"), g("4", "draw", "back")), emptyList(), mapOf("n" to nadia), listOf(t("5", "cards", "playing", "asked"), t("6", "snakes", "won", "won", "me"), t("7", "snakes", "playing", "on", n = 3))), {}, {}, {})
         }
     }
     @Test fun amounts() = shot("coin-amount", dark = true) {

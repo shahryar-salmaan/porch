@@ -83,7 +83,7 @@ class InsightsTest {
                 com.porch.app.ui.settings.BotLine(b) {}
                 com.porch.app.ui.settings.BotLine(b.copy(id = "2", pausedAt = later, pauseReason = "Too many messages", profile = b.profile?.copy(username = "quiz_bot", name = "Quiz Bot"))) {}
             }
-            com.porch.app.ui.components.SheetBody("Weather Bot", "@weather_bot") { com.porch.app.ui.settings.BotChoices(b, false, {}, {}, {}, {}) }
+            com.porch.app.ui.components.SheetBody("Weather Bot", "@weather_bot") { com.porch.app.ui.settings.BotChoices(b, false, {}, {}, {}, {}) { com.porch.app.ui.settings.BotAppSwitches(setOf("tasks", "calendar")) { _, _ -> } } }
         } } }
         shot("own-bot-key", true) { com.porch.app.ui.settings.KeyDialog(com.porch.app.data.BotKey("weather_bot", "porchbot_example")) {} }
     }
@@ -108,6 +108,12 @@ class InsightsTest {
     @Test fun whatABotDid() {
         val b = StaffBot("x", "b_bot", "B", today = mapOf("messages" to 1200, "updates" to 50), week = mapOf("messages" to 1300, "group changes" to 2))
         org.junit.Assert.assertEquals(listOf(Triple("Messages", 1200, 1300), Triple("Changes in groups", 0, 2)), com.porch.app.ui.settings.botDid(b))
+    }
+
+    @Test fun findingABot() {
+        // the same examples as in bot-numbers.test.mjs
+        val bots = listOf(StaffBot("a", "sky_bot", "Weather Bot", maker = "rafi"), StaffBot("b", "quizbot", "Quiz", maker = "nadia"), StaffBot("c", "lostbot", "Lost"))
+        org.junit.Assert.assertEquals(listOf(3, 1, 1, 1, 1, 0, 3), listOf("", "WEATHER", "@sky", "rafi", "bot nadia", "zzz", " @ ").map { com.porch.app.ui.settings.findBots(bots, it).size })
     }
 
     @Test fun rules() {

@@ -84,6 +84,7 @@ class TableGamesTest {
         shot("table-cards-many", true) { Box(Modifier.padding(12.dp)) { CardsTable(TableGame("a", "cards", listOf("a", "b"), top = "w", color = "r", dir = -1, counts = listOf(13, 2), left = 40,
             hand = listOf("y5", "gS", "y7", "bR", "bD", "gD", "b2", "b3", "b4", "g1", "g2", "y1", "y8")), infos.take(2), 0, "Nothing fits, draw a card", true, false, {}, {}, {}, {}) } }
         shot("table-four", true) { Box(Modifier.padding(12.dp)) { SnakesTable(Snakes.start(4).copy(places = listOf(25, 33, 0, 25), turn = 1), infos, 0, "Nadia's turn", 2, false, false) {} } }
+        shot("table-cards-wait", true) { Box(Modifier.padding(12.dp)) { CardsTable(TableGame("a", "cards", listOf("a", "b"), turn = 1, top = "g7", color = "g", counts = listOf(7, 7), left = 93, coins = 50, coinsState = "on"), infos.take(2), 0, "Nadia begins, then you get your cards", false, false, {}, {}, {}, {}) } }
         shot("table-solo", true) { SoloTable("cards") {} }
     }
 }
