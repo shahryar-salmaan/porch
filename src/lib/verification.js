@@ -61,4 +61,6 @@ export async function deleteLeftoverIds() {
 }
 
 /** The badges you ask for with a link. The app has the same list (`LINK_BADGES` in Verification.kt). */
-export const LINK_KINDS = ['creator', 'figure', 'business', 'media', 'organization', 'government'];
+/** The ticks a page needs to have a team; the same in the database (`may_have_team`) and in the app (CompanyLogo.kt). */
+export const hasTeam = (p) => !!p?.is_page && ['business', 'media', 'organization', 'government', 'official'].includes(p.verified);
+export const LINK_KINDS = ['person', 'creator', 'figure', 'business', 'media', 'organization', 'government'];

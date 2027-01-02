@@ -133,7 +133,7 @@ fun FriendsScreen(onOpenProfile: (String) -> Unit, onFindPeople: () -> Unit) {
                                             active[f.id]?.let { com.porch.app.ui.components.ActiveDot(it, 14.dp, Modifier.align(Alignment.BottomEnd)) }
                                         }
                                     },
-                                    headlineContent = { NameLine(f.displayName, f.verified, f.isBot) },
+                                    headlineContent = { NameLine(f.displayName, f.verified, f.isBot, of = f.id) },
                                     supportingContent = {
                                         Text(if (f.since != null) "@${f.username} · friends since ${timeAgo(f.since)}" else "@${f.username}",
                                             maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -185,7 +185,7 @@ private fun SuggestionList(
                 Avatar(s.avatarUrl, s.displayName, 64.dp, id = s.id)
                 Spacer(Modifier.width(Space.md))
                 Column(Modifier.weight(1f)) {
-                    NameLine(s.displayName, s.verified, false, style = MaterialTheme.typography.titleSmall.copy(fontSize = 16.sp))
+                    NameLine(s.displayName, s.verified, false, style = MaterialTheme.typography.titleSmall.copy(fontSize = 16.sp), of = s.id)
                     Text(suggestionReason(s) ?: "@${s.username}", style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Spacer(Modifier.height(Space.sm))

@@ -193,7 +193,7 @@ internal fun ProfileHeader(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 com.porch.app.ui.components.BigName(p.displayName, MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.4).sp), look, Modifier.weight(1f, fill = false))
                 Spacer(Modifier.width(Space.xs))
-                NameBadges(p.verified, p.isBot, 20.dp)
+                NameBadges(p.verified, p.isBot, 20.dp, p.id, onOpenProfile)
                 if (p.isPrivate) Icon(PorchIcons.Lock, "Private profile", Modifier.padding(start = 4.dp).size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             val kind = p.verified?.let { verifiedLabel(it) }.orEmpty()
@@ -470,6 +470,7 @@ fun ProfileScreen(
                                         }, w, waiting = openingChat)
                                     }
                                 }
+                                if (!blocked) TeamPart(p, mine = isMe && p.id == me.id, onOpenProfile)
                                 if (isMe && p.id == me.id && p.verified == null) {
                                     ProfileButton("Get verified", { onOpenSettings("verification") }, Modifier.fillMaxWidth().padding(bottom = Space.md), icon = PorchIcons.Verified)
                                 }
@@ -575,7 +576,7 @@ internal fun ProfileLoadingHeader(known: com.porch.app.data.MiniProfile? = null)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     com.porch.app.ui.components.BigName(known.displayName, MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.4).sp), com.porch.app.ui.components.wornBy(known.id), Modifier.weight(1f, fill = false))
                     Spacer(Modifier.width(Space.xs))
-                    NameBadges(known.verified, known.isBot, 20.dp)
+                    NameBadges(known.verified, known.isBot, 20.dp, known.id)
                 }
                 Text("@${known.username}", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
             } else {
@@ -685,6 +686,7 @@ fun MeScreen(
                         // (not in the owner's read-only view)
                         if (!com.porch.app.data.ViewAs.on) ProfileButton("View as", onPreview, Modifier.weight(1f), icon = PorchIcons.Eye)
                     }
+                    TeamPart(p, mine = true, onOpenProfile)
                     if (p.verified == null) ProfileButton("Get verified", { onOpenSettings("verification") }, Modifier.fillMaxWidth().padding(bottom = Space.md), icon = PorchIcons.Verified)
                     // your About details, as others see them (fill them in from Edit profile)
                     if (!p.isPage) AboutCard(p.id, onOpenProfile, onEdit = onEditAbout, name = p.displayName, mine = !p.isBot && !com.porch.app.data.ViewAs.on)

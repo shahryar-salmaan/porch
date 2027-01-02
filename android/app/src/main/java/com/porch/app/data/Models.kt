@@ -1344,4 +1344,12 @@ data class Shop(
 
 /** What a profile wears from the shop: kind (frame, font, name, profile, effect) to shop item. */
 @Serializable
-data class ProfileLook(@SerialName("profile_id") val profileId: String, val wears: Map<String, String> = emptyMap())
+data class ProfileLook(@SerialName("profile_id") val profileId: String, val wears: Map<String, String> = emptyMap(), val company: Company? = null)
+
+/** Where somebody works, for the logo beside their name (update 211). */
+@Serializable
+data class Company(val id: String, val username: String = "", val name: String = "", val logo: String? = null)
+
+/** Somebody on a page's team, or asked ([joined] false). */
+@Serializable
+data class TeamMember(val id: String, val username: String = "", @SerialName("display_name") val displayName: String = "", @SerialName("avatar_url") val avatarUrl: String? = null, val verified: String? = null, val joined: Boolean = false)

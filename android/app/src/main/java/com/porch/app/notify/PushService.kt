@@ -86,7 +86,7 @@ class PushService : FirebaseMessagingService() {
                 Notifier.showGeneral(
                     applicationContext,
                     key = d["notification_id"] ?: message.messageId ?: return,
-                    channel = if (kind == "verified" || kind == "verify_declined" || kind == "page_admin") Notifier.CH_ACCOUNT else Notifier.CH_SOCIAL,
+                    channel = if (kind == "verified" || kind == "verify_declined" || kind == "page_admin" || kind == "team_invite") Notifier.CH_ACCOUNT else Notifier.CH_SOCIAL,
                     title = d["title"] ?: "Porch",
                     text = d["text"] ?: "",
                     link = d["link"] ?: "notifications",

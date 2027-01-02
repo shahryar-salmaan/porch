@@ -86,7 +86,7 @@ internal fun RequestCard(c: ChatSummary, meId: String, busy: Boolean, onOpen: ()
     Row(verticalAlignment = Alignment.CenterVertically) {
         Avatar(c.picture, c.title.ifEmpty { "?" }, 52.dp, id = c.otherId)
         Column(Modifier.weight(1f).padding(start = 12.dp)) {
-            Who(c.title, c.otherVerified, c.otherIsBot == true)
+            Who(c.title, c.otherVerified, c.otherIsBot == true, c.otherId.takeIf { c.kind != "group" })
             Text(listOfNotNull(if (c.kind == "group") "Group · ${peopleCount(c.memberCount.toInt())}" else c.otherUsername?.let { "@$it" }, c.lastMessageAt?.let { timeAgo(it) }).joinToString(" · "),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
@@ -102,7 +102,7 @@ internal fun DeclinedRow(d: DeclinedRequest, busy: Boolean, onOpen: () -> Unit, 
 ) {
     Avatar(d.avatarUrl, d.displayName.ifEmpty { "?" }, 44.dp, id = d.otherId)
     Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-        Who(d.displayName, d.verified, d.isBot)
+        Who(d.displayName, d.verified, d.isBot, d.otherId)
         Text(if (d.username.isEmpty()) "Group" else "@${d.username}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
     Button(onAccept, enabled = !busy, shape = RoundedCornerShape(12.dp), modifier = Modifier.heightIn(min = 40.dp),
@@ -110,8 +110,8 @@ internal fun DeclinedRow(d: DeclinedRequest, busy: Boolean, onOpen: () -> Unit, 
 }
 
 @Composable
-private fun Who(name: String, verified: String?, bot: Boolean) = Row(verticalAlignment = Alignment.CenterVertically) {
+private fun Who(name: String, verified: String?, bot: Boolean, id: String?) = Row(verticalAlignment = Alignment.CenterVertically) {
     Text(name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
     Spacer(Modifier.width(4.dp))
-    NameBadges(verified, bot)
+    NameBadges(verified, bot, of = id)
 }

@@ -104,7 +104,7 @@ fun StaffProfileSheet(p: Profile, onBadges: () -> Unit, onDone: () -> Unit) {
         StaffBody(
             p, banned, linked, tick, reach, coins, busy, owner = me.staffRole == "owner", can = me::can,
             onInvestigate = { investigating = true }, onView = { viewing = true }, onEdit = { correcting = true }, onCoins = { coining = true },
-            onTick = { k -> act(if (k == null) "Tick removed" else if (k == "staff") "Porch Staff sign given" else if (k == "identity") "ID tick given" else "Verified as ${verifiedLabel(k).lowercase()}") { Repo.setVerified(p.id, k); tick = k; AppState.bump() } },
+            onTick = { k -> act(if (k == null) "Tick removed" else if (k == "identity") "ID tick given" else if (k == "person") "Verified" else "Verified as ${verifiedLabel(k).lowercase()}") { Repo.setVerified(p.id, k); tick = k; AppState.bump() } },
             onBadges = { close(onBadges) },
             onReach = { v -> act("Reach: ${REACH_LEVELS.first { it.first == v }.second.lowercase()}") { Repo.setProfileReach(p.id, v); reach = v } },
             onMessage = { noticing = true }, onBan = { banning = true }, onUnban = { act("Unbanned") { Repo.unbanProfileOwner(p.id) } },
@@ -154,12 +154,11 @@ private val TICKS = listOf(
     Pick("figure", "Public figure", "Blue star. Artist, athlete, writer, leader"), Pick("business", "Business", "Blue. A shop or company"),
     Pick("media", "News or media", "Red. A newspaper, channel or news site"), Pick("organization", "Organization", "Purple. A charity, school or club"),
 )
-/** The old blue badge can be kept or taken away here, not given. The ID badge (without a request), Government and Porch Staff are only for the owner to give. */
+/** The ID tick (without a request) and Government are only for the owner to give. Porch's logo for the staff comes from the team of Porch's page (Team.kt). */
 private fun ticks(now: String?, owner: Boolean, person: Boolean) = TICKS + listOfNotNull(
+    if (person || now == "person") Pick("person", "Verified", "Blue. Anyone known for their work: a founder, teacher, developer, doctor...") else null,
     if (owner || now == "government") Pick("government", "Government", "Grey. An office or official. Only you can give it".takeIf { owner } ?: "Grey. An office or official") else null,
     Pick("official", "Official", "Gold. Porch's own accounts"),
-    if (owner && person || now == "staff") Pick("staff", "Porch Staff", "Porch's logo. Only for people with a staff role; it goes when they leave the team. Only you can give it".takeIf { owner } ?: "Porch's logo. Only the owner changes it") else null,
-    if (now == "person") Pick("person", "Old blue tick", "Not given any more") else null,
     Pick("identity", "ID verified", if (now == "identity") "Green. Their official ID was checked" else if (owner) "Green. For someone whose official ID you checked yourself" else "Green. Only the owner can give it by hand. They can send an ID in Settings, under Verification"),
 )
 /** The owner gives the ID badge without a request: only after looking at the ID themselves. */
@@ -186,7 +185,7 @@ internal fun StaffBody(
         Avatar(p.avatarUrl, p.displayName, 56.dp, id = p.id)
         Spacer(Modifier.width(Space.md))
         Column(Modifier.weight(1f)) {
-            NameLine(p.displayName, tick, style = MaterialTheme.typography.titleMedium)
+            NameLine(p.displayName, tick, style = MaterialTheme.typography.titleMedium, of = p.id)
             Text("@${p.username}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             val joined = p.createdAt?.let { runCatching { java.time.OffsetDateTime.parse(it).format(java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy", java.util.Locale.ENGLISH)) }.getOrNull() }
             val kind = if (p.isBot) "Bot" else if (p.isPage) "Page" else null

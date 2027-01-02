@@ -78,7 +78,7 @@ internal fun LazyListScope.inviteRows(g: GroupInvites, amAdmin: Boolean) {
 private fun InvitedRow(p: Invited, onAnswer: ((Boolean) -> Unit)?) = Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
     Avatar(p.avatarUrl, p.displayName.ifEmpty { "?" }, 48.dp)
     Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
-        NameLine(p.displayName, p.verified, p.isBot, MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold))
+        NameLine(p.displayName, p.verified, p.isBot, MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold), of = p.id)
         Text(if (p.byName == "") "Asked with the link" else (if (p.asked) "Asked by " else "Invited by ") + (p.byName ?: "someone"), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
     if (onAnswer == null) return@Row

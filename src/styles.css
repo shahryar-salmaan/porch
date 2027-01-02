@@ -2995,6 +2995,9 @@ h3 + .quest-row, .row + .quest-row { border-top: 0; }
 /* a photo, and what stands under it, starts at the left edge under the picture (38 wide, 10 beside it; POST_PICTURE and POST_GAP in the app) */
 .post > .row.top { gap: 10px; }
 .post-from-edge { margin-left: -48px; }
+/* with no words the photo comes right under the name: it must not cover the picture beside it */
+.post-head:has(+ .post-from-edge) { min-height: 38px; align-items: center; }
+.post-head:has(+ .post-from-edge) .menu-wrap { margin-top: 0; }
 .follow-plus { position: absolute; left: 50%; bottom: -15px; transform: translateX(-50%); width: 38px; height: 32px; padding: 0; border: 0; background: none; display: grid; place-items: center; cursor: pointer; }
 .follow-plus span { width: 18px; height: 18px; border-radius: 50%; background: #0095f6; color: #fff; display: grid; place-items: center; box-shadow: 0 0 0 2px var(--card); }
 .follow-plus:hover span { background: #0081d6; }
@@ -3038,3 +3041,16 @@ h3 + .quest-row, .row + .quest-row { border-top: 0; }
 .join-chat .wide { width: 100%; max-width: 320px; margin-top: 8px; justify-content: center; }
 .group-link { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 10px 0; }
 .group-link small { flex-basis: 100%; }
+
+/* The logo of where somebody works, beside their name (update 211) */
+.company-logo { position: relative; display: inline-grid; place-items: center; width: 16px; height: 16px; margin: 0 1px 0 3px; border-radius: 4px; overflow: hidden; background: color-mix(in srgb, var(--ink) 12%, var(--card)); color: var(--ink); vertical-align: -3px; flex: none; }
+.company-logo::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 .5px color-mix(in srgb, var(--ink) 18%, transparent); }
+.company-logo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.company-logo b { font-size: 10px; line-height: 1; }
+.profile-name .company-logo { width: 20px; height: 20px; border-radius: 5px; vertical-align: -5px; }
+.card.team-ask { margin-top: 12px; }
+.team-look { font-size: 17px; margin: 12px 0; }
+.team-member { margin: 0 0 12px; }
+.one-name { display: flex; align-items: center; min-width: 0; }
+.one-name > a { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.one-name > :not(a) { flex: none; }

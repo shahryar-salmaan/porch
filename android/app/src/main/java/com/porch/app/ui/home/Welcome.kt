@@ -257,7 +257,7 @@ private fun RoundSign(icon: ImageVector, size: Dp) = Box(Modifier.size(size).cli
 private fun PersonToFollow(s: Suggestion, now: String?, onFollow: () -> Unit) = Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
     Avatar(s.avatarUrl, s.displayName, 46.dp, id = s.id)
     Column(Modifier.weight(1f).padding(horizontal = Space.md)) {
-        NameLine(s.displayName, s.verified, false, style = MaterialTheme.typography.titleSmall)
+        NameLine(s.displayName, s.verified, false, style = MaterialTheme.typography.titleSmall, of = s.id)
         Text(suggestionReason(s) ?: "@${s.username}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
     if (now != null && now != "busy") ProfileButton(if (now == "requested") "Requested" else "Following", {}, enabled = false)

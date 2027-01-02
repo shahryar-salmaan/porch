@@ -274,7 +274,7 @@ internal fun MentionList(people: List<MentionSuggestion>, query: String, modifie
                     ) { Icon(PorchIcons.People, null, Modifier.size(20.dp), tint = blue) }
                     else Avatar(s.avatarUrl, s.displayName, 36.dp, id = s.id)
                     Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
-                        Box(Modifier.weight(1f, fill = false)) { NameLine(s.displayName, s.verified, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold)) }
+                        Box(Modifier.weight(1f, fill = false)) { NameLine(s.displayName, s.verified, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold), of = s.id.takeIf { !all }) }
                         Text(typedInBlue("@${s.username}", query, blue), Modifier.widthIn(max = 140.dp), style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }

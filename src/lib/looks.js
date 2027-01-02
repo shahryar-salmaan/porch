@@ -40,7 +40,7 @@ async function flush() {
   }
   const current = (id) => looks.get(id) === snapshots.get(id);
   if (waiting.size) timer = setTimeout(flush, 50);
-  const { data } = await supabase.from('profile_looks').select('profile_id, wears').in('profile_id', ids);
+  const { data } = await supabase.from('profile_looks').select('profile_id, wears, company').in('profile_id', ids);
   if (!data) return;
   await loadShopItems(data.filter((r) => current(r.profile_id)).flatMap((r) => Object.values(r.wears || {})));
   const found = Object.fromEntries(data.map((r) => [r.profile_id, r]));
@@ -49,8 +49,9 @@ async function flush() {
     if (!current(id)) continue; // a change can also arrive while the artwork loads
     const old = looks.get(id);
     const wears = found[id]?.wears || {};
-    if (JSON.stringify(old?.wears || {}) !== JSON.stringify(wears)) any = true;
-    looks.set(id, { wears, at: Date.now() });
+    const company = found[id]?.company || null;
+    if (JSON.stringify([old?.wears || {}, old?.company || null]) !== JSON.stringify([wears, company])) any = true;
+    looks.set(id, { wears, company, at: Date.now() });
   }
   if (any) changed();
 }
@@ -65,8 +66,20 @@ function want(id) {
 export function setLook(id, wears, known = []) {
   waiting.delete(id);
   if (known.length) items = { ...items, ...Object.fromEntries(known.map((i) => [i.id, i])) };
-  looks.set(id, { wears: wears || {}, at: Date.now() });
+  looks.set(id, { wears: wears || {}, company: looks.get(id)?.company || null, at: Date.now() });
   changed();
+}
+
+/** Something about this person changed on the server: ask for it again now. */
+export function lookAgain(id) {
+  if (looks.has(id)) looks.set(id, { ...looks.get(id), at: 0 });
+  want(id);
+}
+
+/** Where this person works ({ username, name, logo }, update 211), for the logo beside their name. */
+export function useCompany(id) {
+  useEffect(() => { if (id) want(id); }, [id]);
+  return useSyncExternalStore(subscribe, () => (id && looks.get(id)?.company) || null);
 }
 
 /** What this profile wears: kind -> shop item ({} when nothing). */

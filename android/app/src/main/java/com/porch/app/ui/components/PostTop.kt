@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -100,13 +101,16 @@ private fun FollowPlus(post: FeedPost, me: String, followsMe: Boolean, onFollowe
     }
 }
 
+/** With no words the photo comes right under the name: it must not cover the picture beside it (the owner saw it, 2 Jan 2027). */
+internal fun topHeight(post: FeedPost) = if (post.imageUrl != null && post.poll == null && postWords(post, post.body).isBlank()) POST_PICTURE else 0.dp
+
 /** "Name ✓ @username · 2m", and the dots at the end. Who may see it stands there only when that isn't everyone. */
 @Composable
-internal fun PostTop(post: FeedPost, mine: Boolean, edited: Boolean, onOpenProfile: (String) -> Unit, onHistory: () -> Unit, onMenu: () -> Unit, menu: @Composable () -> Unit) = Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+internal fun PostTop(post: FeedPost, mine: Boolean, edited: Boolean, onOpenProfile: (String) -> Unit, onHistory: () -> Unit, onMenu: () -> Unit, menu: @Composable () -> Unit) = Row(Modifier.fillMaxWidth().heightIn(min = topHeight(post)), verticalAlignment = Alignment.CenterVertically) {
     val soft = MaterialTheme.colorScheme.onSurfaceVariant
     val small = MaterialTheme.typography.bodyMedium
     WhoLine(Modifier.weight(1f),
-        name = { Box(Modifier.clickable { onOpenProfile(post.authorUsername) }) { NameLine(post.authorName, post.authorVerified, post.authorIsBot, MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)) } },
+        name = { Box(Modifier.clickable { onOpenProfile(post.authorUsername) }) { NameLine(post.authorName, post.authorVerified, post.authorIsBot, MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), of = post.authorId) } },
         username = { Text("@${post.authorUsername}", Modifier.padding(start = 5.dp), style = small, color = soft, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         rest = {
             Row(verticalAlignment = Alignment.CenterVertically) {

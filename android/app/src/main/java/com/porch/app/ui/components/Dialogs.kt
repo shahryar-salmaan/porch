@@ -179,12 +179,12 @@ fun PickMark(on: Boolean) {
 
 /** A person in a sheet: picture, name with the verified mark, @username. */
 @Composable
-fun PersonRow(avatar: String?, name: String, username: String, verified: String?, modifier: Modifier = Modifier, trailing: (@Composable () -> Unit)? = null, onClick: () -> Unit) {
+fun PersonRow(avatar: String?, name: String, username: String, verified: String?, modifier: Modifier = Modifier, trailing: (@Composable () -> Unit)? = null, id: String? = null, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().then(modifier).clickable(onClick = onClick).padding(horizontal = Space.lg, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Avatar(avatar, name, 44.dp)
         Spacer(Modifier.width(Space.md))
         Column(Modifier.weight(1f)) {
-            NameLine(name, verified, style = MaterialTheme.typography.bodyLarge)
+            NameLine(name, verified, style = MaterialTheme.typography.bodyLarge, of = id)
             Text("@$username", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (trailing != null) { Spacer(Modifier.width(Space.sm)); trailing() }

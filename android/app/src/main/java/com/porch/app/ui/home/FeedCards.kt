@@ -177,7 +177,7 @@ internal fun SomePeopleCard(
             Avatar(s.avatarUrl, s.displayName, 44.dp, id = s.id)
             Spacer(Modifier.width(Space.md))
             Column(Modifier.weight(1f)) {
-                NameLine(s.displayName, s.verified, false, style = MaterialTheme.typography.titleSmall)
+                NameLine(s.displayName, s.verified, false, style = MaterialTheme.typography.titleSmall, of = s.id)
                 Text(com.porch.app.ui.people.suggestionReason(s) ?: "@${s.username}", style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }

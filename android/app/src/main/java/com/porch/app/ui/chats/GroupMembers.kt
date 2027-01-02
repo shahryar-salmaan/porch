@@ -125,7 +125,7 @@ private fun MemberRow(m: ChatMember, mine: Boolean, state: String?, relation: St
             if (!mine) ActiveDot(state, 15.dp, Modifier.align(Alignment.BottomEnd).offset(2.dp, 2.dp))
         }
         Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
-            NameLine(p?.displayName ?: "Someone", p?.verified, p?.isBot == true, MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold))
+            NameLine(p?.displayName ?: "Someone", p?.verified, p?.isBot == true, MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold), of = p?.id)
             Text(
                 listOfNotNull("You".takeIf { mine }, m.nickname?.takeIf { it.isNotBlank() }, p?.username?.takeIf { it.isNotBlank() }?.let { "@$it" }).joinToString(" · "),
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
