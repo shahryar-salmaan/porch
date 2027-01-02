@@ -1,3 +1,5 @@
+import { songOnly } from '../lib/songs.js';
+import { SongCard } from './Song.jsx';
 import { useHoverOpen } from '../lib/hoverOpen.js';
 import ListLoading from './ListLoading.jsx';
 import { usePin } from '../lib/pins.js';
@@ -396,6 +398,7 @@ export default function PostCard({ post, pinned, onPin, onChanged, startOpen = f
           ) : postWords(post, edited ?? post.body) && <PostBody text={postWords(post, edited ?? post.body)} />}
           {editText === null && cardOnly(post) && <LinkCard text={edited ?? post.body} />}
           {post.poll && <Poll postId={post.id} poll={post.poll} />}
+          {post.song && <SongCard song={post.song} id={`post/${post.id}`} />}
           {/* a photo, and what stands under it, starts at the left edge (the owner's wish, 2 Jan 2027) */}
           <div className={post.image_url ? 'post-from-edge' : undefined}>
           {post.image_url && held && (
@@ -1120,7 +1123,7 @@ function CommentRow({ c, lit, pinned, onPin, isReply, reactions, canDelete, onRe
 const SHORT = 420;
 /** No photo, quote or poll: a link in the words gets a card. */
 const cardOnly = (post) => !post.image_url && !post.quote_of && !post.poll;
-const postWords = (post, text) => (post.quote_of || post.poll ? text : wordsBesideCard(text));
+const postWords = (post, text) => (songOnly(text, post.song) ? '' : post.quote_of || post.poll ? text : wordsBesideCard(text));
 /** Under a photo a group's link is a card of one line. */
 function PhotoGroup({ post, text }) {
   const group = post.image_url && !post.quote_of && !post.poll ? firstGroupLink(text) : null;

@@ -842,6 +842,7 @@ fun ComposeScreen(communityId: String?, onDone: () -> Unit, quoteOf: Long? = nul
     }
     // one video instead of photos (update 139): made small while you write, sent after Post, when this page has closed
     var video by remember { mutableStateOf<com.porch.app.data.FilmMaking?>(null) }
+    var song by remember { mutableStateOf<com.porch.app.data.Song?>(null) }   // never together with a video (212)
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { video?.forget() } }   // left without posting (a posted one is no longer here)
     val pickMedia = com.porch.app.ui.components.rememberMediaPick(MAX_PHOTOS, chat = false, havePhotos = photos.isNotEmpty(), haveVideo = video != null, onPhotos = ::addPhotos) { film -> video?.forget(); video = com.porch.app.data.FilmMaking(pasteContext, film) }
     com.porch.app.ui.components.PhotosFirst(photosFirst, pickMedia)
@@ -854,7 +855,7 @@ fun ComposeScreen(communityId: String?, onDone: () -> Unit, quoteOf: Long? = nul
     }
     val left = POST_MAX - text.text.length
     val pollChoices = pollOpts.map { it.trim() }.filter { it.isNotEmpty() }
-    val canPost = !busy && left >= 0 && (text.text.isNotBlank() || photos.isNotEmpty() || video != null || quoteOf != null) &&
+    val canPost = !busy && left >= 0 && (text.text.isNotBlank() || photos.isNotEmpty() || video != null || song != null || quoteOf != null) &&
         (audience != "custom" || people.isNotEmpty()) &&
         (!pollOn || pollNeeds(text.text, pollOpts) == null)
     // a poll that isn't finished: Post can be tapped and says what is missing, instead of staying grey in silence
@@ -873,11 +874,12 @@ fun ComposeScreen(communityId: String?, onDone: () -> Unit, quoteOf: Long? = nul
         val poll = if (pollOn) pollChoices to pollDays else null
         val multi = pollMulti
         val film = video
+        val music = song.takeIf { film == null }
         suspend fun publish(urls: List<String>, clip: com.porch.app.data.VideoRef? = null): Long {
             val id = Repo.createPost(
                 me.id, body, visibility, urls, communityId,
                 feeling = postFeeling, location = postLocation, quoteOf = quoteOf,
-                people = audienceIds, tags = tagIds, video = clip,
+                people = audienceIds, tags = tagIds, video = clip, song = music,
             )
             if (poll != null) {
                 // a question without its choices makes no sense: take the post back if the poll fails
@@ -983,6 +985,7 @@ fun ComposeScreen(communityId: String?, onDone: () -> Unit, quoteOf: Long? = nul
                     PollMaker(text.text, pollOpts, { pollOpts = it }, pollDays, { pollDays = it }, pollMulti, { pollMulti = it }, onRemove = { pollOn = false })
                 }
             }
+            song?.takeIf { video == null }?.let { s -> com.porch.app.ui.components.SongCard(s, "compose/${s.id}", Modifier.padding(top = Space.sm)) { song = null } }
             if (photos.isNotEmpty()) {
                 Spacer(Modifier.height(Space.sm))
                 SelectedPhotos(photos, { photos = photos - it })
@@ -1008,6 +1011,7 @@ fun ComposeScreen(communityId: String?, onDone: () -> Unit, quoteOf: Long? = nul
             ComposerTool(PorchIcons.Smile, "Feeling", ToolYellow, feeling.isNotBlank()) { picking = "feeling" }
             ComposerTool(PorchIcons.Place, "Location", ToolRed, location.isNotBlank()) { picking = "place" }
             if (quoteOf == null) ComposerTool(PorchIcons.Poll, "Poll", ToolBlue, pollOn) { pollOn = !pollOn }
+            ComposerTool(PorchIcons.Music, "Song", ToolPink, song != null) { if (video != null) AppState.toast("A song can't go with a video.") else picking = "song" }
             Spacer(Modifier.weight(1f))
             CharRing(left, POST_MAX)
         }
@@ -1023,6 +1027,7 @@ fun ComposeScreen(communityId: String?, onDone: () -> Unit, quoteOf: Long? = nul
         ) { k -> close { audience = k; if (k == "custom") picking = "audience" } }
     }
 
+    if (picking == "song") com.porch.app.ui.components.SongPicker(onPick = { song = it }, onDismiss = { picking = null })
     if (picking == "place") PlacePickerSheet(me.active.id, onPick = { location = it }, onDismiss = { picking = null })
     if (picking == "feeling") FeelingSheet(onPick = { feeling = it }, onDismiss = { picking = null })
     picking?.takeIf { it == "tags" || it == "audience" }?.let { what ->
@@ -1042,6 +1047,7 @@ private val ToolGreen = Color(0xFF34C759)
 internal val ToolBlue = Color(0xFF0A84FF)
 internal val ToolYellow = Color(0xFFF5A623)
 internal val ToolRed = Color(0xFFFF453A)
+internal val ToolPink = Color(0xFFFF2D92)
 
 @Composable
 private fun ComposerTool(icon: ImageVector, label: String, tint: Color, active: Boolean, onClick: () -> Unit) {

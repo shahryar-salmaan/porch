@@ -152,4 +152,4 @@ internal fun wordsBesideCard(text: String): String {
     val end = text.trimEnd(); val last = end.substringAfterLast('\n')
     return if (sharedGroup(last) != null && firstGroupLink(text) == sharedGroup(last)) end.dropLast(last.length).trimEnd() else text
 }
-internal fun postWords(post: com.porch.app.data.FeedPost, text: String) = if (hasGroupCard(post)) wordsBesideCard(text) else text
+internal fun postWords(post: com.porch.app.data.FeedPost, text: String) = if (com.porch.app.data.Songs.only(text, post.song)) "" else if (hasGroupCard(post)) wordsBesideCard(text) else text

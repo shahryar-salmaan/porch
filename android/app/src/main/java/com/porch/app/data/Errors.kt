@@ -60,6 +60,8 @@ object Errors {
         if ("file_video_limit" in raw) return "You have shared all your videos for today. You can share more tomorrow."
         if ("file_video_room" in raw) return "Porch has no room for new videos right now. Older ones make room soon, so please try again later."
         if ("file_video_off" in raw) return "Sharing videos is switched off for now."
+        if ("music_off" in raw) return "Songs are switched off for now."
+        if ("song_bad" in raw) return "This song couldn't be added. Please choose another one."
         if ("video_bad" in raw) return "This video couldn't be added. Please choose it again."
         if ("file_helper_away" in raw) return "The video couldn't be sent. Check your internet and try again."
         if ("file_too_big" in raw) return "That file is too big. Try a smaller one."

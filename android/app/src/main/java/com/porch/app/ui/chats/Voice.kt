@@ -43,7 +43,7 @@ fun voiceTime(ms: Long): String {
 class VoiceClip(val bytes: ByteArray, val ms: Long, val wave: String?)
 
 /** Music and other sounds wait while a voice message is recorded or played. */
-private class Quiet(private val gain: Int, private val lost: () -> Unit) {
+internal class Quiet(private val gain: Int, private val lost: () -> Unit) {
     private val audio = PorchApp.instance.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
     private val ask = AudioFocusRequest.Builder(gain)
         .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())

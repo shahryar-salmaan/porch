@@ -115,9 +115,10 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 private const val STORY_MS = 5000
+private const val SONG_MS = 15000
 
-/** How long a story stays: a video as long as it is, everything else five seconds. */
-internal fun storyTime(s: Story): Int = s.video?.takeIf { !it.ended() && it.seconds > 0 }?.let { it.seconds * 1000 } ?: STORY_MS
+/** How long a story stays: a video as long as it is, with a song fifteen seconds, everything else five. */
+internal fun storyTime(s: Story): Int = s.video?.takeIf { !it.ended() && it.seconds > 0 }?.let { it.seconds * 1000 } ?: if (s.song != null) SONG_MS else STORY_MS
 
 /** What holding the heart gives: the one whose story it is sees that it was more than a like. */
 internal const val SUPER_HEART = "💖"
@@ -167,9 +168,10 @@ private class Viewing(val groups: List<StoryGroup>, start: Int, startStory: Long
     var viewers by mutableStateOf<List<StoryView>?>(null)
     var confirmDelete by mutableStateOf(false)
     var staffRemoving by mutableStateOf(false)
+    var song by mutableStateOf(false)
     val hearts = StoryHearts()
     val burst = EmojiBurst()
-    val paused get() = holding || dragging || typing || menu || viewers != null || confirmDelete || staffRemoving
+    val paused get() = holding || dragging || typing || menu || viewers != null || confirmDelete || staffRemoving || song
 }
 
 /**
@@ -214,6 +216,7 @@ internal fun StoryViewer(groups: List<StoryGroup>, start: Int, onOpenProfile: (S
     // each story has its own time, which stands still while you hold, write, turn, or wait for the photo
     val progress = remember(gi, si) { Animatable(0f) }
     val paused = v.paused || closing || pager.isScrollInProgress || (story.imageUrl != null && v.ready[story.id] != true)
+    com.porch.app.ui.components.StorySong(story.id, story.song, paused)
     LaunchedEffect(gi, si, paused) {
         if (paused) return@LaunchedEffect
         progress.animateTo(1f, tween(((1f - progress.value) * storyTime(story)).roundToInt(), easing = LinearEasing))
@@ -429,6 +432,7 @@ private fun StoryTop(v: Viewing, group: StoryGroup, story: Story, si: Int, mine:
             }
             IconButton(onClick = onClose) { Icon(PorchIcons.Close, "Close", tint = Color.White) }
         }
+        story.song?.let { s -> com.porch.app.ui.components.SongSign(s, { v.song = true }, Modifier.padding(top = 8.dp)) }
     }
 }
 
@@ -513,6 +517,9 @@ internal fun StoryReply(
 @Composable
 private fun StoryQuestions(v: Viewing, story: Story, onGone: () -> Unit, onProfile: (String) -> Unit) {
     val scope = rememberCoroutineScope()
+    story.song?.takeIf { v.song }?.let { s -> com.porch.app.ui.components.PorchSheet("Song", "A short part of it, provided courtesy of iTunes", onDismiss = { v.song = false }) {
+        com.porch.app.ui.components.SongCard(s, "about/${story.id}", Modifier.padding(horizontal = Space.lg).padding(bottom = Space.lg))
+    } }
     v.viewers?.let { list -> ModalBottomSheet(onDismissRequest = { v.viewers = null }) { StoryViewers(list) { p -> v.viewers = null; onProfile(p) } } }
     if (v.staffRemoving) {
         var reason by remember { mutableStateOf("") }

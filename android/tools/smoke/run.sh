@@ -264,7 +264,7 @@ for n in 1 2 3 4; do sh_ input swipe 540 1500 540 900 500; sleep 2; words > /dev
 tap '[^"]*Keep a cup for me'; look comments-over-home "Add a comment"
 still_there comments-sheet 2; sh_ input swipe 540 1500 540 700 300; still_there comments-full 2; look comments-slid "Add a comment"
 sh_ input keyevent 4; sleep 2
-for n in 1 2 3 4; do case $(words) in *"What's new?"*) break;; esac; sh_ input swipe 540 900 540 1600 300; sleep 2; done
+for n in 1 2 3 4; do case $(words) in *"Add a photo"*) break;; esac; sh_ input swipe 540 900 540 1600 300; sleep 2; done
 look home-once-more "What's new?"; tap "Add a photo"   # the photo sign on Home opens the photos straight away, not the keyboard
 look editor "Trim"; sleep 5; tap "Use video"; look chosen "Remove video"; tap Post
 PATIENCE=90 asked "200 POST porch-photos[^ ]*/file/videos/"; echo "ok  video-sent"   # made small and sent while you do other things
