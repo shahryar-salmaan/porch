@@ -295,7 +295,7 @@ export default function PostCard({ post, pinned, onPin, onChanged, startOpen = f
       <div className="row top">
         <div className="post-face">
           <ProfileLink profile={post.author}>
-            <Avatar profile={post.author} />
+            <Avatar profile={post.author} size={38} />
           </ProfileLink>
           {canFollow && !mine && (
             <button type="button" className="follow-plus" disabled={following} onClick={follow} title={t(followsMe ? 'followBack' : 'follow')} aria-label={`${t(followsMe ? 'followBack' : 'follow')}: ${post.author.display_name}`}>
@@ -395,6 +395,8 @@ export default function PostCard({ post, pinned, onPin, onChanged, startOpen = f
           ) : (edited ?? post.body) && !(cardOnly(post) && sharedGroup(edited ?? post.body)) && <PostBody text={edited ?? post.body} />}
           {editText === null && cardOnly(post) && <LinkCard text={edited ?? post.body} />}
           {post.poll && <Poll postId={post.id} poll={post.poll} />}
+          {/* a photo, and what stands under it, starts at the left edge (the owner's wish, 2 Jan 2027) */}
+          <div className={post.image_url ? 'post-from-edge' : undefined}>
           {post.image_url && held && (
             <button type="button" className="photo-held" onClick={() => setHeld(false)}>
               <Icon name="image" size={22} />
@@ -503,6 +505,7 @@ export default function PostCard({ post, pinned, onPin, onChanged, startOpen = f
           </div>
           {!open && <PostTalk post={post} feed={Boolean(onHide)} {...talkDone(me.id, post.id)} onComments={() => setOpen(true)} />}
           {open && <Comments postId={post.id} postAuthor={post.author_id || post.author?.id} authorName={post.author?.display_name} onChanged={onChanged} write={!startOpen && !post.commentCount} />}
+          </div>
         </div>
       </div>
       {history && <EditHistory postId={post.id} current={edited ?? post.body} onClose={() => setHistory(false)} />}

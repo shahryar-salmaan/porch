@@ -26,18 +26,20 @@ export default function ActiveStrip() {
 
   const load = useCallback(async () => {
     const ids = friendKey ? friendKey.split(',') : [];
-    const [{ data: people, error }, { data: noteRows }] = await Promise.all([
+    const [{ data: people, error }, { data: noteRows }, { data: bots }] = await Promise.all([
       ids.length
         ? supabase.from('profiles').select('id, username, display_name, avatar_url, verified').in('id', ids)
         : Promise.resolve({ data: [] }),
       supabase.from('notes').select('profile_id, body, audience, created_at, expires_at').in('profile_id', [me.id, ...ids]),
+      supabase.rpc('bot_notes'),   // of bots you follow or made (210); older databases don't know it
     ]);
     if (error) return; // no internet: keep the row as it is
-    setFriends(people || []);
+    const all = [...(people || []), ...(bots || []).map((n) => n.profile)];
+    setFriends(all);
     const map = {};
-    for (const n of noteRows || []) if (new Date(n.expires_at) > new Date()) map[n.profile_id] = n;
+    for (const n of [...(noteRows || []), ...(bots || [])]) if (new Date(n.expires_at) > new Date()) map[n.profile_id] = n;
     setNotes(map);
-    memory = { owner: me.id, friends: people || [], notes: map };
+    memory = { owner: me.id, friends: all, notes: map };
   }, [friendKey, me.id]);
 
   useEffect(() => {

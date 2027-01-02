@@ -67,7 +67,7 @@ private const val NOTE_MAX = 60
 
 /**
  * The row at the top of Chats, like the website: your note, then friends' notes,
- * then friends who are around right now. Nobody else, even with a note for "everyone".
+ * then friends who are around right now. Nobody else, even with a note for "everyone", only bots you follow or made.
  */
 private data class StripSnapshot(val id: String, val notes: List<Note>, val friends: Set<String>, val at: Long)
 private var recentStrip: StripSnapshot? = null
@@ -85,9 +85,11 @@ fun NotesStrip(me: Profile, chats: List<ChatSummary>, active: Map<String, String
         // The list reloads with every message; friends and notes don't change that often.
         if (tick == asked && recentStrip.let { it != null && it.id == me.id && android.os.SystemClock.elapsedRealtime() - it.at < 60_000 }) return@LaunchedEffect
         asked = tick
-        runCatching { Repo.friendLists() }.onSuccess { list -> friends = list.filter { it.relation == "friends" }.map { it.id }.toSet() }
-        runCatching { Repo.notes() }.onSuccess {
-            notes = it
+        val (bots, rest) = com.porch.app.data.together({ attempt { Repo.botNotes() }.getOrDefault(emptyList()) },
+            { com.porch.app.data.together({ attempt { Repo.friendLists() } }, { attempt { Repo.notes() } }) })
+        rest.first.onSuccess { list -> friends = list.filter { it.relation == "friends" }.map { it.id }.toSet() + bots.map { it.profileId } }
+        rest.second.onSuccess {
+            notes = (it + bots).distinctBy { n -> n.profileId }
             friends?.let { ids -> recentStrip = StripSnapshot(me.id, notes, ids, android.os.SystemClock.elapsedRealtime()) }
         }
     }

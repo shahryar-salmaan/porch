@@ -563,7 +563,7 @@ fun PostCard(
             if (group != null) InGroup(group)
             Row {
             PostPicture(post, me.id, canFollow && !mine, followsMe, onFollowed, onOpenProfile)
-            Spacer(Modifier.width(Space.md))
+            Spacer(Modifier.width(POST_GAP))
             Column(Modifier.weight(1f)) {
                 PostTop(post, mine, post.editedAt != null || editedBody != null, onOpenProfile, onHistory = { showHistory = true }, onMenu = { menu = true }) {
                     if (menu) PostMenuSheet(post, pinned = pinned, onDismiss = { menu = false }, actions = PostMenuActions(
@@ -613,23 +613,23 @@ fun PostCard(
             PostExtras(post, onOpenProfile)
             if (post.imageUrl != null) {
                 Spacer(Modifier.height(Space.sm))
-                PostPhotos(post.id, post.photoUrls, post.video, post.authorName, reaction, likes, onLove = {
+                Box(Modifier.fromTheEdge(true)) { PostPhotos(post.id, post.photoUrls, post.video, post.authorName, reaction, likes, onLove = {
                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                     if (reaction == null) react("love")
                 }, onReact = {
                     val next = if (reaction == null) "love" else null
                     if (next != null) { haptics.performHapticFeedback(HapticFeedbackType.LongPress) }
                     react(next)
-                })
+                }) }
             }
             post.quoteOf?.let { q ->
                 Spacer(Modifier.height(Space.sm))
-                QuotedPost(q, onOpenPost)
+                Box(Modifier.fromTheEdge(post.imageUrl != null)) { QuotedPost(q, onOpenPost) }
             }
             Spacer(Modifier.height(Space.xs))
-            if (gifts > 0) PostCoins(gifts) { gifting = true }
+            if (gifts > 0) Box(Modifier.fromTheEdge(post.imageUrl != null)) { PostCoins(gifts) { gifting = true } }
             // Threads-style row: each action is one round touch area with its count beside it.
-            Row(Modifier.offset(x = (-10).dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fromTheEdge(post.imageUrl != null).offset(x = (-10).dp), verticalAlignment = Alignment.CenterVertically) {
                 // Tap: love (or take your reaction away). Hold: choose another reaction.
                 Box {
                     ActionPill(
@@ -1229,8 +1229,8 @@ fun CollectionDialog(current: String?, onDismiss: () -> Unit, onPick: (String?) 
 @Composable
 internal fun WhyHere(sign: androidx.compose.ui.graphics.vector.ImageVector, words: String) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = Space.sm)) {
-        Box(Modifier.width(42.dp), contentAlignment = Alignment.CenterEnd) { Icon(sign, null, Modifier.size(15.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
-        Spacer(Modifier.width(Space.md))
+        Box(Modifier.width(POST_PICTURE), contentAlignment = Alignment.CenterEnd) { Icon(sign, null, Modifier.size(15.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+        Spacer(Modifier.width(POST_GAP))
         Text(words, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }

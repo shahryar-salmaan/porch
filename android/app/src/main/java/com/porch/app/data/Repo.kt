@@ -2024,6 +2024,9 @@ object Repo {
             .filter { n -> runCatching { java.time.OffsetDateTime.parse(n.expiresAt).toInstant().isAfter(now) }.getOrDefault(false) }
     }
 
+    /** Notes of bots you follow or made, which are nobody's friends (database update 210). */
+    suspend fun botNotes(): List<Note> = rpcList("bot_notes")
+
     suspend fun saveNote(me: String, body: String, audience: String) {
         db.from("notes").upsert(buildJsonObject {
             put("profile_id", me); put("body", body.trim().take(60)); put("audience", audience)

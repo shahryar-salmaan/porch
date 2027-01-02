@@ -309,6 +309,10 @@ Shares somebody's post with words of the bot above it: `p_post` (one that everyo
 
 A story for a day, which everyone can see: `p_text` (200 letters at most), optional `p_photo` (uploaded like for a post), optional `p_color` (like `#d9692b`, behind a story without a photo), optional `p_once`. Gives its number; `bot_delete_story` with `p_story` takes it away. Needs permission.
 
+### bot_note
+
+The short line above the bot's picture, gone after a day: `p_text` (60 letters at most). Without words it is taken away. The bot's maker and followers see it at the top of their chats. Needs permission.
+
 ### bot_set_bio
 
 `p_text`, 160 letters at most: the bot's own bio. Its name and pictures are yours to change, in Porch.
@@ -373,6 +377,7 @@ It gives `{"voice": "…"}`.
 | People invited to groups | 20 a day |
 | New groups | 10 a day |
 | Stories | 10 a day |
+| Notes | 10 a day |
 | `bot_people` | 10 a minute |
 | `bot_my_apps` | 30 a minute |
 | `bot_my_apps_save` | 20 a minute |
