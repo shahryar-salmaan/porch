@@ -1,5 +1,7 @@
 package com.porch.app.ui.chats
 
+import com.porch.app.ui.components.PhotoEdits
+import com.porch.app.ui.components.changed
 import com.porch.app.ui.components.PorchSheet
 import com.porch.app.ui.components.SheetSearch
 import com.porch.app.ui.components.SheetHeading
@@ -1903,7 +1905,7 @@ private fun OneChat(
                     }
                     if (photos.isNotEmpty()) {
                         ChatPhotoTray(
-                            photos, onRemove = { photos = photos - it }, onClear = { photos = emptyList() },
+                            photos, onEdited = { old, new -> photos = photos.changed(old, new) }, onRemove = { photos = photos - it }, onClear = { photos = emptyList() },
                             onAddMore = openGallery,
                             onCamera = { takePhoto() }, modifier = Modifier.weight(1f, fill = false),   // a tall keyboard takes from this, never from the message box
                         )
@@ -2001,7 +2003,7 @@ private fun OneChat(
                         onCamera = { plusOpen = false; takePhoto() }, onGallery = { plusOpen = false; openGallery() }, onVoice = { startVoice() },
                         onPoll = { plusOpen = false; pollOpen = true }, onGame = { plusOpen = false; gamesOpen = true }, onCoins = { plusOpen = false; coinsOpen = true },
                     ), onClose = { plusOpen = false }, onPaste = { plusOpen = false; pastePhotos() }, turn = plusTurn)
-                    GalleryPanel(galleryOpen && !recording && editing == null && timerSeconds == 0, photos, { if (it in photos) photos = photos - it else addPhotos(listOf(it)) }, { pickMedia.take(listOf(it)) }, pickMedia.phone, { galleryOpen = false })
+                    GalleryPanel(galleryOpen && !recording && editing == null && timerSeconds == 0, photos.map(PhotoEdits::from), { u -> if (photos.any { PhotoEdits.from(it) == u }) photos = photos.filter { PhotoEdits.from(it) != u } else addPhotos(listOf(u)) }, { pickMedia.take(listOf(it)) }, pickMedia.phone, { galleryOpen = false })
                     StickerPanel(me.id, stickersOpen && !recording, onClose = { stickersOpen = false }, onSend = { sendSticker(it) },
                         onEmoji = { e -> text = text.insert(e, 2000) }, onDelete = { text = text.deleteOne() },
                         stickers = editing == null && timerSeconds == 0 && photos.isEmpty())

@@ -741,6 +741,7 @@ const en = {
   r_love: 'Love',
   sent: 'Sent',
   delivered: 'Delivered',
+  editPhoto: 'Crop or rotate this photo', editPhotoShort: 'Crop or rotate', editPhotoHint: 'Pull the corners to crop. Arrow keys move the frame, with Shift they change its size.', editPhotoRotate: 'Rotate', editPhotoReset: 'Reset', editPhotoFailed: "That photo couldn't be changed.",
   crop_title: 'Position your photo',
   crop_hint: 'Drag to move it. Zoom to fit your face in the circle.',
   crop_zoom: 'Zoom',

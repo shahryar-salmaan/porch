@@ -4,6 +4,7 @@ import { GenderQuestion } from './ReportProblem.jsx';
 import { newOnFirstPage } from '../lib/newPosts.js';
 import { usePin } from '../lib/pins.js';
 import { PhotoCrop } from './PhotoCrop.jsx';
+import { EditPhotoButton } from './PhotoEdit.jsx';
 import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { supabase } from '../supabase.js';
 import { MentionInput } from './Mentions.jsx';
@@ -282,6 +283,7 @@ export function Composer({ communityId = null }) {
         <div className="preview">
           <img src={preview} alt="" />
           <button className="btn small" onClick={() => setFile(null)}>{t('removePhoto')}</button>
+          {file && <EditPhotoButton file={file} className="btn small preview-edit" onEdited={setFile}> {t('editPhotoShort')}</EditPhotoButton>}
         </div>
       )}
       {extra === 'feeling' && (

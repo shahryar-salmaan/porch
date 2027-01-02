@@ -2621,6 +2621,27 @@ button.song-words:hover { background: var(--accent-soft); }
 .tray-photo { position: relative; flex: none; }
 .tray-photo img { display: block; width: 72px; height: 72px; object-fit: cover; border-radius: 14px; background: var(--line); }
 .tray-photo button { position: absolute; top: 4px; right: 4px; width: 24px; height: 24px; border: 0; border-radius: 50%; display: grid; place-items: center; background: rgba(0,0,0,.65); color: #fff; cursor: pointer; padding: 0; }
+/* Crop and rotate before sending (PhotoEdit.jsx) */
+.tray-photo button.tray-edit { top: auto; bottom: 4px; }
+.preview-edit { display: inline-flex; vertical-align: bottom; align-items: center; gap: 6px; margin-left: 8px; }
+.sheet-backdrop.photo-edit { z-index: 90; background: #000; flex-direction: column; align-items: stretch; justify-content: flex-start; color: #fff; padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
+.photo-edit-stage { flex: 1; min-height: 0; display: grid; place-items: center; overflow: hidden; touch-action: none; user-select: none; cursor: move; outline-offset: -4px; }
+.photo-edit-photo { position: relative; }
+.photo-edit-photo canvas { display: block; width: 100%; height: 100%; }
+.photo-edit-frame { position: absolute; border: 1.5px solid #fff; box-shadow: 0 0 0 9999px rgba(0, 0, 0, .6); }
+.photo-edit-frame::before, .photo-edit-frame::after { content: ''; position: absolute; border: 0 solid rgba(255, 255, 255, .35); }
+.photo-edit-frame::before { inset: 33.3% 0; border-width: 1px 0; }
+.photo-edit-frame::after { inset: 0 33.3%; border-width: 0 1px; }
+.photo-edit-frame i { position: absolute; width: 22px; height: 22px; border: 4px solid #fff; }
+.photo-edit-frame i:nth-child(1) { left: -3px; top: -3px; border-right: 0; border-bottom: 0; }
+.photo-edit-frame i:nth-child(2) { right: -3px; top: -3px; border-left: 0; border-bottom: 0; }
+.photo-edit-frame i:nth-child(3) { left: -3px; bottom: -3px; border-right: 0; border-top: 0; }
+.photo-edit-frame i:nth-child(4) { right: -3px; bottom: -3px; border-left: 0; border-top: 0; }
+.photo-edit-tools, .photo-edit-end { display: flex; justify-content: center; gap: 8px; padding: 6px 16px; }
+.photo-edit-end { justify-content: space-between; padding: 10px 16px 16px; }
+.photo-edit-tools button, .photo-edit-end button { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 18px; border: 0; border-radius: 99px; background: none; color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+.photo-edit button:disabled { opacity: .35; cursor: default; }
+.photo-edit-end button.go { background: #fff; color: #000; }
 .tray-add { flex: none; margin: 0; width: 72px; height: 72px; border-radius: 14px; border: 1.5px dashed var(--line); display: grid; place-items: center; color: var(--muted); cursor: pointer; }
 .tray-add:hover { color: var(--ink); border-color: var(--muted); }
 .forward-photos { display: flex; gap: 6px; align-items: center; margin: 4px 0 10px; }
