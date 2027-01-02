@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { supabase } from '../supabase.js';
 import { useApp } from '../lib/live.js';
 import { useT } from '../lib/i18n.jsx';
-import { groupCardWords } from '../lib/groupCard.js';
+import { groupCardWords, shortGroupWord } from '../lib/groupCard.js';
 import { Avatar } from './Bits.jsx';
 import { Icon } from './Icons.jsx';
 
@@ -18,7 +18,7 @@ async function load(key, { type, id }) {
   return kept.get(key);
 }
 
-export function GroupCard({ group, here = null, post = false }) {
+export function GroupCard({ group, here = null, post = false, line = false }) {
   const t = useT();
   const { me } = useApp();
   const key = `${me?.id}:${group.type}:${group.id}`;
@@ -35,12 +35,12 @@ export function GroupCard({ group, here = null, post = false }) {
   const name = g?.name || t('gc_group');
   const [under, go] = g ? groupCardWords(g, t, here) : [t('gc_group'), t('gc_open')];
   return (
-    <span className={`group-card ${post ? 'in-post' : ''}`}>
+    <span className={`group-card ${post ? 'in-post' : ''} ${line ? 'in-line' : ''}`}>
       <span className="group-card-top">
-        <Avatar profile={{ display_name: name, avatar_url: g?.picture }} size={48} />
+        <Avatar profile={{ display_name: name, avatar_url: g?.picture }} size={line ? 40 : 48} />
         <span className="grow"><strong className="ellipsis">{name}</strong><span className="muted small ellipsis">{under}</span></span>
       </span>
-      {go && <a className={`btn small ${g && !g.chat && !g.page ? 'primary' : ''}`} href={g?.chat ? `#/c/${g.chat}` : `#/${group.type}/${group.id}`} onClick={(e) => e.stopPropagation()}>{go}</a>}
+      {go && <a className={`btn small ${g && !g.chat && !g.page ? 'primary' : ''}`} href={g?.chat ? `#/c/${g.chat}` : `#/${group.type}/${group.id}`} onClick={(e) => e.stopPropagation()}>{line ? shortGroupWord(g, t) : go}</a>}
     </span>
   );
 }

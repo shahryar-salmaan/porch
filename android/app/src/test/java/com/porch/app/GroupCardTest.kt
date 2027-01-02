@@ -24,6 +24,15 @@ class GroupCardTest {
         assertNull(firstGroupLink(""))
     }
 
+    @Test fun underAPhoto() {
+        val link = "https://porch.bd/j/$secret"; val g = GroupCardFacts("Weekend trips", null, 12, page = false)
+        assertEquals("We are open.\n\nCome in.", com.porch.app.ui.components.wordsBesideCard("We are open.\n\nCome in.\n\n$link\n"))
+        assertEquals("", com.porch.app.ui.components.wordsBesideCard(link))
+        assertEquals("Join $link today", com.porch.app.ui.components.wordsBesideCard("Join $link today"))
+        assertEquals("https://porch.bd/g/walks\n$link", com.porch.app.ui.components.wordsBesideCard("https://porch.bd/g/walks\n$link"))
+        assertEquals(listOf("Open", "Join", "Ask to join", "Open", "Open"), listOf(null, g, g.copy(approval = true), g.copy(chat = "c1"), g.copy(page = true)).map { com.porch.app.ui.components.shortGroupWord(it) })
+    }
+
     @Test fun whatItSays() {
         val g = GroupCardFacts("Weekend trips", null, 12, page = false)
         assertEquals("Group chat · 12 members" to "Join the group", groupCardWords(g))

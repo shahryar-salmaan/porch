@@ -2,7 +2,8 @@ import { useHoverOpen } from '../lib/hoverOpen.js';
 import ListLoading from './ListLoading.jsx';
 import { usePin } from '../lib/pins.js';
 import { LinkCard } from './LinkCard.jsx';
-import { sharedGroup } from '../lib/groupCard.js';
+import { firstGroupLink, wordsBesideCard } from '../lib/groupCard.js';
+import { GroupCard } from './GroupCard.jsx';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, Suspense } from 'react';
 import { useDismiss } from '../lib/useDismiss.js';
 import { noteFollow } from '../lib/friends.js';
@@ -392,7 +393,7 @@ export default function PostCard({ post, pinned, onPin, onChanged, startOpen = f
                 <button className="btn small ghost" onClick={() => setEditText(null)}>{t('cancel')}</button>
               </div>
             </div>
-          ) : (edited ?? post.body) && !(cardOnly(post) && sharedGroup(edited ?? post.body)) && <PostBody text={edited ?? post.body} />}
+          ) : postWords(post, edited ?? post.body) && <PostBody text={postWords(post, edited ?? post.body)} />}
           {editText === null && cardOnly(post) && <LinkCard text={edited ?? post.body} />}
           {post.poll && <Poll postId={post.id} poll={post.poll} />}
           {/* a photo, and what stands under it, starts at the left edge (the owner's wish, 2 Jan 2027) */}
@@ -420,6 +421,7 @@ export default function PostCard({ post, pinned, onPin, onChanged, startOpen = f
             </div>
           )}
           {viewing !== null && post.image_url && <PhotoViewer list={[post.image_url, ...(post.additional_image_urls || [])]} start={viewing} onClose={() => setViewing(null)} />}
+          {editText === null && <PhotoGroup post={post} text={edited ?? post.body} />}
           {post.quoteOf && <QuotedPost id={post.quoteOf} />}
           {/* giving is in the menu; what a post got stands here, once somebody gave some */}
           {gifts > 0 && (
@@ -1118,6 +1120,12 @@ function CommentRow({ c, lit, pinned, onPin, isReply, reactions, canDelete, onRe
 const SHORT = 420;
 /** No photo, quote or poll: a link in the words gets a card. */
 const cardOnly = (post) => !post.image_url && !post.quote_of && !post.poll;
+const postWords = (post, text) => (post.quote_of || post.poll ? text : wordsBesideCard(text));
+/** Under a photo a group's link is a card of one line. */
+function PhotoGroup({ post, text }) {
+  const group = post.image_url && !post.quote_of && !post.poll ? firstGroupLink(text) : null;
+  return group && <GroupCard group={group} post line />;
+}
 
 function PostBody({ text }) {
   const t = useT();
