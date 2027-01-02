@@ -4,7 +4,7 @@
 import {
   CircleAlert,
   ArrowDown, ArrowLeft, ArrowUp, ArrowUpDown, Rows2, Undo2, Award, Gift, ThumbsUp, ThumbsDown, Store, ShoppingBag, CircleUserRound, Type, BadgeCheck, Ban, Bot, Code, EyeOff, Flame, Gamepad2, Moon, Music, Rocket, Smile, Sparkles, Trophy, Zap, Bell, BellOff, Briefcase, Cake, Camera, Check, ChevronLeft, ChevronRight, CircleCheck, Clock, Timer, Copy,
-  Crop, Crown, Ellipsis, Eye, FileText, Flag, Globe, GraduationCap, House, Image, ImagePlay, Info, Laptop, Link,
+  RotateCw, Crop, Crown, Ellipsis, Eye, FileText, Flag, Globe, GraduationCap, House, Image, ImagePlay, Info, Laptop, Link,
   Lock, LogOut, MicOff, Phone, PhoneOff, Mail, MailOpen, Map, MapPin, Pin, MessageCircle, Mic, PenLine, Pause, Pencil, Play, Plus, 
   Reply, Search, Settings, Shield, ShieldCheck, Smartphone, Sprout, Square, Star, Sticker, Tag, Trash2, UserPlus, UserRound,
   Users, VolumeX, Volume2, X, Archive, ArchiveRestore, ArrowLeftRight, Banknote, CalendarDays, Circle, CreditCard, Landmark, LayoutGrid, ListChecks, MoonStar, Palette, PiggyBank, Shapes, SquareCheck, StickyNote, Wallet, Download as DownloadIcon, FileInput, ChartBarBig, Share2, QrCode } from 'lucide-react';
@@ -121,6 +121,7 @@ const icons = {
   bag: ShoppingBag,
   frame: CircleUserRound,
   crop: Crop,
+  rotate: RotateCw,
   font: Type,
   trophy: Trophy,
   zap: Zap,

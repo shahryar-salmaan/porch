@@ -988,7 +988,7 @@ fun ComposeScreen(communityId: String?, onDone: () -> Unit, quoteOf: Long? = nul
             song?.takeIf { video == null }?.let { s -> com.porch.app.ui.components.SongCard(s, "compose/${s.id}", Modifier.padding(top = Space.sm)) { song = null } }
             if (photos.isNotEmpty()) {
                 Spacer(Modifier.height(Space.sm))
-                SelectedPhotos(photos, { photos = photos - it })
+                SelectedPhotos(photos, { photos = photos - it }) { old, new -> photos = photos.map { if (it == old) new else it } }
             }
             video?.let { v ->
                 Spacer(Modifier.height(Space.sm))

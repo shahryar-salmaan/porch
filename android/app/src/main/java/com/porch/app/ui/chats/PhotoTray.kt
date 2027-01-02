@@ -53,6 +53,7 @@ fun ChatPhotoTray(
     onAddMore: () -> Unit,
     onCamera: () -> Unit,
     modifier: Modifier = Modifier,
+    onEdited: (Uri, Uri) -> Unit = { _, _ -> },
 ) {
     var viewing by remember { mutableStateOf<Uri?>(null) }
     val line = MaterialTheme.colorScheme.outlineVariant
@@ -88,6 +89,7 @@ fun ChatPhotoTray(
                             .background(Color.Black.copy(alpha = 0.65f)).clickable { onRemove(uri) },
                         contentAlignment = Alignment.Center,
                     ) { Icon(PorchIcons.Close, "Remove photo ${i + 1}", Modifier.size(16.dp), tint = Color.White) }
+                    if (tile >= 72) com.porch.app.ui.components.EditPhotoButton(uri, i + 1, Modifier.align(Alignment.BottomEnd)) { onEdited(uri, it) }
                 }
             }
             if (photos.size < MAX_PHOTOS) {

@@ -12,6 +12,7 @@ import { GroupLinkRow } from './JoinChat.jsx';
 import { GroupInvited } from './GroupInvites.jsx';
 import { DeclinedBar, DeclinedList, RequestBar, RequestCard, WaitingBar, declinedToast } from './Requests.jsx';
 import { PhotoCrop } from './PhotoCrop.jsx';
+import { EditPhotoButton } from './PhotoEdit.jsx';
 import { parseNoteReply } from '../lib/notes.js';
 import { createPortal } from 'react-dom';
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, Suspense } from 'react';
@@ -1979,7 +1980,7 @@ function LastSeen({ profile, live }) {
 
 const MAX_PHOTOS = 10;
 
-function TrayPhoto({ file, onRemove }) {
+function TrayPhoto({ file, onRemove, onEdited }) {
   const t = useT();
   const [src, setSrc] = useState(null);
   useEffect(() => {
@@ -1991,6 +1992,7 @@ function TrayPhoto({ file, onRemove }) {
     <span className="tray-photo">
       {src && <img src={src} alt={file.name} />}
       <button type="button" onClick={onRemove} aria-label={t('removePhoto')}><Icon name="close" size={14} /></button>
+      <EditPhotoButton file={file} className="tray-edit" onEdited={onEdited} />
     </span>
   );
 }
@@ -2127,7 +2129,7 @@ function Composer({ members, lately, replyTo, replySender, editing, onCancel, on
       )}
       {files.length > 0 && !editing && (
         <div className="photo-tray">
-          {files.map((f, i) => <TrayPhoto key={`${f.name}${f.size}${f.lastModified}${i}`} file={f} onRemove={() => setFiles(files.filter((x) => x !== f))} />)}
+          {files.map((f, i) => <TrayPhoto key={`${f.name}${f.size}${f.lastModified}${i}`} file={f} onRemove={() => setFiles(files.filter((x) => x !== f))} onEdited={(n) => setFiles((all) => all.map((x) => (x === f ? n : x)))} />)}
           {files.length < MAX_PHOTOS && (
             <label className="tray-add" title={t('addMorePhotos')} aria-label={t('addMorePhotos')}>
               <Icon name="plus" size={22} />

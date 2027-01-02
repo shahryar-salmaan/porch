@@ -25,7 +25,7 @@ import coil3.compose.AsyncImage
 internal const val MAX_PHOTOS = 10
 
 @Composable
-internal fun SelectedPhotos(photos: List<Uri>, onRemove: (Uri) -> Unit, modifier: Modifier = Modifier) {
+internal fun SelectedPhotos(photos: List<Uri>, onRemove: (Uri) -> Unit, modifier: Modifier = Modifier, onEdited: (Uri, Uri) -> Unit = { _, _ -> }) {
     Row(modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         photos.forEachIndexed { index, uri ->
             key(uri) {
@@ -39,6 +39,7 @@ internal fun SelectedPhotos(photos: List<Uri>, onRemove: (Uri) -> Unit, modifier
                             Icon(PorchIcons.Close, "Remove photo ${index + 1}", Modifier.size(18.dp), tint = Color.White)
                         }
                     }
+                    EditPhotoButton(uri, index + 1, Modifier.align(Alignment.BottomEnd)) { onEdited(uri, it) }
                 }
             }
         }
