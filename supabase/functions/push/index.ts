@@ -252,6 +252,7 @@ const words: Record<string, string> = {
   relationship: "updated a relationship with you",
   group_approved: "approved your request to join a group",
   page_admin: "added you as a page admin",
+  team_invite: "says you're on its team. Show its logo beside your name?",
 };
 
 const reactionGlyphs: Record<string, string> = { like: "❤️", love: "❤️", haha: "😆", wow: "😮", sad: "😢", angry: "😡" };

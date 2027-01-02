@@ -342,7 +342,7 @@ private fun SearchRow(r: SearchResult, query: String, onClick: () -> Unit) {
     ResultRow(onClick, { Avatar(r.imageUrl, r.title, 48.dp) }) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(r.title, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-            NameBadges(r.verified, bot)
+            NameBadges(r.verified, bot, of = r.id.takeIf { r.kind == "person" })
         }
         Text(marked(second, query), style = small, color = soft, maxLines = 1, overflow = TextOverflow.Ellipsis)
         r.body?.replace(Regex("\\s+"), " ")?.trim()?.takeIf { it.isNotEmpty() && r.kind != "page" }?.let { Text(it, style = small, color = soft, maxLines = 1, overflow = TextOverflow.Ellipsis) }

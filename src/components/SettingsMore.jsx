@@ -82,7 +82,7 @@ export function VerificationSection() {
             </p>
           )}
           <div className="verify-kinds" role="radiogroup" aria-label={t('verifyAs')}>
-            {(chosen ? [chosen] : canId ? ['everyone', 'identity', 'known', ...LINK_KINDS] : LINK_KINDS).map((k) => (k === 'everyone' || k === 'known' ? <p key={k} className="verify-group">{t(`verifyFor_${k}`)}</p> : (
+            {(chosen ? [chosen] : canId ? ['everyone', 'identity', 'known', ...LINK_KINDS] : LINK_KINDS).filter((k) => k !== 'person' || !me.is_page).map((k) => (k === 'everyone' || k === 'known' ? <p key={k} className="verify-group">{t(`verifyFor_${k}`)}</p> : (
               <button key={k} type="button" role="radio" aria-checked={chosen === k} className={`verify-kind${chosen === k ? ' on' : ''}`} onClick={() => setKind(k)}>
                 <NameBadges profile={{ verified: k }} />
                 <span><strong>{t(`verifyKind_${k}`)}</strong><span className="small muted">{t(`verifyKind_${k}_what`)}</span></span>

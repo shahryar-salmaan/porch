@@ -26,8 +26,8 @@ the new one. Only choosing staff comes only with the Operations Director role.
 **Appeals** are a power of their own: whoever limits or suspends people doesn't see them, unless you switch it on. Nobody
 answers an appeal about a decision they took themselves (except the owner).
 
-**Only the owner**, never to be given to anyone: safety reviews of chats and "See as them", ID pictures, the government and
-Porch Staff ticks, giving coins, making admins, Porch's rules, correcting other people's posts, and the names of who is active or calls the most.
+**Only the owner**, never to be given to anyone: safety reviews of chats and "See as them", ID pictures, the government
+tick, Porch's logo beside a name, giving coins, making admins, Porch's rules, correcting other people's posts, and the names of who is active or calls the most.
 
 Rules the database enforces:
 
@@ -39,7 +39,7 @@ Rules the database enforces:
   cases (scams, threats, abuse, legal requests): the Terms of Service tell users it exists and that misuse is a breach.
 - **The owner can correct public things** (⋯ on a post, Edit under a comment, Staff tools on a profile, "Edit as Porch" on a group). Each edit
   needs a reason; the person gets a notice, a post keeps its old text in its history, and it goes in the audit log. Chats can't be edited.
-- **Badges:** blue is for creators, public figures and businesses with a link that shows it; green (ID badge) is for anyone who sent an official ID (the owner can also give it by hand to someone whose ID they checked themselves); news and media (red), organizations (purple) and government (grey) also need a link; only the owner can give the government one; gold is for Porch's own accounts; the orange Porch logo (**Porch Staff**) is for people in the staff team: only the owner gives it, to one profile each, and it goes by itself when they leave the team. **Message** on a request opens a chat to talk first. When a request is approved, the person gets a notification. Never ask for an ID in a chat or by email.
+- **Badges:** blue is for creators, public figures, businesses and anyone known for their work (founders, teachers, developers...) with a link that shows it; green (ID badge) is for anyone who sent an official ID (the owner can also give it by hand to someone whose ID they checked themselves); news and media (red), organizations (purple) and government (grey) also need a link; only the owner can give the government one; gold is for Porch's own accounts; the staff have a tick of their own like everyone, and **Porch's logo** beside it: the owner switches to Porch's page, taps **Your team** and invites them (one profile each, a staff role first); it goes by itself when they leave the staff. Every page with a tick has the same button for its own people; taking the page's tick away takes its logo from everyone. **Message** on a request opens a chat to talk first. When a request is approved, the person gets a notification. Never ask for an ID in a chat or by email.
 - The owner opens an ID with an authenticator code. It is recorded, and the pictures are deleted when the owner decides.
 - **Recheck:** Admin → Verification → Everyone verified ("Only to check" shows the ones left). Keep or remove each one; people get a notice when theirs is removed. Someone who changes their name comes back to the list.
 - Staff can't approve their own verification request (except the owner, who has nobody above them).

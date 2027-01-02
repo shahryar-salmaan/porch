@@ -109,7 +109,7 @@ internal fun PersonCardBody(m: ChatMember, quick: List<PersonAction>, more: List
             Avatar(p.avatarUrl, p.displayName, 64.dp, id = m.profileId)
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
-                NameLine(m.nickname ?: p.displayName, p.verified, p.isBot, style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold))
+                NameLine(m.nickname ?: p.displayName, p.verified, p.isBot, style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold), of = p.id)
                 Text((if (m.nickname != null) "${p.displayName} · " else "") + "@${p.username}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
             }
             groupRole(m)?.let { RolePill(it) }

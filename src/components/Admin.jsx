@@ -573,7 +573,7 @@ function PersonPanel({ id, onClose }) {
             <div className="staff-block">
               <h4><Icon name="verified" size={16} /> {t('adm_verification')}</h4>
               <div className="segmented wrap">
-                {['', ...LINK_KINDS.filter((k) => k !== 'government' || staff.role === 'owner' || d.verified === k), 'official', ...((staff.role === 'owner' && d.role) || d.verified === 'staff' ? ['staff'] : []), ...(d.verified === 'person' ? ['person'] : []), 'identity'].map((k) => (
+                {['', ...LINK_KINDS.filter((k) => (k !== 'government' || staff.role === 'owner' || d.verified === k) && (k !== 'person' || !(d.is_page || d.is_bot))), 'official',  'identity'].map((k) => (
                   <button key={k || 'none'} disabled={noId(k)} title={noId(k) ? t('adm_idAskThem') : undefined} className={(d.verified || '') === k ? 'on' : ''} onClick={() => verify(k)}>
                     {k ? t(`verified_${k}`) : t('adm_notVerified')}
                   </button>
@@ -1295,7 +1295,7 @@ function Recheck() {
             <a href={`#/u/${p.username}`}><Avatar profile={p} size={44} /></a>
             <div className="grow">
               <a href={`#/u/${p.username}`}><strong>{p.display_name}</strong></a> <NameBadges profile={p} /> <span className="muted small">@{p.username}</span>
-              <div className="muted small">{p.verified === 'person' ? t('adm_oldBadge') : t(`verified_${p.verified}`)} · {t('adm_verifyStats', { followers: p.followers, posts: p.posts })}</div>
+              <div className="muted small">{t(`verified_${p.verified}`)} · {t('adm_verifyStats', { followers: p.followers, posts: p.posts })}</div>
             </div>
           </div>
           {p.old_name && <p className="small error">{t('adm_recheckRenamed', { name: p.old_name })}</p>}

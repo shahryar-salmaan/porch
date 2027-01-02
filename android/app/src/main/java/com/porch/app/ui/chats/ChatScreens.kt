@@ -753,7 +753,7 @@ fun ChatRow(
                     Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.weight(1f, fill = false)) {
                             NameLine(c.title, if (c.kind == "direct") c.otherVerified else null, c.otherIsBot == true,
-                                style = MaterialTheme.typography.titleSmall.copy(fontSize = 16.sp, fontWeight = if (unread) FontWeight.Bold else FontWeight.Medium))
+                                style = MaterialTheme.typography.titleSmall.copy(fontSize = 16.sp, fontWeight = if (unread) FontWeight.Bold else FontWeight.Medium), of = c.otherId.takeIf { c.kind == "direct" })
                         }
                         // beside the name, small and soft: the right side is only for the time and who has seen it
                         val streaks by AppState.streaks.collectAsState()
@@ -2358,7 +2358,7 @@ internal fun ChatIntro(me: String, name: String, avatar: String?, username: Stri
         Row(Modifier.padding(top = Space.lg), verticalAlignment = Alignment.CenterVertically) {
             Text(name, style = com.porch.app.ui.components.nameStyle(MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold), com.porch.app.ui.components.wornBy(seen?.profile?.id)), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
             Spacer(Modifier.width(4.dp))
-            com.porch.app.ui.components.NameBadges(verified, isBot)
+            com.porch.app.ui.components.NameBadges(verified, isBot, of = seen?.profile?.id)
         }
         if (username != null && !myself) Text("@$username", style = MaterialTheme.typography.bodyMedium, color = grey)
         lines.forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = grey, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(top = 4.dp)) }

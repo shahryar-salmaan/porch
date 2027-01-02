@@ -1,6 +1,6 @@
 import { forgetMe } from '../lib/profileBundle.js';
 import { callFirst } from '../lib/callFirst.js';
-import { LINK_KINDS } from '../lib/verification.js';
+import { LINK_KINDS, hasTeam } from '../lib/verification.js';
 import { useLook } from '../lib/looks.js';
 import ShopEffect from './ShopEffect.jsx';
 import { viewAs } from '../lib/viewAs.js';
@@ -35,6 +35,8 @@ const OwnerGlance = lazyPage(() => import('./PersonNumbers.jsx'), 'OwnerGlance')
 const MyStyle = lazyPage(() => import('./MyStyle.jsx'));
 const ProfilePreview = lazyPage(() => import('./ProfilePreview.jsx'));
 const PageAdmins = lazyPage(() => import('./Pages.jsx'), 'PageAdmins');
+const PageTeam = lazyPage(() => import('./Team.jsx'), 'PageTeam');
+const TeamAsk = lazyPage(() => import('./Team.jsx'), 'TeamAsk');
 const staffTools = () => import('./StaffTools.jsx');
 const BadgeTools = lazyPage(staffTools, 'BadgeTools');
 const NoticeTool = lazyPage(() => import('./FromPorch.jsx'), 'NoticeTool');
@@ -266,7 +268,7 @@ export default function Profile({ username }) {
         <Avatar profile={profile} size={88} />
         <div className="grow">
           <h2 className="profile-name">
-            <PersonName profile={profile} big /> <NameBadges profile={profile} />
+            <PersonName profile={profile} big /> <NameBadges profile={profile} openCompany />
             {profile.is_private && <span className="private-lock" title={t('privateProfile')}><Icon name="lock" size={16} /></span>}
           </h2>
           <p className="muted profile-handle">
@@ -349,6 +351,8 @@ export default function Profile({ username }) {
       </div>
 
       {!blocked && canSee && <HighlightsRow key={profile.id} profile={profile} isMe={isMe} />}
+      {hasTeam(profile) && !blocked && !viewAs && (isMe ? <Suspense fallback={null}><PageTeam page={profile} /></Suspense>
+        : !me.is_page && !me.is_bot && <Suspense fallback={null}><TeamAsk page={profile} /></Suspense>)}
       {isMe && profile.is_page && <Suspense fallback={null}><PageAdmins page={profile} /></Suspense>}
       {isMe && profile.is_private && counts.requests > 0 && <FollowRequests profileId={profile.id} onChanged={load} />}
       {!canSee && !blocked && (
@@ -653,11 +657,9 @@ function AdminTools({ profile, badges, onChanged }) {
       {isAdmin && <div className="row wrap">
         <select value={profile.verified || ''} onChange={(e) => giveTick(e.target.value || null)}>
           <option value="">{t('noTick')}</option>
-          {profile.verified === 'person' && <option value="person">{t('verified_person')}</option>}
           <option value="identity" disabled={!idByHand && profile.verified !== 'identity'}>{t(idByHand || profile.verified === 'identity' ? 'verified_identity' : 'adm_idAskThem')}</option>
-          {LINK_KINDS.map((k) => <option key={k} value={k}>{t(`verified_${k}`)}</option>)}
+          {LINK_KINDS.filter((k) => k !== 'person' || !(profile.is_page || profile.is_bot)).map((k) => <option key={k} value={k}>{t(`verified_${k}`)}</option>)}
           <option value="official">{t('verified_official')}</option>
-          {((staff?.role === 'owner' && !profile.is_bot && !profile.is_page) || profile.verified === 'staff') && <option value="staff">{t('verified_staff')}</option>}
         </select>
         {banned === false && (
           <button

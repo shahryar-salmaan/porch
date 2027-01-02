@@ -168,6 +168,7 @@ private fun notificationText(n: NotificationRow): String = when (n.kind) {
     "relationship" -> "updated a relationship with you"
     "group_approved" -> "approved your request to join a group"
     "page_admin" -> "added you as a page admin"
+    "team_invite" -> "says you're on its team. Show its logo beside your name?"
     "tag" -> "tagged you in a post"
     "tag_request" -> "tagged you in a post. Show it on your profile?"
     else -> "sent you a notification"
@@ -690,7 +691,7 @@ private fun notificationSign(kind: String): Pair<ImageVector, Color> = when (kin
     "follow_request" -> Icons.Filled.Lock to Color(0xFF7C4DFF)
     "mention" -> Icons.Filled.AlternateEmail to Color(0xFF0A84FF)
     "verified", "verify_declined" -> Icons.Filled.Verified to Color(0xFF1D9BF0)
-    "group_approved" -> Icons.Filled.Groups to Color(0xFFE2683A)
+    "group_approved", "team_invite" -> Icons.Filled.Groups to Color(0xFFE2683A)
     "tag", "tag_request" -> Icons.Filled.Sell to Color(0xFFE2683A)
     else -> Icons.Filled.Notifications to Color(0xFF6B6B70)
 }

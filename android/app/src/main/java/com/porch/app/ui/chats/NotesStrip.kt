@@ -285,7 +285,7 @@ internal fun FriendNoteBody(p: Profile, note: Note, reply: String, onReply: (Str
             }
         }
         Spacer(Modifier.height(Space.md))
-        com.porch.app.ui.components.NameLine(p.displayName, p.verified, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
+        com.porch.app.ui.components.NameLine(p.displayName, p.verified, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), of = p.id)
         val ago = com.porch.app.ui.components.timeAgo(note.createdAt)
         Text(listOf("@${p.username}", ago).filter { it.isNotBlank() }.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(Space.xl))

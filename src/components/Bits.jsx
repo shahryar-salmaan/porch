@@ -8,7 +8,7 @@ import { BADGE_ART } from '../lib/badgeArt.js';
 import { Icon } from './Icons.jsx';
 import { useApp } from '../lib/live.js';
 import { useT } from '../lib/i18n.jsx';
-import { nameStyle, useLook } from '../lib/looks.js';
+import { nameStyle, useCompany, useLook } from '../lib/looks.js';
 import ShopFrame from './ShopFrame.jsx';
 import { friendlyError, loadBadgeCatalog } from '../lib/util.js';
 
@@ -188,8 +188,19 @@ function GoldSeal({ label }) {
     </svg>
   );
 }
-export function NameBadges({ profile }) {
+/** The logo of where somebody works, beside their name (update 211): a square with round corners, never taken for a tick or a face. */
+export function CompanyLogo({ company, link = false }) {
   const t = useT();
+  const title = t('team_worksAt', { name: company.name });
+  const inside = company.logo ? <img src={fastPhoto(company.logo)} alt="" /> : <b>{[...(company.name || '?')][0].toUpperCase()}</b>;
+  return link && company.username
+    ? <a className="company-logo" href={`#/u/${encodeURIComponent(company.username)}`} title={title} aria-label={title}>{inside}</a>
+    : <span className="company-logo" title={title} role="img" aria-label={title}>{inside}</span>;
+}
+/** [openCompany]: the logo opens the company's page (on a profile; in a list a touch belongs to the row). */
+export function NameBadges({ profile, openCompany = false }) {
+  const t = useT();
+  const company = useCompany(profile?.id);
   if (!profile) return null;
   return (
     <>
@@ -203,6 +214,7 @@ export function NameBadges({ profile }) {
             : <Icon name={profile.verified === 'identity' ? 'idCheck' : 'verified'} size={16} strokeWidth={2.2} label={t(`verified_${profile.verified}`)} />}
         </span>
       )}
+      {company && <CompanyLogo company={company} link={openCompany} />}
       {profile.is_bot && <span className="bot-tag">BOT</span>}
     </>
   );

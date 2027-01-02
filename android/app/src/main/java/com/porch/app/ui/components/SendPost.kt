@@ -99,7 +99,7 @@ internal fun SharedProfileBody(name: String, p: com.porch.app.data.Profile?, gon
             Avatar(p?.avatarUrl, p?.displayName ?: name, 48.dp, id = p?.id)
             Spacer(Modifier.width(Space.md))
             Column(Modifier.weight(1f)) {
-                NameLine(p?.displayName ?: name, p?.verified, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold))
+                NameLine(p?.displayName ?: name, p?.verified, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold), of = p?.id)
                 Text("@$name", style = MaterialTheme.typography.bodySmall, color = soft, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(if (p?.isPage == true) "View page" else "View profile", Modifier.padding(top = 3.dp), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
             }

@@ -1,4 +1,4 @@
--- 136: the Porch Staff badge.
+-- 136 and 211: Porch's logo beside the staff's names, and the ID badge by hand.
 begin;
 select owner_id as owner from public.staff_roles where role = 'owner' limit 1 \gset
 select owner_id as adam from public.staff_roles where role = 'admin' limit 1 \gset
@@ -7,29 +7,35 @@ select id as p_alice from public.profiles where username = 'alice' \gset
 update public.profiles set verified = null;
 insert into public.profiles (id, username, display_name) values ('aaaaaaaa-1360-4aaa-8aaa-aaaaaaaaaaaa', 'adam_two', 'Second');
 insert into public.profile_owners (profile_id, owner_id, is_main) values ('aaaaaaaa-1360-4aaa-8aaa-aaaaaaaaaaaa', :'adam', false);
+select set_config('request.jwt.claims', '{}', false), set_config('request.jwt.claim.sub', :'owner', false);   -- only the owner can take this name
+insert into public.profiles (id, username, display_name, avatar_url, is_page, verified) values ('aaaaaaaa-2110-4aaa-8aaa-aaaaaaaaaaaa', 'porch', 'Porch', 'https://a.supabase.co/storage/v1/object/public/photos/porch.png', true, 'business') on conflict do nothing;
+update public.profiles set is_page = true, verified = 'business', avatar_url = 'https://a.supabase.co/storage/v1/object/public/photos/porch.png' where username = 'porch';
+select id as porch from public.profiles where username = 'porch' \gset
+insert into public.page_admins (page_id, owner_id, role) values (:'porch', :'owner', 'owner'), (:'porch', :'adam', 'admin') on conflict do nothing;
 set role authenticated;
-select set_config('request.jwt.claims', '{}', false), set_config('request.jwt.claim.sub', :'adam', false);
-select test.expect_error(format($$select public.set_verified(%L, 'staff')$$, :'p_adam'), 'owner_only');
-select set_config('request.jwt.claim.sub', :'owner', false);
-select test.expect_error(format($$select public.set_verified(%L, 'staff')$$, :'p_alice'), 'badge_needs_role');
-select public.set_verified(:'p_adam', 'staff');
-select public.set_verified(:'p_adam', 'staff');   -- twice is fine
-select test.expect_error($$select public.set_verified('aaaaaaaa-1360-4aaa-8aaa-aaaaaaaaaaaa', 'staff')$$, 'badge_on_another');
-select test.ok((select count(*) from public.verified_list() where id = :'p_adam') = 0, 'not on the recheck list');
+-- the staff tick is given no more (211): Porch's page has a team, and its logo stands beside their own tick
+select set_config('request.jwt.claims', '{}', false), set_config('request.jwt.claim.sub', :'owner', false);
+select test.expect_error(format($$select public.set_verified(%L, 'staff')$$, :'p_adam'), 'bad_kind');
+select public.set_verified(:'p_adam', 'person');
+select public.set_active_profile(:'porch');
+select test.expect_error(format($$select public.team_invite(array[%L]::uuid[])$$, :'p_alice'), 'badge_needs_role');
+select test.ok(public.team_invite(array[:'p_adam']::uuid[]) = 1, 'the owner asks a staff member');
+select test.expect_error($$select public.team_invite(array['aaaaaaaa-1360-4aaa-8aaa-aaaaaaaaaaaa']::uuid[])$$, 'badge_on_another');
 select set_config('request.jwt.claim.sub', :'adam', false);
-select test.expect_error(format($$select public.set_verified(%L, null)$$, :'p_adam'), 'owner_only');
-select test.expect_error($$select public.request_verification('staff', 'I work at Porch, really', 'https://example.com')$$, 'already_verified|bad_kind|pending');
-reset role;
-select test.ok((select verified from public.profiles where id = :'p_adam') = 'staff', 'the owner gave it');
--- another role keeps it, leaving the team ends it
-set role authenticated;
+select public.set_active_profile(:'porch');
+select test.expect_error(format($$select public.team_invite(array[%L]::uuid[])$$, :'p_adam'), 'owner_only');
+select test.expect_error(format($$select public.team_remove(%L)$$, :'p_adam'), 'owner_only');
+select public.set_active_profile(:'p_adam');
+select public.team_answer(:'porch', true);
+select test.ok((select company->>'username' from public.profile_looks where profile_id = :'p_adam') = 'porch', 'the logo shows');
+-- another role keeps it, leaving the team ends it, the tick of their own stays
 select set_config('request.jwt.claim.sub', :'owner', false);
 select public.set_staff_role(:'p_adam', 'support');
-reset role; select test.ok((select verified from public.profiles where id = :'p_adam') = 'staff', 'a new role keeps it'); set role authenticated;
+reset role; select test.ok((select company is not null from public.profile_looks where profile_id = :'p_adam'), 'a new role keeps it'); set role authenticated;
 select public.set_staff_role(:'p_adam', null);
 reset role;
-select test.ok((select verified is null from public.profiles where id = :'p_adam'), 'it goes with the role');
-select test.ok((select count(*) from public.verification_checks where profile_id = :'p_adam') = 0, 'and its check too');
+select test.ok((select company is null from public.profile_looks where profile_id = :'p_adam'), 'it goes with the role');
+select test.ok((select verified from public.profiles where id = :'p_adam') = 'person', 'their own tick stays');
 -- the ID badge by hand: the owner only, people only, and not while an ID they sent is waiting
 set role authenticated;
 select public.set_verified(:'p_alice', 'identity');
@@ -53,7 +59,6 @@ update public.profiles set verified = 'creator' where id = :'p_adam';
 delete from public.staff_roles where owner_id = :'adam';
 select test.ok((select verified from public.profiles where id = :'p_adam') = 'creator', 'other badges stay');
 insert into public.staff_roles (owner_id, role) values (:'adam', 'support');
-update public.profiles set verified = 'staff' where id = :'p_adam';
 delete from auth.users where id = :'adam';
 select test.ok((select count(*) from public.staff_roles where owner_id = :'adam') = 0, 'the account can be deleted');
 select set_config('request.jwt.claims', '{}', false), set_config('request.jwt.claim.sub', '', false);

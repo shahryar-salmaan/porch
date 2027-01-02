@@ -17,7 +17,7 @@ select set_config('request.jwt.claims', '{}', false), set_config('request.jwt.cl
 
 -- asking: the blue one needs a link, the ID badge a picture, the old kind is gone
 select test.expect_error($$select public.request_verification('creator', 'I make films about tea')$$, 'link_required');
-select test.expect_error($$select public.request_verification('person', 'it is really me here')$$, 'use_id_badge');
+select test.expect_error($$select public.request_verification('person', 'it is really me here')$$, 'link_required');
 select test.expect_error($$select public.request_verification('identity', '')$$, 'id_needed');
 select test.expect_error(format($$select public.request_verification('identity', '', '', array[%L])$$, :'p_alice' || '/' || :'f1'), 'id_needed');
 select test.expect_error(format($$insert into public.verification_requests (profile_id, kind, note) values (%L, 'identity', 'x')$$, :'p_alice'), 'permission denied');

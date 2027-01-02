@@ -144,7 +144,7 @@ internal fun VerificationBody(
     if (verified != null) SettingsCard {
         ItemRow("$name is verified", if (verified == "identity") "ID verified. You proved who you are with an official ID." else verifiedLabel(verified),
             leading = { NameBadges(verified, size = 22.dp) })
-        if (verified == "identity" && !pending && !asking) ItemRow("Creator, business or organization?", "Apply for a tick that shows it", PorchIcons.Verified, onClick = { asking = true; kind = null })
+        if (verified == "identity" && !pending && !asking) ItemRow("Known for what you do?", "Apply for a tick that shows it", PorchIcons.Verified, onClick = { asking = true; kind = null })
     }
     if (pending) {
         SettingsCard(footer = if (latest.kind == "identity") "Your ID is deleted before the answer is given. You get a notification with the answer." else TEAM_NOTE) {
@@ -170,7 +170,7 @@ internal fun VerificationBody(
         ItemRow("Pick another tick", icon = PorchIcons.Undo, onClick = { kind = null })
     }
     if (canId && !chosen) SettingsCard("For everyone") { KindRow("identity", "It's really me", "Prove who you are with an official ID.", kind) { kind = it } }
-    if (!chosen) SettingsCard("Known for what you do") { LINK_BADGES.forEach { b -> KindRow(b.key, b.title, b.what, kind) { kind = it } } }
+    if (!chosen) SettingsCard("Known for what you do") { LINK_BADGES.filter { it.key != "person" || !isPage }.forEach { b -> KindRow(b.key, b.title, b.what, kind) { kind = it } } }
     if (chosen) ProfilePreview(name, username, avatar, kind!!)
     if (link != null) BlueForm(link, onBlue) else if (kind == "identity" && canId) IdForm(onId)
 }
@@ -178,6 +178,7 @@ internal fun VerificationBody(
 /** The badges you ask for with a link. The website has the same list (`LINK_KINDS` in verification.js). */
 internal class LinkBadge(val key: String, val title: String, val what: String, val question: String)
 internal val LINK_BADGES = listOf(
+    LinkBadge("person", "Known for your work", "A founder, teacher, developer, doctor, artist or anyone whose work we can check.", "Who are you, and what do you do?"),
     LinkBadge("creator", "Creator", "You make videos, art, music or other things people follow.", "What do you make?"),
     LinkBadge("figure", "Public figure", "Artist, athlete, writer, journalist or another well-known person.", "Who are you, and what are you known for?"),
     LinkBadge("business", "Business", "A real shop or company.", "What is your business?"),
@@ -480,7 +481,7 @@ internal fun RecheckBody(rows: List<VerifiedProfile>, all: Boolean, busy: String
     if (list.isEmpty()) Note(if (all) "Nobody is verified yet." else "Everyone has been checked.")
     list.forEach { p ->
         StaffCard {
-            PersonLine(p.avatarUrl, p.displayName, p.verified, "@${p.username} · ${if (p.verified == "person") "Old blue tick" else verifiedWords(p.verified)}") { onOpenProfile(p.username) }
+            PersonLine(p.avatarUrl, p.displayName, p.verified, "@${p.username} · ${verifiedWords(p.verified)}") { onOpenProfile(p.username) }
             Soft("${p.followers} followers · ${p.posts} posts")
             p.oldName?.let { Text("Changed their name. It was \"$it\" when checked.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = Space.xs)) }
             Said(p.note.orEmpty(), p.link)

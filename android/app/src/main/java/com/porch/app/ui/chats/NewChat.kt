@@ -124,7 +124,7 @@ internal fun LazyListScope.peopleRows(found: PeopleFound, typed: String, heading
         people.isEmpty() -> item { SheetNote(found.failed ?: if (typed.isBlank()) "No friends to show yet. Search for someone by name or @username." else "No one found.") }
         else -> items(people, key = { it.id }) { p ->
             PersonRow(p.avatar, p.name, p.username, p.verified, if (trailing != null) Modifier.semantics { selected = isOn(p) } else Modifier,
-                trailing = trailing?.let { { it(p) } }) { onClick(p) }
+                trailing = trailing?.let { { it(p) } }, id = p.id) { onClick(p) }
         }
     }
 }

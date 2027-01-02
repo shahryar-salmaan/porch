@@ -165,7 +165,7 @@ fun Avatar(url: String?, name: String, size: Dp = 44.dp, modifier: Modifier = Mo
 
 /** The verified badge (blue: creators, public figures, businesses; news, organizations and government have their own; gold: official; green shield: proved it with an ID), or a small robot for bots. */
 @Composable
-fun NameBadges(verified: String?, isBot: Boolean = false, size: Dp = 17.dp) {
+fun NameBadges(verified: String?, isBot: Boolean = false, size: Dp = 17.dp, of: String? = null, onCompany: ((String) -> Unit)? = null) {
     if (verified != null) {
         Spacer(Modifier.width(4.dp))
         Icon(
@@ -175,6 +175,7 @@ fun NameBadges(verified: String?, isBot: Boolean = false, size: Dp = 17.dp) {
             modifier = Modifier.size(size),
         )
     }
+    companyOf(of)?.let { CompanyLogo(it, size, onCompany) }   // [of]: whose name it is, for the logo of where they work
     if (isBot) {
         Spacer(Modifier.width(4.dp))
         Icon(PorchIcons.Bot, contentDescription = "Bot", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(size))
@@ -182,7 +183,7 @@ fun NameBadges(verified: String?, isBot: Boolean = false, size: Dp = 17.dp) {
 }
 
 fun verifiedLabel(kind: String) = when (kind) {
-    "person" -> "Person"
+    "person" -> "Verified"
     "creator" -> "Creator"
     "business" -> "Business"
     "figure" -> "Public figure"
@@ -198,16 +199,16 @@ fun verifiedLabel(kind: String) = when (kind) {
 /** The whole words: "Verified creator", "ID verified", "Porch Staff". */
 fun verifiedWords(kind: String) = when (kind) {
     "identity" -> "ID verified"
-    "staff" -> verifiedLabel(kind)
+    "staff", "person" -> verifiedLabel(kind)
     else -> "Verified ${verifiedLabel(kind).lowercase()}".trim()
 }
 
 @Composable
-fun NameLine(name: String, verified: String?, isBot: Boolean = false, style: androidx.compose.ui.text.TextStyle = MaterialTheme.typography.titleSmall, id: String? = null) {
+fun NameLine(name: String, verified: String?, isBot: Boolean = false, style: androidx.compose.ui.text.TextStyle = MaterialTheme.typography.titleSmall, id: String? = null, of: String? = id) {
     val styled = nameStyle(style, wornBy(id))   // [id]: shows the font and colour they wear (in chats; names in the feed stay plain)
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(name, style = styled, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-        NameBadges(verified, isBot)
+        NameBadges(verified, isBot, of = of)
     }
 }
 

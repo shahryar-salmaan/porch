@@ -94,8 +94,10 @@ object Looks {
         asked[id] = now()
         wanted.remove(id)
         inFlight.remove(id)
-        worn.update { it + (id to look) }
+        worn.update { it + (id to if (look.company == null) look.copy(company = it[id]?.company) else look) }   // the company is not from the shop
     }
+    /** Something about this person changed on the server: ask for it again now. */
+    fun refresh(id: String) { synchronized(this) { asked.remove(id) }; want(id) }
     fun learn(list: List<ShopItem>) { items.update { it + list.associateBy { i -> i.id } } }
 
     private suspend fun load() {

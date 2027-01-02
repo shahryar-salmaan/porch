@@ -2303,6 +2303,16 @@ object Repo {
         db.rpc("remove_page_admin", buildJsonObject { put("p_page", page); put("p_admin_row", row) })
     }
 
+    /** A company's team (update 211), as the page in use. */
+    suspend fun pageTeam(): List<TeamMember> = rpcList("page_team", buildJsonObject { })
+    suspend fun teamInvite(people: List<String>): Int = people.chunked(100).sumOf { part ->
+        db.rpc("team_invite", buildJsonObject { put("p_people", JsonArray(part.map { JsonPrimitive(it) })) }).decodeAs<Int>()
+    }
+    suspend fun teamRemove(person: String) { db.rpc("team_remove", buildJsonObject { put("p_person", person) }) }
+    /** "invited", "member" or null, for you and this page. */
+    suspend fun teamWith(page: String): String? = db.rpc("team_with", buildJsonObject { put("p_page", page) }).decodeAs<String?>()
+    suspend fun teamAnswer(page: String, yes: Boolean) { db.rpc("team_answer", buildJsonObject { put("p_page", page); put("p_yes", yes) }) }
+
     suspend fun deletePage(page: String) { db.rpc("delete_page", buildJsonObject { put("p_page", page) }) }
 
     /** Deletes one of your extra profiles (never your main one). */

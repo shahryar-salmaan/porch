@@ -187,6 +187,8 @@ const errorRules = [
   [/badge_people_only/i, 'err_badge_people'],
   [/badge_needs_role/i, 'err_badge_role'],
   [/badge_on_another/i, 'err_badge_other'],
+  [/team_needs_tick/i, 'err_team_tick'],
+  [/team_gone/i, 'err_team_gone'],
   [/id_not_opened|id_not_deleted/i, 'err_id_open_first'],
   [/already_verified/i, 'err_already_verified'],
   [/verification.*pending|\bpending\b/i, 'err_verify_pending'],

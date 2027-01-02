@@ -123,7 +123,7 @@ export function SomePeople() {
         <div key={p.id} className="person">
           <ProfileLink profile={p}><Avatar profile={p} /></ProfileLink>
           <div className="grow">
-            <ProfileLink profile={p}><strong>{p.display_name}</strong></ProfileLink> <NameBadges profile={p} />
+            <div className="one-name"><ProfileLink profile={p}><strong>{p.display_name}</strong></ProfileLink><NameBadges profile={p} /></div>
             <div className="muted small ellipsis">{suggestionReason(p, t) || `@${p.username}`}</div>
           </div>
           {sent[p.id] && sent[p.id] !== 'busy' ? <span className="btn small static">{t(sent[p.id] === 'requested' ? 'requestedBtn' : 'followingBtn')}</span>

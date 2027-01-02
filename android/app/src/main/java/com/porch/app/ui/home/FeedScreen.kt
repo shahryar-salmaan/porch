@@ -948,7 +948,7 @@ fun ComposeScreen(communityId: String?, onDone: () -> Unit, quoteOf: Long? = nul
                 Avatar(me.active.avatarUrl, me.active.displayName, 48.dp, id = me.active.id)
                 Spacer(Modifier.width(Space.md))
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    com.porch.app.ui.components.NameLine(me.active.displayName, me.active.verified, style = MaterialTheme.typography.titleMedium)
+                    com.porch.app.ui.components.NameLine(me.active.displayName, me.active.verified, style = MaterialTheme.typography.titleMedium, of = me.active.id)
                     if (!fixedPublic) Row(
                         Modifier.clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.surfaceContainerHigh)
                             .clickable(onClickLabel = "Choose who can see it") { audienceMenu = true }.padding(horizontal = 12.dp, vertical = 7.dp),
@@ -1654,6 +1654,7 @@ internal fun CommentRow(
                         NameLine(
                             c.author?.displayName ?: "Someone", c.author?.verified, c.author?.isBot == true,
                             style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),   // plain, like in the feed (no id)
+                            of = c.author?.id,
                         )
                     }
                 }
