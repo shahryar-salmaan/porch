@@ -110,6 +110,12 @@ class InsightsTest {
         org.junit.Assert.assertEquals(listOf(Triple("Messages", 1200, 1300), Triple("Changes in groups", 0, 2)), com.porch.app.ui.settings.botDid(b))
     }
 
+    @Test fun findingABot() {
+        // the same examples as in bot-numbers.test.mjs
+        val bots = listOf(StaffBot("a", "sky_bot", "Weather Bot", maker = "rafi"), StaffBot("b", "quizbot", "Quiz", maker = "nadia"), StaffBot("c", "lostbot", "Lost"))
+        org.junit.Assert.assertEquals(listOf(3, 1, 1, 1, 1, 0, 3), listOf("", "WEATHER", "@sky", "rafi", "bot nadia", "zzz", " @ ").map { com.porch.app.ui.settings.findBots(bots, it).size })
+    }
+
     @Test fun rules() {
         fun r(label: String, help: String, value: Int, def: Int, grp: String = "New accounts", max: Int = 1000) = com.porch.app.data.AppRule(label + grp, grp, label, help, value, def, 0, max)
         val w = com.porch.app.ui.settings.RuleWords

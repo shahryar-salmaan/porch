@@ -186,7 +186,7 @@ private fun BotApps(b: OwnBot) {
         val name = BOT_APPS.first { it.first == app }.second
         val who = b.profile?.name ?: "your bot"; val care = "goes to where the bot runs, and to its AI if it uses one. So do this only with a bot you trust, and keep its key secret."
         ConfirmDialog(if (app == "voice") "Let $who hear your voice messages?" else "Let $who use your $name?",
-            if (app == "voice") "Only the ones you send in your own chat with it, never anybody else's and never in a group. The sound $care" else "It can read your $name and add to it, but never delete anything. What it reads $care",
+            if (app == "voice") "Only the ones you send in your own chat with it, or in a group as an answer to one of its messages. Never anybody else's. The sound $care" else "It can read your $name and add to it, but never delete anything. What it reads $care",
             "Allow", danger = false, onConfirm = { ask = null; set(app, true) }, onDismiss = { ask = null })
     }
 }

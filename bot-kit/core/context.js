@@ -131,7 +131,7 @@ export class Context {
   async isAdmin() { return this.isOwner() || Boolean(this.isGroup && (await this.members()).find((m) => m.id === this.from.id)?.admin); }
 
   /** A link to the voice message your own maker just sent (ten minutes), and how long it is: { link, ms }. Only when they switched
-   *  "Voice messages" on for the bot, and only in the chat with them alone. */
+   *  "Voice messages" on for the bot, and only in the chat with them alone, or as an answer to the bot in a group. */
   async hear() { const { voice, ms } = await this.api.call('hear', { message: this.message?.id }); return { link: await this.api.photoLink(voice), ms }; }
 
   /** Links to the photos in their message, or in the one they answered to; they work for ten minutes. */

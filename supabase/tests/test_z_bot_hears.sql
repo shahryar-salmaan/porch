@@ -28,6 +28,17 @@ select test.ok(public.bot_hear(:'k', :mine) = jsonb_build_object('voice', 'chat-
 select test.expect_error(format('select public.bot_hear(%L, %s)', :'k', m), 'only what your maker') from unnest(array[:fwd, :ingroup, :theirs]::bigint[]) m;
 select test.expect_error(format('select public.bot_hear(%L, null)', :'k'), 'only what your maker');
 select test.ok(not public.bot_file_open(:'k', pg_temp.file(m)), 'not by its file either') from unnest(array[:fwd, :ingroup, :theirs]::bigint[]) m;
+-- 209: in a group only an answer to the bot itself, and only the maker's
+reset role;
+insert into public.messages (chat_id, sender_id, body) values ('00000000-0000-4000-8000-00000000e001', :'bot', 'hm') returning id as hers \gset
+insert into public.messages (chat_id, sender_id, body) values ('00000000-0000-4000-8000-00000000e001', :'me', 'hm') returning id as ours \gset
+insert into public.chat_members (chat_id, profile_id) values ('00000000-0000-4000-8000-00000000e001', :'al');
+create function pg_temp.answer(p_from uuid, p_to bigint) returns bigint language sql security definer as $$
+  insert into public.messages (chat_id, sender_id, body, audio_url, audio_ms, reply_to) values ('00000000-0000-4000-8000-00000000e001', p_from, '', 'chat-media/' || p_from || '/00000000-0000-4000-8000-00000000e001/' || gen_random_uuid() || '.m4a', 4000, p_to) returning id $$;
+select pg_temp.answer(:'me', :hers) as toher, pg_temp.answer(:'me', :ours) as tous, pg_temp.answer(:'al', :hers) as alice \gset
+set local role authenticated;
+select test.ok(public.bot_hear(:'k', :toher) ->> 'ms' = '4000' and public.bot_file_open(:'k', pg_temp.file(:toher)), 'an answer to the bot in a group');
+select test.expect_error(format('select public.bot_hear(%L, %s)', :'k', m), 'only what your maker') from unnest(array[:tous, :alice]::bigint[]) m;
 -- it is no app to read or write
 select test.expect_error(format('select public.bot_my_apps(%L, %L)', :'k', 'voice'), 'not switched on');
 select test.expect_error(format('select public.bot_my_apps_save(%L, %L, %L, %L)', :'k', 'voice', 'add', '{}'), 'not switched on');

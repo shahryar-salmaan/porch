@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { botDid, goodBotName, isPaused } from '../src/lib/botNumbers.js';
+import { findBots } from '../src/lib/findBots.js';
 
 const t = (k, v) => `${k.replace('bots_', '')}:${v.n}`;
 test('what a bot did, in words', () => {
@@ -18,4 +19,10 @@ test('paused: for a while, for good, not any more', () => {
 test('what a bot may be called', () => {
   // the same examples as in InsightsTest.kt
   assert.deepEqual(['weather_bot', 'bot', 'weather', 'a__bot', '_bot'].map(goodBotName), [true, true, false, false, false]);
+});
+
+test('finding a bot by its name, username or maker', () => {
+  // the same examples as in InsightsTest.kt
+  const bots = [{ name: 'Weather Bot', username: 'sky_bot', maker: 'rafi' }, { name: 'Quiz', username: 'quizbot', maker: 'nadia' }, { name: 'Lost', username: 'lostbot' }];
+  assert.deepEqual(['', 'WEATHER', '@sky', 'rafi', 'bot nadia', 'zzz', ' @ '].map((w) => findBots(bots, w).length), [3, 1, 1, 1, 1, 0, 3]);
 });

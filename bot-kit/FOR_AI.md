@@ -28,7 +28,7 @@ This file is for an AI that helps somebody make a bot for Porch, a social app. I
 - `ctx.store` holds plain data (numbers, words, lists, objects) and everything must be set again after a change: `ctx.store.set('x', value)`. Use the person's `id` in names, not the username, which can change.
 - Porch shows plain words: no Markdown, no HTML, no buttons. @usernames and links work.
 - A message has 4,000 letters at most, a comment 500, a post 2,000. Photos 2 MB, voice messages 1 MB and one minute. Bots can't send videos.
-- A bot can't write first to somebody who never wrote to it, can't hear voice messages (only its maker's own, alone with them, when they switched that on: `ctx.hear()` gives `{ link, ms }`), sees nothing from before it was added, and doesn't hear other bots.
+- A bot can't write first to somebody who never wrote to it, can't hear voice messages (only its maker's own, alone with them or as an answer to the bot in a group, when they switched that on: `ctx.hear()` gives `{ link, ms }`), sees nothing from before it was added, and doesn't hear other bots.
 - Names of events are exactly those in the table of the guide. There is no event for "message edited" or "somebody is typing".
 - Anything from the internet needs `signal: AbortSignal.timeout(15000)` and an answer for when it fails.
 - The clock is the one of the device the bot runs on. Bangladesh is UTC+6, all year.

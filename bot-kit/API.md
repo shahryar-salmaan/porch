@@ -268,7 +268,7 @@ Reads its **maker's own** Notes, Tasks, Calendar or Wallet, when the maker switc
 
 ### bot_hear
 
-`p_message`: the number of a voice message. Gives `voice` (its file) and `ms` (how long it is). Open the file like a photo: `/bot/open`. Works only for what its **maker** says in the chat alone with the bot, when they switched "Voice messages" on (Settings, Developer, your bot); never for other people, groups or forwarded messages. The sound is m4a from a phone, often webm from a browser.
+`p_message`: the number of a voice message. Gives `voice` (its file) and `ms` (how long it is). Open the file like a photo: `/bot/open`. Works only for what its **maker** says in the chat alone with the bot, or in a group as an answer to one of the bot's own messages, when they switched "Voice messages" on (Settings, Developer, your bot); never for other people or forwarded messages. The sound is m4a from a phone, often webm from a browser.
 
 ### bot_my_apps_save
 

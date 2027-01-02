@@ -4,6 +4,7 @@ import { supabase } from '../supabase.js';
 import { useT } from '../lib/i18n.jsx';
 import { ask, showError, toast } from '../lib/feedback.jsx';
 import { botDid } from '../lib/botNumbers.js';
+import { findBots } from '../lib/findBots.js';
 import { Avatar } from './Bits.jsx';
 
 const PAUSES = [[1, 'bots_1h'], [24, 'bots_1d'], [168, 'bots_7d'], [null, 'bots_untilResumed']];
@@ -13,6 +14,7 @@ export function BotsAdmin({ onRules }) {
   const t = useT();
   const [now, setNow] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [words, setWords] = useState('');
   const [pausing, setPausing] = useState(null);   // { id, hours, reason }
   const load = useCallback(async () => {
     const { data, error } = await supabase.rpc('staff_bots');
@@ -39,6 +41,7 @@ export function BotsAdmin({ onRules }) {
   }
 
   if (!now) return <ListLoading />;
+  const shown = findBots(now.bots, words);
   return (
     <>
       <section className="card">
@@ -49,7 +52,9 @@ export function BotsAdmin({ onRules }) {
         {onRules && <button type="button" className="btn small" onClick={onRules}>{t('bots_limits')}</button>}
       </section>
       {now.bots.length === 0 && <p className="muted">{t('bots_none')}</p>}
-      {now.bots.map((b) => (
+      {now.bots.length > 3 && <input type="search" value={words} placeholder={t('bots_search')} aria-label={t('bots_search')} onChange={(e) => setWords(e.target.value)} />}
+      {now.bots.length > 0 && shown.length === 0 && <p className="muted">{t('bots_notFound')}</p>}
+      {shown.map((b) => (
         <section key={b.id} className="card report bot-card">
           <div className="row">
             <Avatar profile={{ id: b.id, username: b.username, display_name: b.name, avatar_url: b.avatar }} size={40} />
