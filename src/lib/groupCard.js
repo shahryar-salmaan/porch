@@ -13,6 +13,15 @@ export function firstGroupLink(text) {
 /** The group when the whole text is only its link, else null. */
 export const sharedGroup = (body) => (/^https?:\/\/[^\s<>"]+$/i.test((body || '').trim()) ? groupIn(body.trim()) : null);
 
+/** A post's words beside the card: the group's link on the last line goes, its card says it better. */
+export function wordsBesideCard(text) {
+  const end = (text || '').trimEnd(); const last = end.slice(end.lastIndexOf('\n') + 1); const only = sharedGroup(last); const first = firstGroupLink(text);
+  return only && first && only.id === first.id && only.type === first.type ? end.slice(0, end.length - last.length).trimEnd() : text || '';
+}
+
+/** The button when the card is only one line, under a photo. */
+export const shortGroupWord = (g, t) => t(!g || g.page || g.chat ? 'gc_open' : g.approval ? 'askToJoin' : 'gc_join');
+
 /** [what stands under the name, what stands on the button or null]. `here`: the chat the card stands in. */
 export function groupCardWords(g, t, here) {
   const people = t(g.members === 1 ? 'gc_one' : 'gc_many', { n: g.members });

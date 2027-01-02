@@ -114,6 +114,42 @@ internal fun GroupCardBody(g: GroupCardFacts?, gone: Boolean, here: String?, mod
     }
 }
 
-/** A post that is nothing but a group's link shows only the card. */
-internal fun onlyGroupCard(post: com.porch.app.data.FeedPost, body: String) =
-    post.imageUrl == null && post.quoteOf == null && post.poll == null && sharedGroup(body) != null
+/** The card under a post's photo: one line, so the photo stays the big thing. */
+@Composable
+internal fun PhotoGroupCard(post: com.porch.app.data.FeedPost, text: String) {
+    val link = remember(text) { firstGroupLink(text) }.takeIf { hasGroupCard(post) } ?: return
+    val context = LocalContext.current
+    var kept by remember(link) { mutableStateOf(GroupCards.of(link)) }
+    LaunchedEffect(link) { if (kept.let { it == null || System.currentTimeMillis() - it.at > 60_000 }) GroupCards.load(link).onSuccess { kept = GroupCards.of(link) } }
+    GroupLine(kept?.facts, gone = kept != null && kept?.facts == null, Modifier.fromTheEdge(true).padding(top = 8.dp)) { openGroup(context, link, kept?.facts) }
+}
+
+@Composable
+internal fun GroupLine(g: GroupCardFacts?, gone: Boolean, modifier: Modifier = Modifier, onOpen: () -> Unit) {
+    if (gone) return GroupCardBody(null, true, null, modifier, onOpen)
+    Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surface, contentColor = MaterialTheme.colorScheme.onSurface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), modifier = modifier.fillMaxWidth()) {
+        Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Avatar(g?.picture, g?.name?.ifBlank { null } ?: "Group", 40.dp)
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(g?.name?.ifBlank { null } ?: "Group", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(g?.let { groupCardWords(it).first } ?: "Group", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Spacer(Modifier.width(10.dp))
+            ProfileButton(shortGroupWord(g), onOpen, primary = g != null && g.chat == null && !g.page)
+        }
+    }
+}
+
+/** The button when the card is only one line. */
+internal fun shortGroupWord(g: GroupCardFacts?): String = when { g == null || g.page || g.chat != null -> "Open"; g.approval -> "Ask to join"; else -> "Join" }
+
+private fun hasGroupCard(post: com.porch.app.data.FeedPost) = post.quoteOf == null && post.poll == null
+
+/** A post's words as they are shown: a group's link on the last line goes, its card says it better. */
+internal fun wordsBesideCard(text: String): String {
+    val end = text.trimEnd(); val last = end.substringAfterLast('\n')
+    return if (sharedGroup(last) != null && firstGroupLink(text) == sharedGroup(last)) end.dropLast(last.length).trimEnd() else text
+}
+internal fun postWords(post: com.porch.app.data.FeedPost, text: String) = if (hasGroupCard(post)) wordsBesideCard(text) else text

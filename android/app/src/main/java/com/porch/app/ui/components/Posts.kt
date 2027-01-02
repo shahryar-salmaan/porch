@@ -593,8 +593,9 @@ fun PostCard(
                         onStaffRemove = { staffRemove = true }.takeIf { com.porch.app.data.ViewAs.on || (!mine && !canModerate && me.can("content.remove")) },
                     ))
                 }
-            val body = editedBody ?: post.body
-            if (body.isNotBlank() && !onlyGroupCard(post, body)) {
+            val written = editedBody ?: post.body
+            val body = postWords(post, written)
+            if (body.isNotBlank()) {
                 Spacer(Modifier.height(1.dp))
                 val long = body.length > SHORT + 40
                 RichText(if (long && !more) body.take(SHORT).trimEnd() + "…" else body, onMention = onOpenProfile,
@@ -609,7 +610,7 @@ fun PostCard(
                 }
             }
             post.poll?.let { PollCard(post.id, it) }
-            if (body.isNotBlank() && post.imageUrl == null && post.quoteOf == null && post.poll == null) LinkPreviewCard(body)
+            if (written.isNotBlank() && post.imageUrl == null && post.quoteOf == null && post.poll == null) LinkPreviewCard(written)
             PostExtras(post, onOpenProfile)
             if (post.imageUrl != null) {
                 Spacer(Modifier.height(Space.sm))
@@ -621,6 +622,7 @@ fun PostCard(
                     if (next != null) { haptics.performHapticFeedback(HapticFeedbackType.LongPress) }
                     react(next)
                 }) }
+                PhotoGroupCard(post, written)
             }
             post.quoteOf?.let { q ->
                 Spacer(Modifier.height(Space.sm))
