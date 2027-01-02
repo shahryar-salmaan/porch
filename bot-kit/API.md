@@ -1,6 +1,6 @@
 # Porch Bot API
 
-With the Porch Bot API you can make a bot in any language: Python, JavaScript, PHP, Go or anything that can call a web address. If you only want to add commands, [the kit](https://porch.bd/bots/index.html) is easier. That page also shows how to make the bot's account and get its secret key.
+With the Porch Bot API you can make a bot in any language: Python, JavaScript, PHP, Go or anything that can call a web address. If you only want to add commands, [the kit](https://porch.bd/bots/index.html) is easier. If an AI writes your bot, give it [this one file](https://porch.bd/bots/for-ai.txt): it has everything. That page also shows how to make the bot's account and get its secret key.
 
 ## Where the server is
 

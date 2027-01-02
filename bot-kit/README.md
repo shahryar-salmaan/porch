@@ -9,6 +9,8 @@ A bot can:
 - help run a group: remove people, change the name, give nicknames, pin messages
 - post on its own profile (after Porch says yes)
 
+**You can't code?** You don't have to. Do parts 1 and 2 here, then go to [Make a bot with AI](https://porch.bd/bots/ai.html).
+
 There are two ways to make one:
 
 - The **Porch Bot Kit** is a ready bot. You add your own commands to it. Start here.
@@ -107,7 +109,7 @@ Do the steps for Linux, start the bot once and give it the key. Stop it with Ctr
 sudo npm install -g pm2 && cd ~/porch-bot && pm2 start index.js --name porch-bot && pm2 save
 ```
 
-Write `pm2 startup` and do what it says, so that the bot also starts after the server restarts. `pm2 logs porch-bot` shows what the bot does. You can also give the key as `PORCH_BOT_KEY`, without `config.json`.
+Write `pm2 startup` and do what it says, so that the bot also starts after the server restarts. `pm2 logs porch-bot` shows what the bot does. You can also give the key as `PORCH_BOT_KEY` and your username as `PORCH_OWNER`, without `config.json`.
 
 ### From your phone to a PC
 
@@ -199,7 +201,8 @@ What it can use:
 | `ctx.send('Tea?', { poll: ['Yes', 'No'] })` | a poll |
 | `ctx.react('🔥')` | reacts to their message or post |
 | `ctx.follow()`, `ctx.unfollow('sam')` | follows them, or somebody by username. It may follow you, its followers, people it shares a chat with, bots and pages |
-| `ctx.typing()` | shows the three dots |
+| `ctx.typing()`, `ctx.seen()` | shows the three dots, or "Seen" under their message |
+| `ctx.invite('sam')` | asks somebody into this group; the bot has to be an admin |
 | `await ctx.ask('Which city?')` | asks and waits for their answer; use `answer?.text` |
 | `await ctx.results(id)`, `await ctx.endPoll(id)` | how a poll of the bot stands, or ends it; `id` is what `send` gave you. Gives `voters` and `options`, each with `text`, `votes` and `people` |
 | `ctx.edit(id, 'New')`, `ctx.unsend(id)` | changes or takes back its own message; `reply` and `send` give you the `id` |
@@ -257,20 +260,9 @@ export default {
 
 When `run` gives back `true`, nothing else answers the same thing. That is how your own event can take the place of `events/talk.js`; the files go by the alphabet. In `ready` there is no `ctx.reply`, because nobody said anything yet; use `api.send(chatId, 'words')`.
 
-## 6. A bot that answers with AI
+## 6. A bot that talks, with AI
 
-Open `config.json` and fill in `ai`. Any service with the common "chat completions" address works; its website tells you the address, the key and the name of the model.
-
-```json
-"ai": {
-  "url": "https://…/v1/chat/completions",
-  "key": "your key there",
-  "model": "name of the model",
-  "about": "You are a funny helper. Answer in a few short sentences."
-}
-```
-
-Start the bot again. Now `@yourbot is this true?` under a post gets an answer about that post. The AI service gets the words people write to your bot, so **say that in the bot's bio**.
+The kit has an AI part: fill in `ai` in `config.json` and your bot talks, remembers, lets people finish, sets reminders, and knows when an emoji is enough. You say in your own words who it is. It has [a page of its own](https://porch.bd/bots/ai.html), with free services, and a message to copy so that an AI writes new things for your bot.
 
 ## 7. Make it your own
 

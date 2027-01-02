@@ -11,15 +11,21 @@ export default {
     const [, n, unit] = /^(\d{1,4})([smhd])$/i.exec(ctx.args[0] || '') || [];
     const what = ctx.args.slice(1).join(' ');
     if (!n || !what) return ctx.reply(`Like this: ${ctx.config.prefix}${this.usage}`);
-    const all = ctx.store.get('reminders', []);
-    if (all.filter((r) => r.person === ctx.from.id).length >= 10) return ctx.reply('You already have 10 reminders waiting.');
-    all.push({ once: randomUUID(), at: Date.now() + Number(n) * UNIT[unit.toLowerCase()], chat: ctx.chat.id, message: ctx.message.id, person: ctx.from.id, username: ctx.from.username, what });
-    ctx.store.set('reminders', all);
-    ctx.store.saveNow?.();
-    startClock(ctx.bot);
+    if (!addReminder(ctx, Number(n) * UNIT[unit.toLowerCase()], what)) return ctx.reply('You already have 10 reminders waiting.');
     return ctx.react('👍');
   },
 };
+
+/** False when this person already has ten of them. The AI's tool uses it too. */
+export function addReminder(ctx, ms, what) {
+  const all = ctx.store.get('reminders', []);
+  if (all.filter((r) => r.person === ctx.from.id).length >= 10) return false;
+  all.push({ once: randomUUID(), at: Date.now() + ms, chat: ctx.chat.id, message: ctx.message.id, person: ctx.from.id, username: ctx.from.username, what });
+  ctx.store.set('reminders', all);
+  ctx.store.saveNow?.();
+  startClock(ctx.bot);
+  return true;
+}
 
 // Reminders are kept in data.json, so they are still there after a restart.
 const started = new WeakSet();

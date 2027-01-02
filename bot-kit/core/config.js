@@ -11,12 +11,22 @@ const USUAL = {
   roles: {},                                 // roles of your own: { "helper": ["sam", "nadia"] }, then a command can say who: 'helper'
   logs: true,                                // shows in the terminal what your bot does
   site: 'https://porch.bd',    // where Porch is
-  ai: { url: '', key: '', model: '', about: 'You are a friendly helper in a chat app. Answer in a few short sentences.' },
+  ai: {                                      // the guide "Make a bot with AI" explains these
+    url: '', key: '', model: '',             // from your AI service
+    about: 'You are a friendly helper in a chat app. Answer in a few short sentences.',   // who your bot is
+    waits: 2,                                // seconds it lets somebody finish before it answers
+    remembers: 20,                           // how many of the last messages in each chat it knows
+    perPerson: 40, perDay: 400,              // answers a day, for one person and for all together (you are not counted)
+    hearsGroup: false,                       // true: it also knows what was said in a group before it was called
+    more: {},                                // anything else your AI service wants to be sent
+  },
 };
 
 const saved = fs.existsSync(FILE) ? JSON.parse(fs.readFileSync(FILE, 'utf8')) : {};
 export const config = { ...USUAL, ...saved, ai: { ...USUAL.ai, ...saved.ai } };
 if (process.env.PORCH_BOT_KEY) config.key = process.env.PORCH_BOT_KEY;
+if (process.env.PORCH_OWNER) config.owners = process.env.PORCH_OWNER.split(',').map((o) => o.trim().replace(/^@/, '').toLowerCase()).filter(Boolean);
+for (const [name, at] of [['AI_URL', 'url'], ['AI_KEY', 'key'], ['AI_MODEL', 'model']]) if (process.env[name]) config.ai[at] = process.env[name].trim();
 if (process.env.PORCH_SITE) config.site = process.env.PORCH_SITE;
 
 /** Takes the key off the screen again: a screenshot or somebody beside you must not give it away. */

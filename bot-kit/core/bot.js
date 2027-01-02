@@ -1,5 +1,6 @@
 // Loads the commands and events, listens to Porch, and gives each thing to the right one.
 import fs from 'node:fs/promises';
+import { Ai } from './ai.js';
 import { PorchError, sleep } from './api.js';
 import { Context } from './context.js';
 import { Live } from './live.js';
@@ -12,8 +13,9 @@ const WHO = ['everyone', 'group admin', 'bot owner'];
 
 export class Bot {
   constructor(api, config, store = new Store()) {
-    Object.assign(this, { api, config, store, me: null, all: [], commands: new Map(), events: new Map(), chats: new Map(), waiting: new Map(), cooling: new Map() });
+    Object.assign(this, { api, config, store, me: null, all: [], tools: [], commands: new Map(), events: new Map(), chats: new Map(), waiting: new Map(), cooling: new Map() });
     this.started = Date.now();
+    this.ai = new Ai(this);
   }
 
   // ---------------------------------------------------------------- commands and events are files
@@ -33,7 +35,13 @@ export class Bot {
       const e = await this.#read(file); if (!e) continue;
       for (const on of [e.on].flat()) this.events.set(on, [...(this.events.get(on) || []), e]);
     }
-    console.log(`${this.all.length} commands ready.`);
+    for (const file of await this.#files(new URL('tools/', root))) {   // what the AI can do
+      const t = await this.#read(file); if (!t) continue;
+      if (!/^[a-zA-Z0-9_]{1,60}$/.test(t.name || '') || !t.about || typeof t.run !== 'function') { console.error(`⚠️  ${file.pathname}: a tool needs a name (letters only), about and run()`); continue; }
+      if (t.who && !['everyone', 'bot owner', ...Object.keys(this.config.roles || {})].includes(t.who)) { console.error(`⚠️  ${t.name}: "who" is 'everyone', 'bot owner' or a role from config.json`); continue; }
+      this.tools.push(t);
+    }
+    console.log(`${this.all.length} commands ready.${this.ai.ready ? ` The AI is on, with ${this.tools.length} tools.` : ''}`);
   }
 
   async #files(folder) {
