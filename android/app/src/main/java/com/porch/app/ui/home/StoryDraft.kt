@@ -101,7 +101,7 @@ internal class StoryDraft(startPhoto: Uri? = null, startPieces: List<StoryPiece>
         pieces += n
     }
     fun open(uri: Uri, gif: Boolean, video: Boolean) {
-        media = uri; moving = gif; isFilm = video; film = null; cut = null; shape = IntSize.Zero; place()
+        media = uri; moving = gif; isFilm = video; if (video) song = null; film = null; cut = null; shape = IntSize.Zero; place()
         if (gif) { pieces.clear(); inks.clear() }
         ground = Ground.FromPhoto
     }
@@ -118,7 +118,9 @@ internal class StoryDraft(startPhoto: Uri? = null, startPieces: List<StoryPiece>
     val started get() = media != null || pieces.isNotEmpty() || inks.isNotEmpty()
     /** A post on a story that nothing was added to yet: leaving it throws nothing away. */
     val onlyPost get() = media == null && inks.isEmpty() && caption.isBlank() && pieces.singleOrNull()?.post != null
-    fun clear() { media = null; moving = false; isFilm = false; film = null; cut = null; pieces.clear(); inks.clear(); caption = ""; place(); ground = Ground.FromPhoto }
+    /** A song that plays with it; never with a video (212). */
+    var song by mutableStateOf<com.porch.app.data.Song?>(null)
+    fun clear() { media = null; moving = false; isFilm = false; film = null; cut = null; pieces.clear(); inks.clear(); caption = ""; song = null; place(); ground = Ground.FromPhoto }
     val paint: List<Color> get() = (ground as? Ground.Paint)?.colors ?: own
 }
 

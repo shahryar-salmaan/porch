@@ -102,6 +102,8 @@ data class FeedPost(
     val poll: PollView? = null,
     /** Database update 139: a video; [imageUrl] is its cover. */
     val video: VideoRef? = null,
+    /** Database update 212: a song with it. */
+    val song: Song? = null,
     /** Database update 098: coins people gave this post. */
     @SerialName("gift_coins") val giftCoins: Long = 0,
     /** For You (110): seen on an earlier visit; seen, with new comments since; when this visit began. */
@@ -787,6 +789,8 @@ data class Story(
     val video: VideoRef? = null,
     /** The post it shows (database update 150). */
     @SerialName("post_id") val postId: Long? = null,
+    /** A song that plays with it (database update 212). */
+    val song: Song? = null,
 )
 
 @Serializable
@@ -1203,6 +1207,7 @@ data class Note(
     @SerialName("created_at") val createdAt: String = "",
     @SerialName("expires_at") val expiresAt: String = "",
     val profile: Profile? = null,
+    val song: Song? = null,
 )
 
 @Serializable

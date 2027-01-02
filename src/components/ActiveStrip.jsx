@@ -6,9 +6,15 @@ import { viewAs } from '../lib/viewAs.js';
 import { ownerRemove } from '../lib/ownerRemove.js';
 import { useT } from '../lib/i18n.jsx';
 import { Avatar } from './Bits.jsx';
+import { songOnly } from '../lib/songs.js';
+import { Icon } from './Icons.jsx';
+import { SongCard, SongPicker } from './Song.jsx';
 import { ask, showError, toast } from '../lib/feedback.jsx';
 
 const NOTE_MAX = 60;
+
+/** A note's words; with only a song, its title. */
+const noteWords = (n) => (songOnly(n.body, n.song) ? n.song.title : n.body);
 
 let memory = null; // { owner, friends, notes }: the row as you left it, so it's there at once
 
@@ -30,7 +36,7 @@ export default function ActiveStrip() {
       ids.length
         ? supabase.from('profiles').select('id, username, display_name, avatar_url, verified').in('id', ids)
         : Promise.resolve({ data: [] }),
-      supabase.from('notes').select('profile_id, body, audience, created_at, expires_at').in('profile_id', [me.id, ...ids]),
+      supabase.from('notes').select('profile_id, body, audience, created_at, expires_at, song').in('profile_id', [me.id, ...ids]),
       supabase.rpc('bot_notes'),   // of bots you follow or made (210); older databases don't know it
     ]);
     if (error) return; // no internet: keep the row as it is
@@ -60,13 +66,13 @@ export default function ActiveStrip() {
     <>
       <div className="active-strip" role="list">
         <button className="strip-item" role="listitem" onClick={() => !banned && setOpen({ kind: 'mine' })}>
-          <span className={`note-bubble ${myNote ? '' : 'empty'}`}><b>{myNote ? myNote.body : t('addNote')}</b></span>
+          <span className={`note-bubble ${myNote ? '' : 'empty'}`}><b>{myNote?.song && <Icon name="music" size={11} />}{myNote ? noteWords(myNote) : t('addNote')}</b></span>
           <Avatar profile={me} size={58} />
           <span className="strip-name">{t('yourNote')}</span>
         </button>
         {shown.map((p) => (
           <button key={p.id} className="strip-item" role="listitem" onClick={() => setOpen({ kind: 'friend', profile: p })}>
-            {notes[p.id] && <span className="note-bubble"><b>{notes[p.id].body}</b></span>}
+            {notes[p.id] && <span className="note-bubble"><b>{notes[p.id].song && <Icon name="music" size={11} />}{noteWords(notes[p.id])}</b></span>}
             <Avatar profile={p} size={58} />
             <span className="strip-name">{p.display_name.split(' ')[0]}</span>
           </button>
@@ -95,17 +101,19 @@ function Sheet({ children, onClose }) {
 function MyNoteSheet({ note, onClose, onSaved }) {
   const { me } = useApp();
   const t = useT();
-  const [body, setBody] = useState(note?.body || '');
+  const [body, setBody] = useState(note && !songOnly(note.body, note.song) ? note.body : '');
+  const [song, setSong] = useState(note?.song || null);
+  const [picking, setPicking] = useState(false);
   const [audience, setAudience] = useState(note?.audience || (me.is_page ? 'everyone' : 'friends'));
   const [busy, setBusy] = useState(false);
 
   async function save(e) {
     e.preventDefault();
-    if (!body.trim()) return;
+    if (!body.trim() && !song) return;
     setBusy(true);
     const { error } = await supabase
       .from('notes')
-      .upsert({ profile_id: me.id, body: body.trim().slice(0, NOTE_MAX), audience }, { onConflict: 'profile_id' });
+      .upsert({ profile_id: me.id, body: body.trim().slice(0, NOTE_MAX), audience, song }, { onConflict: 'profile_id' });
     setBusy(false);
     if (error) return showError(error);
     onSaved();
@@ -136,6 +144,9 @@ function MyNoteSheet({ note, onClose, onSaved }) {
           />
           <span className="counter">{NOTE_MAX - body.length}</span>
         </div>
+        {picking ? <SongPicker onPick={(s) => { setSong(s); setPicking(false); }} />
+          : song ? <SongCard song={song} id="mynote" onRemove={() => setSong(null)} />
+            : <button type="button" className="btn small song-add" onClick={() => setPicking(true)}><Icon name="music" size={16} /> {t('songAdd')}</button>}
         {!me.is_page && (
           <div className="segmented">
             <button type="button" className={audience === 'friends' ? 'on' : ''} onClick={() => setAudience('friends')}>{t('vis_friends')}</button>
@@ -147,7 +158,7 @@ function MyNoteSheet({ note, onClose, onSaved }) {
           {note ? <button type="button" className="btn small danger" onClick={remove}>{t('deleteNote')}</button> : <span />}
           <div className="row">
             <button type="button" className="btn" onClick={onClose}>{t('cancel')}</button>
-            <button className="btn primary" disabled={busy || !body.trim()}>{t('share')}</button>
+            <button className="btn primary" disabled={busy || (!body.trim() && !song)}>{t('share')}</button>
           </div>
         </div>
       </form>
@@ -203,7 +214,8 @@ function FriendSheet({ profile, note, onClose, onRemoved }) {
       </div>
       {note && (
         <>
-          <p className="note-big">{note.body}</p>
+          <p className="note-big">{noteWords(note)}</p>
+          {note.song && <SongCard song={note.song} id={`note/${profile.id}`} />}
           <div className="story-reacts">
             {['❤️','😂','😮','👏','🔥'].map(e => <button type="button" disabled={busy} key={e}
               onClick={() => openChat(writeNoteReply(note.body, e))}>{e}</button>)}

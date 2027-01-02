@@ -11,6 +11,7 @@ import { uploadPhoto } from '../lib/util.js';
 import { Avatar } from './Bits.jsx';
 import { MentionText } from './Mentions.jsx';
 import { APP } from '../config.js';
+import { StorySong } from './Song.jsx';
 import { videoEnded } from '../lib/videos.js';
 import { ask, askText, showError, toast } from '../lib/feedback.jsx';
 import { Emoji } from '../lib/emoji.jsx';
@@ -20,6 +21,7 @@ import { ringOf } from '../lib/storyGroups.js';
 import { loadStories, useStories, useStoryOf } from '../lib/storyTray.js';
 
 const STORY_MS = 5000;
+const SONG_MS = 15000; // with a song
 const COLORS = ['#d9692b', '#335577', '#2e9e5b', '#7b5cd6', '#c8412f', '#1f1d1a', '#0a7ea4', '#c2417c', '#b7791f', '#3f51b5'];
 
 // The row of story rings at the top of the Feed.
@@ -244,11 +246,12 @@ export function StoryViewer({ groups, start, onClose, startStory = null }) {
     if (clock.current.storyId !== storyId) clock.current = { storyId, elapsed: 0 };
     if (paused) return undefined;
     const playback = clock.current;
+    const long = story.song && !story.video ? SONG_MS : STORY_MS;
     const started = performance.now() - playback.elapsed;
     const timer = setInterval(() => {
       // a video tells its own time (it may wait for the internet)
       const v = film.current;
-      const p = v?.duration ? (v.ended ? 1 : Math.min(0.999, v.currentTime / v.duration)) : storyProgress(performance.now() - started, STORY_MS);
+      const p = v?.duration ? (v.ended ? 1 : Math.min(0.999, v.currentTime / v.duration)) : storyProgress(performance.now() - started, long);
       setProgress(p);
       if (p === 1) {
         clearInterval(timer);
@@ -257,9 +260,9 @@ export function StoryViewer({ groups, start, onClose, startStory = null }) {
     }, 80);
     return () => {
       clearInterval(timer);
-      playback.elapsed = Math.min(STORY_MS, performance.now() - started);
+      playback.elapsed = Math.min(long, performance.now() - started);
     };
-  }, [storyId, paused, next]);
+  }, [storyId, story, paused, next]);
 
   useEffect(() => {
     const v = film.current;
@@ -381,7 +384,7 @@ export function StoryViewer({ groups, start, onClose, startStory = null }) {
       }}
     >
       <div className="story-cube" style={{ transform: pull ? `translateY(${pull}px) scale(${1 - Math.min(0.2, pull / 2400)})` : undefined, borderRadius: pull ? 24 : undefined }}>
-        <StoryFace group={group} si={si} progress={progress} away={-turn} bare={bare} film={film} onPhoto={() => setReady((r) => (r[storyId] ? r : { ...r, [storyId]: true }))}
+        <StoryFace group={group} si={si} progress={progress} away={-turn} bare={bare} paused={paused} film={film} onPhoto={() => setReady((r) => (r[storyId] ? r : { ...r, [storyId]: true }))}
           stage={{ onPointerDown: stageDown, onPointerMove: stageMove, onPointerUp: stageUp, onPointerCancel: stageUp }}
           buttons={<>
             {!mine && (can('stories.remove') || viewAs) && (
@@ -470,7 +473,7 @@ export function StoryViewer({ groups, start, onClose, startStory = null }) {
 }
 
 // One side of the cube: the bars, who and when, the photo or words, and what is under it.
-function StoryFace({ group, si, progress, away, bare, film, onPhoto, stage, buttons, taps, onProfile, children }) {
+function StoryFace({ group, si, progress, away, bare, paused, film, onPhoto, stage, buttons, taps, onProfile, children }) {
   const t = useT();
   const story = group.stories[si];
   const [noFilm, setNoFilm] = useState(null); // couldn't be played: its cover stays
@@ -504,6 +507,7 @@ function StoryFace({ group, si, progress, away, bare, film, onPhoto, stage, butt
           <span className="story-time">{t.ago(story.created_at)} · <Icon name={story.audience === 'everyone' ? 'globe' : story.audience === 'close_friends' ? 'star' : 'friends'} size={13} label={story.audience === 'close_friends' ? t('closeFriends') : undefined} /></span>
           {buttons}
         </div>
+        {story.song && <StorySong key={story.id} story={story} paused={paused} front={Boolean(onPhoto)} />}
       </div>
       {children}
       {away ? <div className="story-shade" style={{ opacity: Math.min(0.6, Math.abs(away) * 0.6) }} /> : null}

@@ -139,7 +139,7 @@ internal fun StoryMakerPage(onClose: () -> Unit, startPhoto: Uri? = null, startT
     fun share() {
         making.busy = true
         scope.launch {
-            attempt { if (step == Step.Words) words.let { w -> making.back(me.id) { Repo.postStory(me.id, null, w, bg, audience) } } else making.story(context, d, me.id, audience) }
+            attempt { if (step == Step.Words) words.let { w -> val song = d.song; making.back(me.id) { Repo.postStory(me.id, null, w, bg, audience, song = song) } } else making.story(context, d, me.id, audience) }
                 .onSuccess { BackSends.start(it); onClose() }.onFailure { AppState.toast(Errors.message(it)) }
             making.busy = false
         }
@@ -151,9 +151,9 @@ internal fun StoryMakerPage(onClose: () -> Unit, startPhoto: Uri? = null, startT
                 Step.Start -> StoryStart(onClose, ::gallery, ::takePhoto, onWords = { step = Step.Words },
                     onPaste = if (remember { ClipPhotos.available(context) }) ({ ClipPhotos.take(context).firstOrNull()?.let(::use) ?: AppState.toast("There's no photo to paste.") }) else null)
                 Step.Picture -> PicturePage(d, me.id, me.active.isPage, making, writing, { writing = it }, audience, { audience = it }, ::gallery, ::leave, ::share)
-                Step.Words -> WordsPage(words, { words = it }, bg, { bg = it }, ::leave, onDecorate = {
+                Step.Words -> WordsPage(d, words, { words = it }, bg, { bg = it }, ::leave, onDecorate = {
                     // the same words, now on a picture of their own: any font, stickers, drawing
-                    d.clear(); d.ground = Ground.Paint(listOf(hexColor(bg), hexColor(bg)))
+                    val song = d.song; d.clear(); d.song = song; d.ground = Ground.Paint(listOf(hexColor(bg), hexColor(bg)))
                     if (words.isNotBlank()) d.add { StoryPiece(it, words.trim()) }.y = 0.45f
                     words = ""; step = Step.Picture
                     if (d.pieces.isEmpty()) writing = d.add { StoryPiece(it) }
@@ -167,7 +167,7 @@ internal fun StoryMakerPage(onClose: () -> Unit, startPhoto: Uri? = null, startT
         }
     }
     if (leaving) com.porch.app.ui.components.ConfirmDialog("Leave this story?", "What you made here isn't kept.", "Leave", danger = true,
-        onConfirm = { leaving = false; if (start != null || startWith != null) onClose() else { d.clear(); words = ""; step = Step.Start } }, onDismiss = { leaving = false })
+        onConfirm = { leaving = false; if (start != null || startWith != null) onClose() else { d.clear(); words = ""; d.song = null; step = Step.Start } }, onDismiss = { leaving = false })
 }
 
 /** Asks who, or where, for a sign on the picture. */
@@ -218,7 +218,7 @@ internal class Making {
     /** Takes from the screen what is needed; the rest is done after it has closed. What was made or sent already isn't done again after "Try again". */
     suspend fun story(context: android.content.Context, d: StoryDraft, me: String, audience: String): BackSend {
         val caption = withMentions(d.caption, d.pieces); val color = d.paint.first().hex()
-        val post = d.postId; val uri = d.media; val v = d.film; val cut = d.cut; val app = context.applicationContext
+        val post = d.postId; val uri = d.media; val song = d.song; val v = d.film; val cut = d.cut; val app = context.applicationContext
         if (d.isFilm && uri != null && v != null && cut != null) {
             val things = if (d.pieces.isEmpty() && d.inks.isEmpty()) null else picture(over)
             val zoom = d.zoom; val turn = d.turn; val at = d.at; val paint = d.paint
@@ -235,7 +235,7 @@ internal class Making {
         return back(me) { progress ->
             progress(0.2f)
             val a = address ?: Repo.uploadPhoto(me, bytes, gif).also { address = it }
-            progress(0.8f); Repo.postStory(me, a, caption, color, audience, postId = post)
+            progress(0.8f); Repo.postStory(me, a, caption, color, audience, postId = post, song = song)
         }
     }
 }
@@ -269,9 +269,11 @@ private fun PicturePage(
     BackHandler(under != Under.Share || taking != null) { if (taking != null) taking = null else under = Under.Share }
     // a post stands chosen from the start, so its looks are in sight
     LaunchedEffect(d.media) { chosen = if (d.media == null) d.pieces.singleOrNull()?.takeIf { it.post != null } else null; under = Under.Share }
-    val tools = if (d.moving) listOf(StoryTool(PorchIcons.Photo, "Another photo") { onGallery() }) else listOfNotNull(
+    var music by remember { mutableStateOf(false) }
+    val tools = if (d.moving) listOf(StoryTool(PorchIcons.Photo, "Another photo") { onGallery() }, StoryTool(PorchIcons.Music, "Song") { music = true }) else listOfNotNull(
         StoryTool(PorchIcons.Text, "Text") { chosen = null; onWrite(d.add { StoryPiece(it) }) },
         StoryTool(PorchIcons.Smile, "Stickers") { chosen = null; stickers = true },
+        if (!d.isFilm) StoryTool(PorchIcons.Music, "Song") { chosen = null; music = true } else null,
         StoryTool(PorchIcons.Palette, "Background") { chosen = null; under = Under.Ground },
         StoryTool(PorchIcons.Draw, "Draw") { chosen = null; under = Under.Draw },
         if (d.isFilm && d.film != null) StoryTool(PorchIcons.Cut, "Trim") { chosen = null; under = Under.Trim } else null,
@@ -295,6 +297,7 @@ private fun PicturePage(
                     if (under == Under.Share) {
                         RoundTool(PorchIcons.Back, "Back", Modifier.align(Alignment.TopStart).padding(Space.md), onClick = onLeave)
                         if (!busy) ToolColumn(tools, Modifier.align(Alignment.TopEnd).padding(Space.md))
+                        d.song?.let { s -> com.porch.app.ui.components.SongSign(s, { music = true }, Modifier.align(Alignment.TopStart).padding(start = Space.md, top = 72.dp), sound = false) }
                         chosen?.let { c -> Row(Modifier.align(Alignment.BottomCenter).padding(bottom = Space.lg), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
                             c.post?.let { post ->
                                 DarkPill(PorchIcons.Palette, "Look: ${lookOf(c).label}") { nextLook(c) }
@@ -319,8 +322,21 @@ private fun PicturePage(
             ShareBar(page, audience, onAudience, ready = d.started && (!d.isFilm || d.cut != null), busy) { chosen = null; onShare() }
         }
     }
+    if (music) StorySongSheet(d) { music = false }
     asking?.let { kind -> AskSign(kind, meId, { asking = null }) { text -> asking = null; new(d.add { StoryPiece(it, text, pill = kind) }) } }
     if (stickers) StoryStickers(meId, onDismiss = { stickers = false }) { s -> stickers = false; new(d.add { StoryPiece(it, sticker = s) }) }
+}
+
+/** Chooses the story's song, or shows the chosen one with another and none. */
+@Composable
+private fun StorySongSheet(d: StoryDraft, onDone: () -> Unit) {
+    var other by remember { mutableStateOf(d.song == null) }
+    val s = d.song
+    if (other || s == null) com.porch.app.ui.components.SongPicker(onPick = { d.song = it }, onDismiss = onDone)
+    else com.porch.app.ui.components.PorchSheet("Song", onDismiss = onDone) { close ->
+        com.porch.app.ui.components.SongCard(s, "maker/${s.id}", Modifier.padding(horizontal = Space.lg)) { close { d.song = null } }
+        androidx.compose.material3.TextButton({ other = true }, Modifier.fillMaxWidth().padding(Space.md)) { Text("Choose another song") }
+    }
 }
 
 /** The room the caption and the share bar take under the picture. */
@@ -339,7 +355,7 @@ internal fun rememberKeep(onKeep: () -> Unit): () -> Unit {
 
 /** Just words on a colour. They stay words (a small, quick story); [onDecorate] turns them into a picture. */
 @Composable
-private fun WordsPage(words: String, onWords: (String) -> Unit, bg: String, onBg: (String) -> Unit, onLeave: () -> Unit, onDecorate: () -> Unit, bar: @Composable () -> Unit) = Column(Modifier.fillMaxSize().imePadding()) {
+private fun WordsPage(d: StoryDraft, words: String, onWords: (String) -> Unit, bg: String, onBg: (String) -> Unit, onLeave: () -> Unit, onDecorate: () -> Unit, bar: @Composable () -> Unit) = Column(Modifier.fillMaxSize().imePadding()) {
     Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = Space.sm).padding(top = Space.sm).clip(RoundedCornerShape(18.dp)).background(hexColor(bg)), contentAlignment = Alignment.Center) {
         val focus = remember { FocusRequester() }
         LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
@@ -355,8 +371,13 @@ private fun WordsPage(words: String, onWords: (String) -> Unit, bg: String, onBg
                 }
             })
         RoundTool(PorchIcons.Back, "Back", Modifier.align(Alignment.TopStart).padding(Space.md), onClick = onLeave)
-        Box(Modifier.align(Alignment.TopEnd).padding(Space.md)) { DarkPill(PorchIcons.Sparkles, "Fonts & stickers", onDecorate) }
-        if (words.length > 150) Text("${200 - words.length}", color = Color.White.copy(alpha = 0.8f), style = MaterialTheme.typography.labelLarge, modifier = Modifier.align(Alignment.TopEnd).padding(top = 72.dp, end = Space.lg))
+        var music by remember { mutableStateOf(false) }
+        Column(Modifier.align(Alignment.TopEnd).padding(Space.md), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            DarkPill(PorchIcons.Sparkles, "Fonts & stickers", onDecorate)
+            d.song?.let { s -> com.porch.app.ui.components.SongSign(s, { music = true }, sound = false) } ?: DarkPill(PorchIcons.Music, "Song") { music = true }
+        }
+        if (music) StorySongSheet(d) { music = false }
+        if (words.length > 150) Text("${200 - words.length}", color = Color.White.copy(alpha = 0.8f), style = MaterialTheme.typography.labelLarge, modifier = Modifier.align(Alignment.TopEnd).padding(top = 124.dp, end = Space.lg))
         Row(Modifier.align(Alignment.BottomCenter).horizontalScroll(rememberScrollState()).padding(Space.md), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             STORY_COLORS.forEach { c -> ColorDot(hexColor(c), c == bg) { onBg(c) } }
         }

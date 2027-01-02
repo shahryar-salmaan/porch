@@ -982,6 +982,7 @@ private fun PostPhoto(url: String, fixedRatio: Float? = null, onShape: (Float) -
 
 @Composable
 private fun PostExtras(post: FeedPost, onOpenProfile: (String) -> Unit) {
+    post.song?.let { SongCard(it, "post/${post.id}", Modifier.padding(top = 6.dp)) }
     val feeling = post.feeling?.takeIf { it.isNotBlank() }
     val place = post.location?.takeIf { it.isNotBlank() }
     if (feeling == null && place == null && post.tagged.isEmpty()) return

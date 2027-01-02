@@ -1753,7 +1753,7 @@ function StoryThumb({ storyRef, sent, meId }) {
   };
   return (
     <>
-      {over !== null ? <button type="button" className={`story-over ${busy ? 'busy' : ''}`} onClick={show}><Icon name="clock" size={14} /><span className="ellipsis">{over || t('storyEnded')}</span></button>
+      {over !== null ? <button type="button" className={`story-ended ${busy ? 'busy' : ''}`} onClick={show}><Icon name="clock" size={14} /><span className="ellipsis">{over || t('storyEnded')}</span></button>
         : <button type="button" className={`story-thumb ${busy ? 'busy' : ''}`} aria-label={t('openStory')} onClick={show}
         style={storyRef.image_url ? undefined : { background: storyRef.bg || '#333' }}>
         {storyRef.image_url ? <img src={storyRef.image_url} alt="" loading="lazy" /> : <span>{storyRef.text}</span>}

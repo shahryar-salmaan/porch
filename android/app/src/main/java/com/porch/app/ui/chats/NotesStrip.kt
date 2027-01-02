@@ -107,11 +107,11 @@ fun NotesStrip(me: Profile, chats: List<ChatSummary>, active: Map<String, String
         horizontalArrangement = Arrangement.spacedBy(Space.xs),
     ) {
         item(key = "me") {
-            StripItem(me.avatarUrl, me.displayName, "Your note", mine?.body ?: "Add a note", faint = mine == null, online = false) { editing = true }
+            StripItem(me.avatarUrl, me.displayName, "Your note", mine?.let(::noteWords) ?: "Add a note", faint = mine == null, online = false, song = mine?.song) { editing = true }
         }
         items(others, key = { "n" + it.profileId }) { n ->
             val p = n.profile!!
-            StripItem(p.avatarUrl, p.displayName, p.displayName.substringBefore(' '), n.body, faint = false,
+            StripItem(p.avatarUrl, p.displayName, p.displayName.substringBefore(' '), noteWords(n), faint = false, song = n.song,
                 online = active[p.id].let { s -> s == "online" || s == "playing" }) { viewing = n }
         }
         items(awake, key = { "a" + it.id }) { c ->
@@ -124,7 +124,7 @@ fun NotesStrip(me: Profile, chats: List<ChatSummary>, active: Map<String, String
 }
 
 @Composable
-private fun StripItem(avatar: String?, name: String, label: String, note: String?, faint: Boolean, online: Boolean, onClick: () -> Unit) {
+private fun StripItem(avatar: String?, name: String, label: String, note: String?, faint: Boolean, online: Boolean, song: com.porch.app.data.Song? = null, onClick: () -> Unit) {
     Column(
         Modifier.width(76.dp).clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -140,12 +140,14 @@ private fun StripItem(avatar: String?, name: String, label: String, note: String
                 color = MaterialTheme.colorScheme.surfaceContainerHighest,
                 modifier = Modifier.widthIn(max = 76.dp),
             ) {
-                Text(
-                    note, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
-                    fontSize = 11.sp, lineHeight = 13.sp,
-                    color = if (faint) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                )
+                Row(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (song != null) Icon(PorchIcons.Music, "With a song", Modifier.padding(end = 3.dp).size(11.dp), tint = MaterialTheme.colorScheme.onSurface)
+                    Text(
+                        note, maxLines = if (song != null) 1 else 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
+                        fontSize = 11.sp, lineHeight = 13.sp,
+                        color = if (faint) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                    )
+                }
             }
         }
         Spacer(Modifier.height(4.dp))
@@ -153,6 +155,9 @@ private fun StripItem(avatar: String?, name: String, label: String, note: String
             color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
+
+/** A note's words; with only a song, its title. */
+internal fun noteWords(n: Note) = if (com.porch.app.data.Songs.only(n.body, n.song)) n.song!!.title else n.body
 
 /** "3h ago" for a note, or how long is left of your own. */
 private fun hoursLeft(expiresAt: String): String? = runCatching {
@@ -185,7 +190,9 @@ private fun NoteSheet(busy: Boolean, onDismiss: () -> Unit, content: @Composable
 @Composable
 private fun MyNoteDialog(me: Profile, note: Note?, onDone: () -> Unit) {
     val scope = rememberCoroutineScope()
-    var body by remember { mutableStateOf(note?.body ?: "") }
+    var body by remember { mutableStateOf(note?.takeIf { !com.porch.app.data.Songs.only(it.body, it.song) }?.body ?: "") }
+    var song by remember { mutableStateOf(note?.song) }
+    var picking by remember { mutableStateOf(false) }
     var audience by remember { mutableStateOf(note?.audience ?: if (me.isPage) "everyone" else "friends") }
     var busy by remember { mutableStateOf(false) }
     fun run(done: String, block: suspend () -> Unit) {
@@ -195,13 +202,14 @@ private fun MyNoteDialog(me: Profile, note: Note?, onDone: () -> Unit) {
     }
     NoteSheet(busy, onDone) {
         MyNoteBody(me, note, body, { body = it.replace('\n', ' ').take(NOTE_MAX) }, audience, { audience = it }, busy,
-            onShare = { run("Note shared") { Repo.saveNote(me.id, body, audience) } }, onDelete = { run("Note deleted") { if (com.porch.app.data.ViewAs.on) Repo.ownerRemoveNote(me.id) else Repo.deleteNote(me.id) } })
+            onShare = { run("Note shared") { Repo.saveNote(me.id, body, audience, song) } }, onDelete = { run("Note deleted") { if (com.porch.app.data.ViewAs.on) Repo.ownerRemoveNote(me.id) else Repo.deleteNote(me.id) } }, song = song, onSong = { if (it) picking = true else song = null })
     }
+    if (picking) com.porch.app.ui.components.SongPicker(onPick = { song = it }, onDismiss = { picking = false })
 }
 
 /** You write right inside the bubble, over your own picture: what you see is what friends see. */
 @Composable
-internal fun MyNoteBody(me: Profile, note: Note?, body: String, onBody: (String) -> Unit, audience: String, onAudience: (String) -> Unit, busy: Boolean, onShare: () -> Unit, onDelete: () -> Unit) {
+internal fun MyNoteBody(me: Profile, note: Note?, body: String, onBody: (String) -> Unit, audience: String, onAudience: (String) -> Unit, busy: Boolean, onShare: () -> Unit, onDelete: () -> Unit, song: com.porch.app.data.Song? = null, onSong: (Boolean) -> Unit = {}) {
     val style = MaterialTheme.typography.titleMedium.copy(textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurface)
     Column(Modifier.fillMaxWidth().padding(horizontal = Space.xl).padding(bottom = Space.lg), horizontalAlignment = Alignment.CenterHorizontally) {
         Text("Your note", style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold))
@@ -220,6 +228,11 @@ internal fun MyNoteBody(me: Profile, note: Note?, body: String, onBody: (String)
         }
         Avatar(me.avatarUrl, me.displayName, 96.dp, id = me.id)
         Text("${body.length}/$NOTE_MAX", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = Space.sm))
+        if (song != null) com.porch.app.ui.components.SongCard(song, "mynote/${song.id}", Modifier.padding(top = Space.md)) { onSong(false) }
+        else Row(Modifier.padding(top = Space.md).clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.surfaceContainerHigh).clickable(enabled = !busy) { onSong(true) }.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(PorchIcons.Music, null, Modifier.size(16.dp))
+            Text("Add a song", Modifier.padding(start = 8.dp), style = MaterialTheme.typography.labelLarge)
+        }
         if (!me.isPage) Row(Modifier.fillMaxWidth().padding(top = Space.lg), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
             listOf(Triple("friends", "Friends", PorchIcons.People), Triple("everyone", "Everyone", PorchIcons.Globe)).forEach { (key, name, icon) ->
                 val on = key == audience
@@ -232,7 +245,7 @@ internal fun MyNoteBody(me: Profile, note: Note?, body: String, onBody: (String)
                 }
             }
         }
-        DialogConfirm(onShare, Modifier.fillMaxWidth().padding(top = Space.md), enabled = !busy && body.isNotBlank() && (body.trim() != note?.body || audience != note.audience)) {
+        DialogConfirm(onShare, Modifier.fillMaxWidth().padding(top = Space.md), enabled = !busy && (body.isNotBlank() || song != null) && (note == null || body.trim() != note.body && !(body.isBlank() && com.porch.app.data.Songs.only(note.body, note.song)) || audience != note.audience || song?.id != note.song?.id)) {
             Text(if (note == null) "Share note" else "Save changes")
         }
         if (note != null) TextButton(onClick = onDelete, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("Delete note", color = MaterialTheme.colorScheme.error) }
@@ -276,7 +289,7 @@ internal fun FriendNoteBody(p: Profile, note: Note, reply: String, onReply: (Str
     val first = p.displayName.substringBefore(' ')
     Column(Modifier.fillMaxWidth().padding(horizontal = Space.lg).padding(bottom = Space.lg), horizontalAlignment = Alignment.CenterHorizontally) {
         Spacer(Modifier.height(Space.sm))
-        NoteBubble { Text(note.body, style = MaterialTheme.typography.titleLarge.copy(fontSize = 20.sp, lineHeight = 27.sp), fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center) }
+        NoteBubble { Text(noteWords(note), style = MaterialTheme.typography.titleLarge.copy(fontSize = 20.sp, lineHeight = 27.sp), fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center) }
         // the picture opens the chat (the owner's wish); the small sign on it says so
         Box(Modifier.pictureTap(104.dp, "Open chat with $first") { if (!busy) onMessage() }) {
             Avatar(p.avatarUrl, p.displayName, 104.dp, id = p.id)
@@ -288,6 +301,7 @@ internal fun FriendNoteBody(p: Profile, note: Note, reply: String, onReply: (Str
         com.porch.app.ui.components.NameLine(p.displayName, p.verified, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), of = p.id)
         val ago = com.porch.app.ui.components.timeAgo(note.createdAt)
         Text(listOf("@${p.username}", ago).filter { it.isNotBlank() }.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        note.song?.let { com.porch.app.ui.components.SongCard(it, "note/${p.id}", Modifier.padding(top = Space.md)) }
         Spacer(Modifier.height(Space.xl))
         Row(Modifier.fillMaxWidth().alpha(if (busy) 0.5f else 1f), horizontalArrangement = Arrangement.SpaceBetween) {
             listOf("❤️", "😂", "😮", "😢", "👏", "🔥").forEach { emoji ->

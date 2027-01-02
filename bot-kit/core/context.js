@@ -136,7 +136,7 @@ export class Context {
 
   /** Links to the photos in their message, or in the one they answered to; they work for ten minutes. */
   photos() {
-    const all = [...(this.message?.photos || []), ...(this.quoted?.photos || []), ...(this.message ? [] : this.post?.photos || [])];
+    const all = [...(this.message?.photos || []), this.comment?.photo, ...(this.quoted?.photos || []), this.quoted?.photo, ...(this.message ? [] : this.post?.photos || [])].filter(Boolean);
     const links = new Map();
     return Promise.all(all.map(p => {
       if (!links.has(p)) links.set(p, this.api.photoLink(p));

@@ -892,7 +892,7 @@ object Repo {
     suspend fun createPost(
         authorId: String, body: String, audience: String, photoUrls: List<String>, communityId: String?,
         feeling: String? = null, location: String? = null, quoteOf: Long? = null,
-        people: List<String> = emptyList(), tags: List<String> = emptyList(), video: VideoRef? = null,
+        people: List<String> = emptyList(), tags: List<String> = emptyList(), video: VideoRef? = null, song: Song? = null,
     ): Long {
         val id = db.from("posts").insert(buildJsonObject {
             put("author_id", authorId)
@@ -905,6 +905,7 @@ object Repo {
             location?.trim()?.takeIf { it.isNotEmpty() }?.let { put("location", it.take(80)) }
             quoteOf?.let { put("quote_of", it) }
             video?.let { put("video", it.toJson()) }
+            song?.let { put("song", it.toJson()) }
         }) { select(Columns.raw("id")) }.decodeSingle<IdOnly>().id
         if (audience == "custom") setPostOptions(id, people = people)
         if (tags.isNotEmpty()) tagPeople(id, tags)
@@ -1997,12 +1998,13 @@ object Repo {
         else db.from("story_reactions").upsert(buildJsonObject { put("story_id", storyId); put("profile_id", me); put("emoji", emoji) }) { onConflict = "story_id,profile_id" }
     }
 
-    suspend fun postStory(me: String, imageUrl: String?, text: String, bg: String, audience: String, video: VideoRef? = null, postId: Long? = null) {
+    suspend fun postStory(me: String, imageUrl: String?, text: String, bg: String, audience: String, video: VideoRef? = null, postId: Long? = null, song: Song? = null) {
         db.from("stories").insert(buildJsonObject {
             put("profile_id", me); put("image_url", imageUrl); put("text_body", text.trim().take(200))
             put("bg", bg); put("audience", audience)
             if (video != null) put("video", video.toJson())
             if (postId != null) put("post_id", postId)
+            if (song != null) put("song", song.toJson())
         })
     }
 
@@ -2017,7 +2019,7 @@ object Repo {
     suspend fun notes(): List<Note> {
         val now = java.time.Instant.now()
         return db.from("notes")
-            .select(Columns.raw("profile_id, body, audience, created_at, expires_at, profile:profiles(id, username, display_name, avatar_url, verified)")) {
+            .select(Columns.raw("profile_id, body, audience, created_at, expires_at, song, profile:profiles(id, username, display_name, avatar_url, verified)")) {
                 order("created_at", Order.DESCENDING)
             }
             .decodeList<Note>()
@@ -2027,9 +2029,10 @@ object Repo {
     /** Notes of bots you follow or made, which are nobody's friends (database update 210). */
     suspend fun botNotes(): List<Note> = rpcList("bot_notes")
 
-    suspend fun saveNote(me: String, body: String, audience: String) {
+    suspend fun saveNote(me: String, body: String, audience: String, song: Song? = null) {
         db.from("notes").upsert(buildJsonObject {
             put("profile_id", me); put("body", body.trim().take(60)); put("audience", audience)
+            put("song", song?.toJson() ?: JsonNull)
         }) { onConflict = "profile_id" }
     }
 

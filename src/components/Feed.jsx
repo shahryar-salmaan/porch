@@ -1,3 +1,4 @@
+import { SongCard, SongPicker } from './Song.jsx';
 import { takeShared } from '../lib/shared.js';
 import { GenderQuestion } from './ReportProblem.jsx';
 import { newOnFirstPage } from '../lib/newPosts.js';
@@ -141,6 +142,7 @@ export function Composer({ communityId = null }) {
   const [extra, setExtra] = useState(null); // null | 'feeling' | 'location' | 'tag' | 'custom'
   const [feeling, setFeeling] = useState('');
   const [location, setLocation] = useState('');
+  const [song, setSong] = useState(null);
   const [tagged, setTagged] = useState([]);
   const [custom, setCustom] = useState([]);
   const [pollOn, setPollOn] = useState(false); // the post is a poll
@@ -153,7 +155,7 @@ export function Composer({ communityId = null }) {
   const plain = !communityId && !me.is_page;
   // Closed, the composer is one quiet line ("What's new?"); it opens when you start.
   const [focused, setFocused] = useState(false);
-  const open = Boolean(focused || text || file || extra || quote || feeling || location || tagged.length || pollOn);
+  const open = Boolean(focused || text || file || extra || quote || feeling || location || song || tagged.length || pollOn);
 
   // It closes when you press or move somewhere else, not because the cursor left the words: pressing the photo button,
   // an empty spot in the box or opening the file window takes the cursor away too.
@@ -181,7 +183,7 @@ export function Composer({ communityId = null }) {
 
   const left = POST_MAX - text.length;
   const pollChoices = pollOpts.map((o) => o.trim()).filter(Boolean);
-  const canPost = !busy && left >= 0 && (text.trim().length > 0 || file || quote) && !(audience === 'custom' && custom.length === 0)
+  const canPost = !busy && left >= 0 && (text.trim().length > 0 || file || song || quote) && !(audience === 'custom' && custom.length === 0)
     && (!pollOn || (text.trim().length > 0 && pollChoices.length >= 2));
 
   function clearQuote() {
@@ -202,6 +204,7 @@ export function Composer({ communityId = null }) {
       };
       if (feeling.trim()) row.feeling = feeling.trim().slice(0, 60);
       if (location.trim()) row.location = location.trim().slice(0, 80);
+      if (song) row.song = song;
       if (quote) row.quote_of = quote;
       const { data, error: err } = await supabase.from('posts').insert(row).select('id').single();
       if (err) throw err;
@@ -223,7 +226,7 @@ export function Composer({ communityId = null }) {
         }
       }
       window.dispatchEvent(new CustomEvent('porch-posted', { detail: { id: data.id, group: communityId } }));   // the list below shows it at once
-      setText(''); setFile(null); setFeeling(''); setLocation(''); setTagged([]); setCustom([]); setExtra(null);
+      setText(''); setFile(null); setFeeling(''); setLocation(''); setSong(null); setTagged([]); setCustom([]); setExtra(null);
       setPollOn(false); setPollOpts(['', '']); setPollDays(1); setPollMulti(false);
       clearQuote();
       if (fileInput.current) fileInput.current.value = '';
@@ -287,6 +290,8 @@ export function Composer({ communityId = null }) {
       {extra === 'location' && (
         <PlacePicker profile={me.id} value={location} onPick={(name) => { setLocation(name); setExtra(null); }} />
       )}
+      {extra === 'song' && <SongPicker onPick={(s) => { setSong(s); setExtra(null); }} />}
+      {song && extra !== 'song' && <SongCard song={song} id="compose" onRemove={() => setSong(null)} />}
       {pollOn && (
         <div className="poll-edit">
           {pollOpts.map((o, i) => (
@@ -342,6 +347,9 @@ export function Composer({ communityId = null }) {
           )}
           <button type="button" className={`icon-btn tool-red ${extra === 'location' || location ? 'on' : ''}`} title={t('addLocation')} aria-label={t('addLocation')} onClick={() => setExtra(extra === 'location' ? null : 'location')}>
             <Icon name="pin" size={22} />
+          </button>
+          <button type="button" className={`icon-btn tool-pink ${extra === 'song' || song ? 'on' : ''}`} title={t('songAdd')} aria-label={t('songAdd')} onClick={() => setExtra(extra === 'song' ? null : 'song')}>
+            <Icon name="music" size={22} />
           </button>
         </div>
         <div className="row tight">

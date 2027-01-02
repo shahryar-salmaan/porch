@@ -256,7 +256,7 @@ A bot may comment and react where someone called it in the last week, under its 
 
 ### bot_get_post
 
-`p_post`. The post with its newest 30 comments, in the same shape as in `bot_updates`.
+`p_post`. The post with its newest 30 comments, in the same shape as in `bot_updates`. A comment with a picture also has `photo`, its address.
 
 ### bot_people
 

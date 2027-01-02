@@ -7,11 +7,11 @@ Everything is checked by the database, not by the app, so hiding a button never 
 | --- | --- | --- |
 | **Owner** | `owner` | Everything, also what is listed under "Only the owner". Only one |
 | **Operations Director** | `admin` | Almost everything: bans, appeals, verified ticks, bots, staff (not other Operations Directors), email addresses, the audit log, messages to everyone |
-| **Head of Trust & Safety** | `safety` | All a Trust & Safety Officer does, and banning for good |
-| **Trust & Safety Officer** | `moderator` | Reports; removing posts, comments, stories and reported messages; limits; suspending up to 30 days |
+| **Head of Trust & Safety** | `safety` | All a Trust & Safety Coordinator does, and banning for good |
+| **Trust & Safety Coordinator** | `moderator` | Reports; removing posts, comments, stories and reported messages; limits; suspending up to 30 days |
 | **Integrity Manager** | `reviewer` | Verified tick requests and appeals together, for a small team |
-| **Verification Officer** | `verifier` | Verified tick requests, the recheck list, messages as Porch. Never sees ID pictures |
-| **Appeals Officer** | `appeals` | Appeals, messages as Porch |
+| **Verification Coordinator** | `verifier` | Verified tick requests, the recheck list, messages as Porch. Never sees ID pictures |
+| **Appeals Coordinator** | `appeals` | Appeals, messages as Porch |
 | **Communications Manager** | `community` | Messages to everyone, how much a post or person shows in For You, reading reports |
 | **Bot Platform Manager** | `bots` | Watches over bots: what each one does, pausing it, what it may do; reading reports |
 | **Support Specialist** | `support` | Looks people up, reads reports, answers problem reports |
@@ -19,7 +19,7 @@ Everything is checked by the database, not by the app, so hiding a button never 
 Further down, "moderator" and "admin" mean these roles.
 
 **Single powers (database updates 146 and 194).** The owner can give one person a power beside their role, or take one away:
-Staff → tap the person → *Choose what they may do* (on the website: *What they may do*). For example a Trust & Safety Officer who
+Staff → tap the person → *Choose what they may do* (on the website: *What they may do*). For example a Trust & Safety Coordinator who
 can't remove stories, or one who can suspend for a week at most. Changing someone's role starts again with the usual powers of
 the new one. Only choosing staff comes only with the Operations Director role.
 
