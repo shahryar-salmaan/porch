@@ -53,10 +53,21 @@ import kotlinx.coroutines.launch
 // The top of a post (the owner's wish, 1 Jan 2027): name, username and time in one line, the words right under it beside the
 // picture, and a small + on the picture to follow. In functions of their own, because PostCard must not grow.
 
+/** The picture beside a post, and the room between it and the words. */
+internal val POST_PICTURE = 38.dp
+internal val POST_GAP = 10.dp
+
+/** A photo, and what stands under it, starts at the left edge under the picture (the owner's wish, 2 Jan 2027: the empty strip there was too much). */
+internal fun Modifier.fromTheEdge(yes: Boolean) = if (!yes) this else layout { part, room ->
+    val more = (POST_PICTURE + POST_GAP).roundToPx()
+    val p = part.measure(room.copy(minWidth = 0, maxWidth = room.maxWidth + more))
+    layout(room.maxWidth, p.height) { p.place(-more, 0) }
+}
+
 /** The picture with the + on it. Following can be taken back from the short message, because the + is easily touched. */
 @Composable
 internal fun PostPicture(post: FeedPost, me: String, canFollow: Boolean, followsMe: Boolean, onFollowed: () -> Unit, onOpenProfile: (String) -> Unit) = Box {
-    Avatar(post.authorAvatar, post.authorName, 42.dp, Modifier.pictureTap(42.dp) { onOpenProfile(post.authorUsername) }, id = post.authorId)
+    Avatar(post.authorAvatar, post.authorName, POST_PICTURE, Modifier.pictureTap(POST_PICTURE) { onOpenProfile(post.authorUsername) }, id = post.authorId)
     // built only where it was ever there: most posts are from people already followed
     val could = remember(post.id) { booleanArrayOf(false) }
     if (canFollow) could[0] = true
