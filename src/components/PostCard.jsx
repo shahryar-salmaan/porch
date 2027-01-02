@@ -300,11 +300,6 @@ export default function PostCard({ post, pinned, onPin, onChanged, startOpen = f
           <ProfileLink profile={post.author}>
             <Avatar profile={post.author} size={38} />
           </ProfileLink>
-          {canFollow && !mine && (
-            <button type="button" className="follow-plus" disabled={following} onClick={follow} title={t(followsMe ? 'followBack' : 'follow')} aria-label={`${t(followsMe ? 'followBack' : 'follow')}: ${post.author.display_name}`}>
-              <span><Icon name="plus" size={12} strokeWidth={3} /></span>
-            </button>
-          )}
         </div>
         <div className="grow">
           <div className="post-head">
@@ -329,6 +324,11 @@ export default function PostCard({ post, pinned, onPin, onChanged, startOpen = f
                 {post.hidden && mine && <span title={t('hiddenFromProfile')}><Icon name="eye" size={13} /></span>}
               </div>
             </div>
+            {canFollow && !mine && (
+              <button type="button" className="follow-sign" disabled={following} onClick={follow} title={t(followsMe ? 'followBack' : 'follow')} aria-label={`${t(followsMe ? 'followBack' : 'follow')}: ${post.author.display_name}`}>
+                <Icon name="addPerson" size={19} />
+              </button>
+            )}
             <div className="menu-wrap" ref={menuRef}>
               <button className="icon-btn" aria-label={t('postOptions')} onClick={() => setMenu(!menu)}><Icon name="more" size={20} /></button>
               {menu && (

@@ -562,10 +562,10 @@ fun PostCard(
             post.repostedBy?.let { who -> WhyHere(PorchIcons.Repost, if (who.id == me.id) "You reposted" else "${who.displayName} reposted") }
             if (group != null) InGroup(group)
             Row {
-            PostPicture(post, me.id, canFollow && !mine, followsMe, onFollowed, onOpenProfile)
+            PostPicture(post, onOpenProfile)
             Spacer(Modifier.width(POST_GAP))
             Column(Modifier.weight(1f)) {
-                PostTop(post, mine, post.editedAt != null || editedBody != null, onOpenProfile, onHistory = { showHistory = true }, onMenu = { menu = true }) {
+                PostTop(post, me.id, mine, post.editedAt != null || editedBody != null, canFollow && !mine, followsMe, onFollowed, onOpenProfile, onHistory = { showHistory = true }, onMenu = { menu = true }) {
                     if (menu) PostMenuSheet(post, pinned = pinned, onDismiss = { menu = false }, actions = PostMenuActions(
                         onCoins = { gifting = true }.takeIf { if (mine) gifts > 0 else !post.authorIsBot },
                         onCollection = { collectionOpen = true }.takeIf { bookmarkId != null },

@@ -1,10 +1,8 @@
 package com.porch.app.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -12,11 +10,9 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -28,8 +24,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
@@ -52,7 +46,7 @@ import com.porch.app.ui.theme.Space
 import kotlinx.coroutines.launch
 
 // The top of a post (the owner's wish, 1 Jan 2027): name, username and time in one line, the words right under it beside the
-// picture, and a small + on the picture to follow. In functions of their own, because PostCard must not grow.
+// picture, and a quiet sign beside the dots to follow. In functions of their own, because PostCard must not grow.
 
 /** The picture beside a post, and the room between it and the words. */
 internal val POST_PICTURE = 38.dp
@@ -65,24 +59,31 @@ internal fun Modifier.fromTheEdge(yes: Boolean) = if (!yes) this else layout { p
     layout(room.maxWidth, p.height) { p.place(-more, 0) }
 }
 
-/** The picture with the + on it. Following can be taken back from the short message, because the + is easily touched. */
+/** Nothing lies on the picture: a + there looked like a sticker on a face and covered frames from the shop (the owner's wish, 2 Jan 2027). */
 @Composable
-internal fun PostPicture(post: FeedPost, me: String, canFollow: Boolean, followsMe: Boolean, onFollowed: () -> Unit, onOpenProfile: (String) -> Unit) = Box {
+internal fun PostPicture(post: FeedPost, onOpenProfile: (String) -> Unit) =
     Avatar(post.authorAvatar, post.authorName, POST_PICTURE, Modifier.pictureTap(POST_PICTURE) { onOpenProfile(post.authorUsername) }, id = post.authorId)
+
+/** A quiet sign beside the dots, grey like them. Following can be taken back from the short message, because it is easily touched. */
+@Composable
+private fun FollowSign(post: FeedPost, me: String, canFollow: Boolean, followsMe: Boolean, onFollowed: () -> Unit) {
     // built only where it was ever there: most posts are from people already followed
     val could = remember(post.id) { booleanArrayOf(false) }
     if (canFollow) could[0] = true
-    if (could[0]) AnimatedVisibility(canFollow, Modifier.align(Alignment.BottomCenter).offset(y = 17.dp), enter = scaleIn(), exit = scaleOut() + fadeOut()) { FollowPlus(post, me, followsMe, onFollowed) }
+    if (could[0]) AnimatedVisibility(canFollow, enter = fadeIn(), exit = fadeOut()) { FollowButton(post, me, followsMe, onFollowed) }
 }
 
 @Composable
-private fun FollowPlus(post: FeedPost, me: String, followsMe: Boolean, onFollowed: () -> Unit) {
+private fun FollowButton(post: FeedPost, me: String, followsMe: Boolean, onFollowed: () -> Unit) {
     val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
     var busy by remember { mutableStateOf(false) }
     val name = post.authorName
-    // a bigger place for the finger than the sign itself
-    Box(Modifier.size(38.dp, 32.dp).clickable(interactionSource = null, indication = null, enabled = !busy, role = Role.Button) {
+    // a bigger place for the finger than the sign itself, without making the line higher; it ends where the place of the dots begins
+    Box(Modifier.layout { sign, _ ->
+        val p = sign.measure(Constraints.fixed(42.dp.roundToPx(), 44.dp.roundToPx())); val w = 31.dp.roundToPx(); val h = 22.dp.roundToPx()
+        layout(w, h) { p.place(-6.dp.roundToPx(), (h - p.height) / 2) }
+    }.clickable(interactionSource = null, indication = null, enabled = !busy, role = Role.Button) {
         busy = true
         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         scope.launch {
@@ -95,9 +96,7 @@ private fun FollowPlus(post: FeedPost, me: String, followsMe: Boolean, onFollowe
             busy = false
         }
     }.semantics { contentDescription = if (followsMe) "Follow $name back" else "Follow $name" }, contentAlignment = Alignment.Center) {
-        Box(Modifier.size(22.dp).clip(CircleShape).background(MaterialTheme.colorScheme.background).padding(2.dp).clip(CircleShape).background(FollowBlue), contentAlignment = Alignment.Center) {
-            Icon(if (busy) PorchIcons.Check else PorchIcons.Plus, null, Modifier.size(13.dp), tint = Color.White)
-        }
+        Icon(if (busy) PorchIcons.PersonCheck else PorchIcons.PersonPlus, null, Modifier.size(19.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -106,7 +105,7 @@ internal fun topHeight(post: FeedPost) = if (post.imageUrl != null && post.poll 
 
 /** "Name ✓ @username · 2m", and the dots at the end. Who may see it stands there only when that isn't everyone. */
 @Composable
-internal fun PostTop(post: FeedPost, mine: Boolean, edited: Boolean, onOpenProfile: (String) -> Unit, onHistory: () -> Unit, onMenu: () -> Unit, menu: @Composable () -> Unit) = Row(Modifier.fillMaxWidth().heightIn(min = topHeight(post)), verticalAlignment = Alignment.CenterVertically) {
+internal fun PostTop(post: FeedPost, me: String, mine: Boolean, edited: Boolean, canFollow: Boolean, followsMe: Boolean, onFollowed: () -> Unit, onOpenProfile: (String) -> Unit, onHistory: () -> Unit, onMenu: () -> Unit, menu: @Composable () -> Unit) = Row(Modifier.fillMaxWidth().heightIn(min = topHeight(post)), verticalAlignment = Alignment.CenterVertically) {
     val soft = MaterialTheme.colorScheme.onSurfaceVariant
     val small = MaterialTheme.typography.bodyMedium
     WhoLine(Modifier.weight(1f),
@@ -123,6 +122,7 @@ internal fun PostTop(post: FeedPost, mine: Boolean, edited: Boolean, onOpenProfi
                 if (mine && post.hiddenFromProfile) Icon(PorchIcons.Hide, "Hidden from your profile", Modifier.padding(start = 6.dp).size(14.dp), tint = soft)
             }
         })
+    FollowSign(post, me, canFollow, followsMe, onFollowed)
     // as high as the line, though the finger has the usual room, and the dots end where the photo does
     Box(Modifier.padding(start = 4.dp).layout { dots, room ->
         val p = dots.measure(Constraints()); val w = 26.dp.roundToPx(); val h = 22.dp.roundToPx()
