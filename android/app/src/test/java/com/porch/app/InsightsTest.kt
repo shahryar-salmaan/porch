@@ -83,7 +83,7 @@ class InsightsTest {
                 com.porch.app.ui.settings.BotLine(b) {}
                 com.porch.app.ui.settings.BotLine(b.copy(id = "2", pausedAt = later, pauseReason = "Too many messages", profile = b.profile?.copy(username = "quiz_bot", name = "Quiz Bot"))) {}
             }
-            com.porch.app.ui.components.SheetBody("Weather Bot", "@weather_bot") { com.porch.app.ui.settings.BotChoices(b, false, {}, {}, {}, {}) }
+            com.porch.app.ui.components.SheetBody("Weather Bot", "@weather_bot") { com.porch.app.ui.settings.BotChoices(b, false, {}, {}, {}, {}) { com.porch.app.ui.settings.BotAppSwitches(setOf("tasks", "calendar")) { _, _ -> } } }
         } } }
         shot("own-bot-key", true) { com.porch.app.ui.settings.KeyDialog(com.porch.app.data.BotKey("weather_bot", "porchbot_example")) {} }
     }

@@ -147,3 +147,6 @@ everyone can see and can leave them, remove them, or stop that person from posti
 reported messages or who reported, can't suspend or ban, and can't touch staff or official profiles. How many reports it may
 answer a day is a rule (Bots → "Reports your staff bot can answer a day"). Everything it does is in the audit log under its
 own name, and the owner can undo it there.
+
+Since update 207 it also knows who is on the team, how much each person did (kinds of actions and how many, never about whom) and
+what is waiting, so it can tell the owner and help the staff find their way.

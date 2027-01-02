@@ -2784,6 +2784,7 @@ button.set-row .ms-dot { margin: 0 20px; }
 .bot-card > .error { margin: 0 14px 12px; }
 .bot-head { display: flex; align-items: center; gap: 14px; padding: 14px; color: var(--ink); text-decoration: none; }
 .bot-head strong { font-size: 17px; }
+.bot-own { margin: 0; padding: 0 14px 8px; font-size: 13px; color: var(--muted); }
 .bot-cans { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 14px 14px; }
 .bot-can { display: inline-flex; align-items: center; gap: 5px; border: 0; border-radius: 999px; padding: 5px 11px; font: inherit; font-size: 13px; font-weight: 600; color: var(--muted); background: color-mix(in srgb, var(--ink) 7%, transparent); }
 .bot-can.yes { color: #1f9d55; background: color-mix(in srgb, #1f9d55 14%, transparent); }

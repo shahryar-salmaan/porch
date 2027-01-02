@@ -48,6 +48,9 @@ object OwnBots {
     suspend fun newKey(b: OwnBot): BotKey = BotKey(b.profile?.username.orEmpty(), db.rpc("new_bot_secret", buildJsonObject { put("p_bot", b.id) }).decodeAs<String>())
     /** [what]: "post" on its profile, or "read" the public feed. */
     suspend fun askFor(id: String, what: String, note: String) { db.rpc("request_bot_access", buildJsonObject { put("p_bot", id); put("p_what", what); put("p_note", note) }) }
+    /** Which of your own apps this bot may use (update 206): notes, tasks, calendar, wallet. Null when Porch can't say. */
+    suspend fun apps(id: String): Set<String>? = attempt { db.rpc("my_bot_apps", buildJsonObject { put("p_bot", id) }).decodeAs<List<String>>().toSet() }.getOrNull()
+    suspend fun letUse(id: String, app: String, on: Boolean) { db.rpc("set_bot_app", buildJsonObject { put("p_bot", id); put("p_app", app); put("p_on", on) }) }
     suspend fun delete(id: String) { db.rpc("delete_bot", buildJsonObject { put("p_bot", id) }) }
 
     suspend fun upload(id: String, picture: ByteArray): String {

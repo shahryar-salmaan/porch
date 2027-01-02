@@ -50,8 +50,8 @@ internal fun HowToPlay(kind: String, onDismiss: () -> Unit, onFriend: () -> Unit
 
 @Composable
 internal fun WaysToPlay(kind: String, onFriend: () -> Unit, onOpen: (String) -> Unit) = Column(Modifier.fillMaxWidth()) {
-    if (!ViewAs.on && !isTable(kind)) ItemRow("Find a player", "Somebody new, no invitation needed", PorchIcons.Search, onClick = { onOpen(findId(kind)) })
+    if (!ViewAs.on) ItemRow("Find a player", "Somebody new, no invitation needed", PorchIcons.Search, onClick = { onOpen(findId(kind)) })
     ItemRow("Play a friend", if (kind == "ludo" || isTable(kind)) "Up to three friends" else "They get a message in your chat", PorchIcons.People, onClick = onFriend)
-    if (!ViewAs.on && !isTable(kind)) ItemRow("Coin match", "Both put in coins, the winner takes them all", leading = { androidx.compose.foundation.layout.Box(Modifier.padding(end = 2.dp)) { CoinMark(24.dp) } }, onClick = { onOpen("$COINS_PAGE:$kind") })
+    if (!ViewAs.on) ItemRow("Coin match", "Both put in coins, the winner takes them all", leading = { androidx.compose.foundation.layout.Box(Modifier.padding(end = 2.dp)) { CoinMark(24.dp) } }, onClick = { onOpen("$COINS_PAGE:$kind") })
     ItemRow("Play against the phone", "Works without internet too", PorchIcons.Bot, onClick = { onOpen("solo:$kind") })
 }

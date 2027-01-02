@@ -78,6 +78,7 @@ internal fun tableLine(g: TableGame, me: Int, name: (Int) -> String, rolling: Bo
     return when {
         g.status == "cancelled" -> "Game cancelled"
         g.status == "won" -> "${who(g.players.indexOf(g.winner))} won!"
+        coinsOpen(g.coins, g.coinsState, g.moves > 0) -> "First agree on the coins"
         g.kind == "snakes" -> when {
             rolling -> if (mine) "Rolling…" else "${name(g.turn)} is rolling"
             l != null && l.what == "roll" && l.by == g.turn && l.to > l.step -> "${who(l.by)} climbed up to ${l.to}!"
@@ -87,6 +88,7 @@ internal fun tableLine(g: TableGame, me: Int, name: (Int) -> String, rolling: Bo
             mine -> "Your turn, tap the dice"
             else -> "${name(g.turn)}'s turn"
         }
+        g.moves == 0 && g.coinsState == "on" && g.hand.isEmpty() -> "${name(g.turn)} begins, then you get your cards"
         mine && g.drew -> "It fits: play it or keep it"
         l?.forgot == true -> "${who(l.by)} forgot to say “Last card!”"
         l?.hit == me -> if (l.take > 0) "You draw ${l.take} and wait" else "You wait this time"
@@ -102,7 +104,7 @@ internal fun tableEnd(g: TableGame, me: Int, infos: List<LudoSeatInfo>): GameEnd
     fun seat(i: Int) = EndSeat(if (i == me) "You" else infos[i].fullName, infos[i].avatarUrl, infos[i].phone)
     val left = g.last?.what == "left"
     return GameEnd(won, if (won) "You won!" else "${infos[w].fullName} won", when { left -> if (won) "Everyone else left." else "You left the game."; g.kind == "snakes" -> if (won) "First to 100." else "First to 100. Play again?"; won -> "No cards left."; else -> "No cards left. Play again?" },
-        listOf(seat(w)) + infos.indices.filter { it != w }.map(::seat))
+        listOf(seat(w)) + infos.indices.filter { it != w }.map(::seat), if (g.coinsState == "won") (if (won) g.coins.toLong() else -g.coins.toLong()) else null)
 }
 
 /** The board or the cards, with the sounds at the end. */
@@ -161,32 +163,54 @@ fun TableScreen(id: String, onBack: () -> Unit, onOpenProfile: (String) -> Unit,
     }
     fun playAgain() { val old = s.g ?: return; again = true
         scope.launch { runCatching {
-            Repo.myTables().firstOrNull { it.kind == old.kind && it.status == "playing" && it.id != old.id && it.players.toSet() == old.players.toSet() }?.id ?: Repo.tableStart(old.kind, old.players.filter { it != me.id })
+            Repo.myTables().firstOrNull { it.kind == old.kind && it.status == "playing" && it.id != old.id && it.players.toSet() == old.players.toSet() }?.id ?: Repo.tableStart(old.kind, old.players.filter { it != me.id }).also { if (old.coins > 0) AskCoins.game = it }
         }.onSuccess { onOpenGame("table:$it") }.onFailure { AppState.toast(Errors.message(it)) }; again = false } }
     val infos = g?.players.orEmpty().map { p -> val n = if (p == me.id) "You" else people[p]?.displayName ?: "A friend"
         LudoSeatInfo(if (p == me.id) "You" else n.substringBefore(' '), people[p]?.avatarUrl, out = p in g!!.outPlayers, isMe = p == me.id, fullName = people[p]?.displayName ?: n) }
     GameEndSounds(if (g?.status != "won") null else if (g.winner == me.id) GameSound.Win else GameSound.Lose, myTurn = g?.takeIf { it.status == "playing" }?.let { it.turn == myIndex }, wait = 500)
     Scaffold(topBar = { TopAppBar(navigationIcon = { IconButton(onClick = onBack) { Icon(PorchIcons.Back, "Back") } }, title = { GameTitle(g?.let { gameName(it.kind) } ?: "Game") }, actions = {
-        if (g != null && g.players.size == 2 && !com.porch.app.data.ViewAs.on) GameChatButton { chatting = g.players.firstOrNull { it != me.id } }
+        if (g != null && !g.quick && g.players.size == 2 && !com.porch.app.data.ViewAs.on) GameChatButton { chatting = g.players.firstOrNull { it != me.id } }
         GameSoundButton()
-        if (g?.status == "playing" && me.id !in g.outPlayers) TextButton(onClick = { leaving = true }) { Text(if (g.moves == 0) "Cancel" else "Leave") }
+        if (g?.status == "playing" && me.id !in g.outPlayers) TextButton(onClick = { leaving = true }) { Text(tableOut(g, myIndex).let { if (it == LudoOut.Cancel) "Cancel" else it.button }, maxLines = 1, softWrap = false) }
         else if (g != null) TextButton(onClick = { scope.launch { runCatching { Repo.tableHide(id) }.onSuccess { AppState.toast("Removed from your games"); onBack() }.onFailure { AppState.toast(Errors.message(it)) } } }) { Text("Remove") }
     }) }) { pad ->
         Column(Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = Space.xs), horizontalAlignment = Alignment.CenterHorizontally) {
             if (g == null || myIndex < 0) { Text(error ?: "Loading…", color = MaterialTheme.colorScheme.onSurfaceVariant); return@Column }
-            TableBody(s, g, infos, myIndex, g.status == "playing" && g.turn == myIndex && !busy && !com.porch.app.data.ViewAs.on, { act(rolled = true) { Repo.snakesRoll(id) } },
+            TableBody(s, g, infos, myIndex, g.status == "playing" && g.turn == myIndex && !busy && !coinsOpen(g.coins, g.coinsState, g.moves > 0) && !com.porch.app.data.ViewAs.on, { act(rolled = true) { Repo.snakesRoll(id) } },
                 { c, color, said -> act { Repo.cardsPlay(id, c, color, said) } }, { act { Repo.cardsDraw(id) } }, { act { Repo.cardsPass(id) } })
-            if (g.status == "won") ProfileButton("Play again", ::playAgain, Modifier.padding(top = Space.md), primary = true, enabled = !again)
+            TableTalk(g, me.id, people, { tell(); scope.launch { load() } }, onOpenProfile, onOpenGame)
+            if (g.status == "won" && !g.quick) ProfileButton("Play again", ::playAgain, Modifier.padding(top = Space.md), primary = true, enabled = !again)
             val stale = g.status == "playing" && g.turn != myIndex && g.updatedAt?.let { com.porch.app.data.parseInstant(it) }?.isBefore(java.time.Instant.now().minusSeconds(12 * 3600)) == true
             if (stale) TextButton(onClick = { act { Repo.tableSkip(id) } }) { Text("Skip ${infos[g.turn].name} (no move for 12 hours)") }
         }
     }
-    GameOver(if (g == null || infos.isEmpty()) null else tableEnd(g, myIndex, infos), "Play again", ::playAgain, wait = 700, busy = again)
+    GameOver(if (g == null || infos.isEmpty()) null else tableEnd(g, myIndex, infos), if (g?.quick != true) "Play again" else if (g.coins > 0) "New Coin match" else "Play someone new",
+        { if (g?.quick == true) onOpenGame(if (g.coins > 0) COINS_PAGE else findId(g.kind)) else playAgain() }, wait = 700, busy = again)
     ChatOverGame(chatting, { chatting = null }, onOpenProfile)
-    if (leaving && g != null) PorchDialog(onDismissRequest = { leaving = false }, title = { Text(if (g.moves == 0) "Cancel this game?" else "Leave this game?") },
-        text = { Text(if (g.moves == 0) "It hasn't started yet, so nobody wins or loses." else if (g.players.size - g.outPlayers.size > 2) "The others play on without you." else "The other player wins this game.") },
-        confirmButton = { DialogConfirm(onClick = { leaving = false; scope.launch { runCatching { Repo.tableLeave(id) }.onSuccess { tell(); load() }.onFailure { AppState.toast(Errors.message(it)) } } }) { Text(if (g.moves == 0) "Cancel game" else "Leave") } },
-        dismissButton = { DialogCancel(onClick = { leaving = false }) { Text("Keep playing") } })
+    if (leaving && g != null) { val out = tableOut(g, myIndex)
+        PorchDialog(onDismissRequest = { leaving = false }, title = { Text(out.title) }, text = { Text(out.text) },
+            confirmButton = { DialogConfirm(onClick = { leaving = false; scope.launch { runCatching { Repo.tableLeave(id) }.onSuccess { tell(); load() }.onFailure { AppState.toast(Errors.message(it)) } } }) { Text(out.button) } },
+            dismissButton = { DialogCancel(onClick = { leaving = false }) { Text("Keep playing") } }) }
+}
+
+/** What going away means. With coins it is giving up once somebody rolled or played, or you saw your cards (update 204). */
+internal fun tableOut(g: TableGame, me: Int): LudoOut = when {
+    g.coinsState == "on" -> if (g.moves > 0 || g.seen && g.turn == me) LudoOut.GiveUp else LudoOut.Cancel
+    g.moves == 0 -> LudoOut.Cancel
+    else -> if (g.players.size - g.outPlayers.size > 2) LudoOut.Leave else LudoOut.Lose
+}
+
+/** Under a game of two: the coins, and with somebody new the ready-made lines and what to do afterwards. */
+@Composable
+private fun TableTalk(g: TableGame, me: String, people: Map<String, Profile>, onChanged: () -> Unit, onOpenProfile: (String) -> Unit, onOpenGame: (String) -> Unit) {
+    val them = g.players.takeIf { it.size == 2 }?.firstOrNull { it != me } ?: return
+    val playing = g.status == "playing"; val theirTurn = g.players.getOrNull(g.turn) != me
+    CoinMatchLine(g.id, g.coins, g.coinsState, g.coinsBy, g.winner, me, people[them]?.displayName ?: "A friend", can = playing && g.moves == 0 && !com.porch.app.data.ViewAs.on,
+        theirTurn = theirTurn, updatedAt = g.updatedAt, quick = g.quick, onChanged)
+    if (g.quick) {
+        QuickTalk(g.id, g.said, me, people[them], theirTurn, playing = playing && g.coinsState != "on", updatedAt = g.updatedAt, onChanged = onChanged)
+        if (!playing) AfterQuickMatch(g.kind, people[them], onOpenProfile, onOpenGame, coins = g.coins > 0)
+    }
 }
 
 /** Against the phone, without internet. Nothing is saved but the score. */

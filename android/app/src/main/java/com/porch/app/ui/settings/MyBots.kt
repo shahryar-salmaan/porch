@@ -140,7 +140,7 @@ private fun BotSheet(b: OwnBot, onDismiss: () -> Unit, onEdit: () -> Unit, onNew
     var asking by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     PorchSheet(b.profile?.name ?: "Bot", note = "@${b.profile?.username}", onDismiss = onDismiss) { close ->
-        BotChoices(b, busy, onEdit = { close(onEdit) }, onNewKey = { renew = true }, onAsk = { asking = it }, onDelete = { deleting = true })
+        BotChoices(b, busy, onEdit = { close(onEdit) }, onNewKey = { renew = true }, onAsk = { asking = it }, onDelete = { deleting = true }) { BotApps(b) }
         fun act(work: suspend () -> Unit) { busy = true; scope.launch { attempt { work() }.onSuccess { onChanged(); close {} }.onFailure { AppState.toast(OwnBots.problem(it)) }; busy = false } }
         if (renew) ConfirmDialog("Make a new key?", "The old key stops working at once. Put the new one in your bot, or it can't go on.", "New key",
             onConfirm = { renew = false; close(onNewKey) }, onDismiss = { renew = false })
@@ -157,7 +157,7 @@ private fun BotSheet(b: OwnBot, onDismiss: () -> Unit, onEdit: () -> Unit, onNew
 }
 
 @Composable
-internal fun BotChoices(b: OwnBot, busy: Boolean, onEdit: () -> Unit, onNewKey: () -> Unit, onAsk: (String) -> Unit, onDelete: () -> Unit) {
+internal fun BotChoices(b: OwnBot, busy: Boolean, onEdit: () -> Unit, onNewKey: () -> Unit, onAsk: (String) -> Unit, onDelete: () -> Unit, apps: @Composable () -> Unit = {}) {
     if (b.paused()) Text("Paused by Porch: ${b.pauseReason}", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = Space.lg, vertical = Space.sm))
     ItemRow("Edit profile", "Name, bio and photos", PorchIcons.Edit, enabled = !busy, onClick = onEdit)
     ItemRow("New key", "When you lost it, or somebody saw it", PorchIcons.Key, enabled = !busy, onClick = onNewKey)
@@ -166,7 +166,35 @@ internal fun BotChoices(b: OwnBot, busy: Boolean, onEdit: () -> Unit, onNewKey: 
         ItemRow(if (what == "post") "Post on its profile" else "Read the public feed", if (can) "${access(state)}. Tap to ask" else access(state),
             if (what == "post") PorchIcons.Plus else PorchIcons.Globe, enabled = !busy, arrow = can, onClick = { if (can) onAsk(what) })
     }
+    apps()
     ItemRow("Delete this bot", icon = PorchIcons.Trash, danger = true, enabled = !busy, arrow = false, onClick = onDelete)
+}
+
+/** Your own apps a bot can use, each only when you say so. */
+@Composable
+private fun BotApps(b: OwnBot) {
+    var on by remember(b.id) { mutableStateOf<Set<String>?>(null) }
+    var ask by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(b.id) { on = OwnBots.apps(b.id) }
+    fun set(app: String, yes: Boolean) {
+        val before = on ?: return
+        on = if (yes) before + app else before - app
+        AppState.finish { attempt { OwnBots.letUse(b.id, app, yes) }.onFailure { on = (on ?: before).let { now -> if (yes) now - app else now + app }; AppState.toast(Errors.message(it)) } }
+    }
+    on?.let { BotAppSwitches(it) { app, yes -> if (yes) ask = app else set(app, false) } }
+    ask?.let { app ->
+        val name = BOT_APPS.first { it.first == app }.second
+        ConfirmDialog("Let ${b.profile?.name ?: "your bot"} use your $name?", "It can read your $name and add to it, but never delete anything. What it reads goes to where the bot runs, and to its AI if it uses one. So do this only with a bot you trust, and keep its key secret.",
+            "Allow", danger = false, onConfirm = { ask = null; set(app, true) }, onDismiss = { ask = null })
+    }
+}
+
+internal val BOT_APPS = listOf(Triple("notes", "Notes", PorchIcons.Note), Triple("tasks", "Tasks", PorchIcons.Done), Triple("calendar", "Calendar", PorchIcons.Calendar), Triple("wallet", "Wallet", PorchIcons.Wallet))
+
+@Composable
+internal fun BotAppSwitches(on: Set<String>, onSet: (String, Boolean) -> Unit) {
+    Text("May use your own", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = Space.lg).padding(top = Space.md, bottom = Space.xs))
+    for ((key, name, icon) in BOT_APPS) ToggleRow(name, key in on, icon = icon) { onSet(key, it) }
 }
 
 @Composable

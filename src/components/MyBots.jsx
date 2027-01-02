@@ -97,6 +97,7 @@ export function MyBots() {
               {access('post', b.can_post, 'postAccess', 'askPost')}
               {access('read', b.can_read, 'readAccess', 'askRead')}
             </div>
+            <BotApps b={b} />
             <div className="bot-acts">
               <button type="button" onClick={() => setEditing(b)}><Icon name="edit" size={18} /> {t('edit')}</button>
               <button type="button" onClick={() => rotate(b)}><Icon name="lock" size={18} /> {t('newKey')}</button>
@@ -111,6 +112,39 @@ export function MyBots() {
 
       {key && <KeyBox k={key} onClose={() => setKey(null)} />}
       {editing && <EditBot b={editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); load(); }} />}
+    </>
+  );
+}
+
+const APPS = [['notes', 'note'], ['tasks', 'checklist'], ['calendar', 'calendar'], ['wallet', 'wallet']];
+/** Your own apps a bot can use (update 206), each only when you say so. */
+function BotApps({ b }) {
+  const t = useT();
+  const [on, setOn] = useState(null);
+  useEffect(() => {
+    let here = true;
+    supabase.rpc('my_bot_apps', { p_bot: b.profile_id }).then(({ data, error }) => { if (here && !error) setOn(data); });
+    return () => { here = false; };
+  }, [b.profile_id]);
+  if (!on) return null;
+  async function turn(app) {
+    const yes = !on.includes(app);
+    if (yes && !(await ask(t('bg_appAsk', { name: b.profile.display_name, app: t(`bg_app_${app}`) }), { danger: false, confirm: t('bg_allow') }))) return;
+    const put = (is) => setOn((now) => (is ? [...now.filter((a) => a !== app), app] : now.filter((a) => a !== app)));
+    put(yes);
+    const { error } = await supabase.rpc('set_bot_app', { p_bot: b.profile_id, p_app: app, p_on: yes });
+    if (error) { put(!yes); showError(error); }
+  }
+  return (
+    <>
+      <p className="bot-own">{t('bg_apps')}</p>
+      <div className="bot-cans">
+        {APPS.map(([app, icon]) => (
+          <button key={app} type="button" role="switch" aria-checked={on.includes(app)} className={`bot-can ask ${on.includes(app) ? 'yes' : ''}`} onClick={() => turn(app)}>
+            <Icon name={on.includes(app) ? 'check' : icon} size={14} /> {t(`bg_app_${app}`)}
+          </button>
+        ))}
+      </div>
     </>
   );
 }
