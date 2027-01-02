@@ -184,12 +184,14 @@ private fun BotApps(b: OwnBot) {
     on?.let { BotAppSwitches(it) { app, yes -> if (yes) ask = app else set(app, false) } }
     ask?.let { app ->
         val name = BOT_APPS.first { it.first == app }.second
-        ConfirmDialog("Let ${b.profile?.name ?: "your bot"} use your $name?", "It can read your $name and add to it, but never delete anything. What it reads goes to where the bot runs, and to its AI if it uses one. So do this only with a bot you trust, and keep its key secret.",
+        val who = b.profile?.name ?: "your bot"; val care = "goes to where the bot runs, and to its AI if it uses one. So do this only with a bot you trust, and keep its key secret."
+        ConfirmDialog(if (app == "voice") "Let $who hear your voice messages?" else "Let $who use your $name?",
+            if (app == "voice") "Only the ones you send in your own chat with it, never anybody else's and never in a group. The sound $care" else "It can read your $name and add to it, but never delete anything. What it reads $care",
             "Allow", danger = false, onConfirm = { ask = null; set(app, true) }, onDismiss = { ask = null })
     }
 }
 
-internal val BOT_APPS = listOf(Triple("notes", "Notes", PorchIcons.Note), Triple("tasks", "Tasks", PorchIcons.Done), Triple("calendar", "Calendar", PorchIcons.Calendar), Triple("wallet", "Wallet", PorchIcons.Wallet))
+internal val BOT_APPS = listOf(Triple("notes", "Notes", PorchIcons.Note), Triple("tasks", "Tasks", PorchIcons.Done), Triple("calendar", "Calendar", PorchIcons.Calendar), Triple("wallet", "Wallet", PorchIcons.Wallet), Triple("voice", "Voice messages", PorchIcons.Mic))
 
 @Composable
 internal fun BotAppSwitches(on: Set<String>, onSet: (String, Boolean) -> Unit) {

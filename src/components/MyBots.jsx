@@ -116,7 +116,7 @@ export function MyBots() {
   );
 }
 
-const APPS = [['notes', 'note'], ['tasks', 'checklist'], ['calendar', 'calendar'], ['wallet', 'wallet']];
+const APPS = [['notes', 'note'], ['tasks', 'checklist'], ['calendar', 'calendar'], ['wallet', 'wallet'], ['voice', 'mic']];
 /** Your own apps a bot can use (update 206), each only when you say so. */
 function BotApps({ b }) {
   const t = useT();
@@ -129,7 +129,7 @@ function BotApps({ b }) {
   if (!on) return null;
   async function turn(app) {
     const yes = !on.includes(app);
-    if (yes && !(await ask(t('bg_appAsk', { name: b.profile.display_name, app: t(`bg_app_${app}`) }), { danger: false, confirm: t('bg_allow') }))) return;
+    if (yes && !(await ask(t(app === 'voice' ? 'bg_voiceAsk' : 'bg_appAsk', { name: b.profile.display_name, app: t(`bg_app_${app}`) }), { danger: false, confirm: t('bg_allow') }))) return;
     const put = (is) => setOn((now) => (is ? [...now.filter((a) => a !== app), app] : now.filter((a) => a !== app)));
     put(yes);
     const { error } = await supabase.rpc('set_bot_app', { p_bot: b.profile_id, p_app: app, p_on: yes });

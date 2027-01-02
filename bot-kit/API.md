@@ -266,6 +266,10 @@ A bot may comment and react where someone called it in the last week, under its 
 
 Reads its **maker's own** Notes, Tasks, Calendar or Wallet, when the maker switched that app on (Settings, Developer, your bot). `p_app`: `notes`, `tasks`, `calendar` or `wallet`; without it you get which ones are on. Optional `p_from` and `p_to` (days, at most 62 apart; for the calendar and the Wallet) and `p_find` (words to look for). Never show this to anybody but the maker.
 
+### bot_hear
+
+`p_message`: the number of a voice message. Gives `voice` (its file) and `ms` (how long it is). Open the file like a photo: `/bot/open`. Works only for what its **maker** says in the chat alone with the bot, when they switched "Voice messages" on (Settings, Developer, your bot); never for other people, groups or forwarded messages. The sound is m4a from a phone, often webm from a browser.
+
 ### bot_my_apps_save
 
 Adds to them: `p_app`, `p_do` and `p_what` (an object).
@@ -333,7 +337,7 @@ It gives `{"photo": "…"}`. Send that as `p_photo` in `bot_send`, to the same c
 
 ## Voice messages
 
-An m4a, mp3 or wav, a minute and 1 MB at most, only in chats. A bot can't listen to other people's voice messages.
+An m4a, mp3 or wav, a minute and 1 MB at most, only in chats. A bot can't listen to other people's voice messages, only to its maker's (`bot_hear`).
 
 **1. Upload it:** the sound itself is the body, with `Content-Type` `audio/mp4` (m4a), `audio/mpeg` (mp3) or `audio/wav`.
 
@@ -372,7 +376,7 @@ It gives `{"voice": "…"}`.
 | `bot_people` | 10 a minute |
 | `bot_my_apps` | 30 a minute |
 | `bot_my_apps_save` | 20 a minute |
-| `bot_get_me`, `bot_chat`, `bot_poll`, `bot_get_post`, opening photos | 60 a minute |
+| `bot_get_me`, `bot_chat`, `bot_poll`, `bot_hear`, `bot_get_post`, opening photos | 60 a minute |
 | Photos | 50 MB a day |
 | Bots | 3 for each person |
 
